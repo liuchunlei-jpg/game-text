@@ -13,7 +13,7 @@ const NEAR_PX = 40;
  * - 坐标守卫：超出视口就拒绝
  */
 export function checkAction(step: Step, action: Action, config: Config): Verdict {
-  if (action.type === "click" || action.type === "press" || action.type === "drag") {
+  if (action.type === "click" || action.type === "repeat" || action.type === "press" || action.type === "drag") {
     const { width, height } = config.browser.viewport;
     const pts = action.type === "drag" ? [[action.x, action.y], [action.toX, action.toY]] : [[action.x, action.y]];
     for (const [x, y] of pts) {

@@ -20,8 +20,8 @@ export interface StableOptions {
 
 export const DEFAULT_STABLE: StableOptions = {
   intervalMs: 250,
-  // 画面一直在动（战斗、引导的波纹动画）时最多等这么久；8 秒太拖节奏
-  maxMs: 4000,
+  // 画面一直在动（战斗、引导的波纹动画）时最多等这么久；8 秒、4 秒都太拖节奏
+  maxMs: 3000,
   // 实测：战斗画面待机时每帧有 0.6%～2.0% 的像素在变，界面切换是 80% 以上
   threshold: 0.03,
   pixelDelta: 20,
@@ -120,7 +120,7 @@ export function curveSummary(curve: CurvePoint[]): string {
 }
 
 export type Mark =
-  | { type: "click" | "press"; x: number; y: number }
+  | { type: "click" | "press" | "repeat"; x: number; y: number }
   | { type: "drag"; x: number; y: number; toX: number; toY: number };
 
 /** 在截图上画出点击位置（红圈 + 十字），拖动画箭头线。 */
@@ -194,4 +194,21 @@ export async function frameDiff(a: Frame, b: Frame, opts: Partial<StableOptions>
   const ta = await thumb(a.png, a.view.width, a.view.height, o.shrink);
   const tb = await thumb(b.png, b.view.width, b.view.height, o.shrink);
   return changedRatio(ta, tb, o.pixelDelta);
+}
+
+/** 立即截一张图（不等稳定），宏动作里用来快速判断画面有没有大变化。 */
+export async function grab(page: Page): Promise<Frame> {
+  const view = page.viewportSize() ?? { width: 0, height: 0 };
+  const png = await page.screenshot();
+  const meta = await sharp(png).metadata();
+  return {
+    png,
+    width: meta.width ?? view.width,
+    height: meta.height ?? view.height,
+    view,
+    stable: false,
+    ms: 0,
+    frames: 1,
+    curve: [],
+  };
 }

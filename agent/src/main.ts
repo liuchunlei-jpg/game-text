@@ -15,7 +15,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { decide, makeBackend, toAction, type Decision } from "./brain.js";
-import { act, openGame, type Action } from "./browser.js";
+import { act, describeAction, openGame, type Action } from "./browser.js";
+import type { RepeatResult } from "./macro.js";
 import { loadConfig } from "./config.js";
 import { drawDecision, frameDiff, waitStable } from "./frames.js";
 import { checkAction, type Verdict } from "./guard.js";
@@ -40,22 +41,6 @@ const REPEAT_NEAR_PX = 30;
 function timestamp(d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-}
-
-function describeAction(a: Action | null): string {
-  if (!a) return "（无动作）";
-  switch (a.type) {
-    case "click":
-      return `click(${a.x},${a.y})`;
-    case "press":
-      return `press(${a.x},${a.y},${a.ms}ms)`;
-    case "drag":
-      return `drag(${a.x},${a.y}→${a.toX},${a.toY})`;
-    case "wait":
-      return `wait ${a.ms}ms`;
-    case "key":
-      return `key ${a.key}`;
-  }
 }
 
 async function main() {
@@ -147,13 +132,10 @@ async function main() {
 
     let decision: Decision | null = null;
     let error: string | null = null;
+    // 存进每步的 json，回放对比其他模型时用同样的上下文
+    const situation = { recent: [...recent], stable: frame.stable, level: signals.level, notes: [...notes] };
     try {
-      decision = await decide(backend, config, frame.png, {
-        recent,
-        stable: frame.stable,
-        level: signals.level,
-        notes,
-      });
+      decision = await decide(backend, config, frame.png, situation);
       cost += decision.usage.costUsd;
     } catch (err) {
       error = (err as Error).message;
@@ -175,9 +157,12 @@ async function main() {
       }
     }
 
+    let macro: RepeatResult | null = null;
     if (action && verdict.ok) {
       try {
-        await act(page, action);
+        macro = await act(page, action, {
+          shouldStop: () => closed || stopRequested || (signals.level !== null && signals.level >= target),
+        });
       } catch (err) {
         verdict = { ok: false, reason: `执行失败：${(err as Error).message}` };
       }
@@ -187,9 +172,19 @@ async function main() {
     const pct = (diff * 100).toFixed(1);
     // 前后两帧都没稳定时，小幅变化多半只是动画（战斗、引导波纹），不能说明动作起了作用
     const animating = !frame.stable && !after.stable && diff < ANIMATING_BIG_CHANGE;
+    const macroText = macro
+      ? {
+          big_change: `连续点了 ${macro.taps} 次后画面大幅变化（${(macro.diff * 100).toFixed(0)}%），已停下`,
+          max_taps: `连续点满 ${macro.taps} 次，画面没有大变化（${(macro.diff * 100).toFixed(0)}%），请看看是不是该换操作`,
+          max_time: `连续点了 ${macro.taps} 次到达时间上限，画面没有大变化（${(macro.diff * 100).toFixed(0)}%）`,
+          external: `连续点了 ${macro.taps} 次，系统停止（已达成目标或被中断）`,
+        }[macro.stopReason]
+      : "";
     const result = !verdict.ok
       ? `被拦截：${verdict.reason}`
-      : action?.type === "wait"
+      : macro
+        ? macroText
+        : action?.type === "wait"
         ? `等待完成，画面变化 ${pct}%`
         : animating
           ? `画面一直在动，没法从画面判断这一步有没有效果（变化 ${pct}%，多半只是动画）`
@@ -240,6 +235,7 @@ async function main() {
           step,
           level: signals.level,
           frame: { stable: frame.stable, ms: frame.ms },
+          situation,
           decision,
           error,
           action,

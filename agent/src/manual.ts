@@ -6,6 +6,7 @@
  *
  * 命令（坐标是截图上的像素；scale=2 时会自动除以 2 再点击）：
  *   c X Y           点击
+ *   r X Y           连续点击，直到画面大幅变化或点满 10 次
  *   d X1 Y1 X2 Y2   拖动
  *   p X Y MS        长按 MS 毫秒
  *   k KEY           按键，如 k Escape
@@ -34,7 +35,7 @@ try {
   process.loadEnvFile(join(AGENT_DIR, ".env"));
 } catch {}
 
-const HELP = `命令：c X Y 点击 | d X1 Y1 X2 Y2 拖动 | p X Y MS 长按 | k KEY 按键 | w MS 等待 | s 截图 | t AI 判断 | a 执行 AI 建议 | ta 判断并执行 | q 退出`;
+const HELP = `命令：c X Y 点击 | r X Y 连续点击直到画面大变 | d X1 Y1 X2 Y2 拖动 | p X Y MS 长按 | k KEY 按键 | w MS 等待 | s 截图 | t AI 判断 | a 执行 AI 建议 | ta 判断并执行 | q 退出`;
 
 function timestamp(d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, "0");
@@ -50,6 +51,8 @@ function parseCommand(line: string): Command | null {
   switch (cmd) {
     case "c":
       return ok(2) ? { type: "click", x: n[0], y: n[1] } : null;
+    case "r":
+      return ok(2) ? { type: "repeat", x: n[0], y: n[1] } : null;
     case "d":
       return ok(4) ? { type: "drag", x: n[0], y: n[1], toX: n[2], toY: n[3] } : null;
     case "p":
@@ -167,13 +170,14 @@ async function main() {
         if (action) {
           const before = n;
           if (action !== "shot") {
-            if (action.type === "click" || action.type === "drag" || action.type === "press") {
+            if (action.type === "click" || action.type === "repeat" || action.type === "drag" || action.type === "press") {
               const onShot = scaleAction(action, config.browser.scale) as typeof action;
               const marked = await drawMark(current.png, current.width, current.height, onShot);
               await writeFile(join(outDir, `${name(before)}.mark.png`), marked);
             }
             console.log(`执行 ${JSON.stringify(action)}`);
-            await act(page, action);
+            const macro = await act(page, action);
+            if (macro) console.log(`  宏：点了 ${macro.taps} 次，停止原因 ${macro.stopReason}，画面变化 ${(macro.diff * 100).toFixed(1)}%`);
           }
           current = await capture();
           console.log(`[${name(before)} → ${name(n)}] ${report(current)}`);

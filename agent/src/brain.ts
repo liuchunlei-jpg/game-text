@@ -17,10 +17,14 @@ export function systemPrompt(config: Config): string {
 - 点按钮要点在按钮中心，不要点在边缘。
 
 ## 动作
-- click：点击 (x, y)。
-- press：在 (x, y) 长按 ms 毫秒（引导要求"長押し"时用，一般 1500～3000）。
+- click：点击 (x, y) 一次。
+- repeat：在 (x, y) 连续点击，直到画面大幅变化（对话结束、界面切换）或点满 10 次，期间不会问你。**能用 repeat 的场合尽量用它，省时间**：
+  - 连续的剧情对话、开场漫画：repeat 点对话框（或对话框箭头）；
+  - 战斗中需要反复点击攻击：repeat 点战场中间的空地。
+  - **有引导手指、波纹圈、高亮框时不要用 repeat**，用 click 只点一下引导指的位置。
+- press：在 (x, y) 长按 ms 毫秒（只在引导明确要求"長押し"时用，1000～1500）。
 - drag：从 (x, y) 拖到 (toX, toY)。
-- wait：等待 ms 毫秒（加载中、自动战斗、动画播放中时用，1000～10000）。
+- wait：等待 ms 毫秒（只在加载中、播放过场时用，1000～5000）。
 - key：按键，如 Escape。
 用不到的字段填 null。
 
@@ -244,15 +248,17 @@ export function toAction(step: Step, config: Config): Action | null {
   switch (a.type) {
     case "click":
       return x !== null && y !== null ? { type: "click", x, y } : null;
-    case "press":
-      return x !== null && y !== null ? { type: "press", x, y, ms: a.ms ?? 2000 } : null;
+    case "repeat":
+      return x !== null && y !== null ? { type: "repeat", x, y } : null;
+    case "press": // 长按最多 1.5 秒：实测 1.5 秒已能触发攻击，再长只是浪费时间
+      return x !== null && y !== null ? { type: "press", x, y, ms: Math.min(Math.max(a.ms ?? 1500, 500), 1500) } : null;
     case "drag": {
       const toX = px(a.toX);
       const toY = px(a.toY);
       return x !== null && y !== null && toX !== null && toY !== null ? { type: "drag", x, y, toX, toY } : null;
     }
     case "wait":
-      return { type: "wait", ms: Math.min(Math.max(a.ms ?? 2000, 500), 10_000) };
+      return { type: "wait", ms: Math.min(Math.max(a.ms ?? 2000, 500), 5_000) };
     case "key":
       return a.key ? { type: "key", key: a.key } : null;
   }

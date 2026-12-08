@@ -1,5 +1,6 @@
 import { chromium, type BrowserContext, type Page } from "playwright";
 import type { Config } from "./config.js";
+import { repeatClick, type RepeatOptions, type RepeatResult } from "./macro.js";
 
 export interface Game {
   context: BrowserContext;
@@ -102,37 +103,45 @@ export type Action =
   | { type: "drag"; x: number; y: number; toX: number; toY: number }
   | { type: "press"; x: number; y: number; ms: number }
   | { type: "key"; key: string }
-  | { type: "wait"; ms: number };
+  | { type: "wait"; ms: number }
+  /** 宏动作：在本地连续点击 (x, y)，直到画面大幅变化或达到上限，期间不调用 AI */
+  | { type: "repeat"; x: number; y: number };
 
-/** 执行一个动作。坐标是视口 CSS 像素（scale=1 时等于截图像素）。 */
-export async function act(page: Page, a: Action): Promise<void> {
+/**
+ * 执行一个动作。坐标是视口 CSS 像素（scale=1 时等于截图像素）。
+ * repeat 返回宏的执行情况，其他动作返回 null。
+ */
+export async function act(page: Page, a: Action, opts: RepeatOptions = {}): Promise<RepeatResult | null> {
   const vp = page.viewportSize() ?? { width: 0, height: 0 };
   const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < vp.width && y < vp.height;
   switch (a.type) {
     case "click":
       if (!inside(a.x, a.y)) throw new Error(`坐标 (${a.x}, ${a.y}) 超出视口 ${vp.width}×${vp.height}`);
       await page.mouse.click(a.x, a.y);
-      return;
+      return null;
+    case "repeat":
+      if (!inside(a.x, a.y)) throw new Error(`坐标 (${a.x}, ${a.y}) 超出视口 ${vp.width}×${vp.height}`);
+      return repeatClick(page, a.x, a.y, opts);
     case "drag":
       if (!inside(a.x, a.y) || !inside(a.toX, a.toY)) throw new Error("拖动坐标超出视口");
       await page.mouse.move(a.x, a.y);
       await page.mouse.down();
       await page.mouse.move(a.toX, a.toY, { steps: 15 });
       await page.mouse.up();
-      return;
+      return null;
     case "press": // 长按
       if (!inside(a.x, a.y)) throw new Error(`坐标 (${a.x}, ${a.y}) 超出视口 ${vp.width}×${vp.height}`);
       await page.mouse.move(a.x, a.y);
       await page.mouse.down();
       await page.waitForTimeout(a.ms);
       await page.mouse.up();
-      return;
+      return null;
     case "key":
       await page.keyboard.press(a.key);
-      return;
+      return null;
     case "wait":
       await page.waitForTimeout(a.ms);
-      return;
+      return null;
   }
 }
 
@@ -144,9 +153,30 @@ export function scaleAction(a: Action, k: number): Action {
       return { ...a, x: r(a.x), y: r(a.y) };
     case "press":
       return { ...a, x: r(a.x), y: r(a.y) };
+    case "repeat":
+      return { ...a, x: r(a.x), y: r(a.y) };
     case "drag":
       return { ...a, x: r(a.x), y: r(a.y), toX: r(a.toX), toY: r(a.toY) };
     default:
       return a;
+  }
+}
+
+/** 一行文字描述动作，用于日志和"最近几步"记忆。 */
+export function describeAction(a: Action | null): string {
+  if (!a) return "（无动作）";
+  switch (a.type) {
+    case "click":
+      return `click(${a.x},${a.y})`;
+    case "press":
+      return `press(${a.x},${a.y},${a.ms}ms)`;
+    case "repeat":
+      return `repeat(${a.x},${a.y})`;
+    case "drag":
+      return `drag(${a.x},${a.y}→${a.toX},${a.toY})`;
+    case "wait":
+      return `wait ${a.ms}ms`;
+    case "key":
+      return `key ${a.key}`;
   }
 }

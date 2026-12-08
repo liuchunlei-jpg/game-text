@@ -26,7 +26,7 @@ export const StepSchema = z.object({
   }),
   progress: z.string().describe("相对目标进展到哪里了"),
   action: z.object({
-    type: z.enum(["click", "press", "drag", "wait", "key"]),
+    type: z.enum(["click", "repeat", "press", "drag", "wait", "key"]),
     x: z.number().nullable(),
     y: z.number().nullable(),
     toX: z.number().nullable().describe("drag 的终点"),
