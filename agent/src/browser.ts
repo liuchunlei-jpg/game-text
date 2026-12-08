@@ -39,8 +39,36 @@ export async function openGame(config: Config, profileDir?: string): Promise<Gam
   }
 
   const page = context.pages()[0] ?? (await context.newPage());
-  await page.goto(config.url, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  await gotoGame(page, config.url);
   return { context, page, close: closeAll };
+}
+
+/**
+ * 打开游戏地址，带容错：导航被中断（ERR_ABORTED，常见于页面加载时被脚本跳转）时，
+ * 只要页面已经在游戏地址上就算成功；否则重试，最多 3 次。
+ */
+async function gotoGame(page: Page, url: string): Promise<void> {
+  const target = new URL(url);
+  const onGame = () => {
+    try {
+      const u = new URL(page.url());
+      return u.origin === target.origin && u.pathname === target.pathname;
+    } catch {
+      return false;
+    }
+  };
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await page.goto(url, { waitUntil: "domcontentloaded", timeout: 60_000 });
+      return;
+    } catch (err) {
+      const msg = (err as Error).message;
+      if (msg.includes("ERR_INVALID_AUTH_CREDENTIALS") || attempt >= 3) throw err;
+      await page.waitForTimeout(2000);
+      if (onGame()) return;
+      console.log(`    【重试】打开游戏失败（${msg.split("\n")[0]}），第 ${attempt + 1} 次尝试`);
+    }
+  }
 }
 
 /** stg 环境的 HTTP Basic 认证，从环境变量（或 agent/.env）读取；只发给指定的源。 */
