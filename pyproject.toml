@@ -1,0 +1,20 @@
+[project]
+name = "game-text"
+version = "0.1.0"
+description = "把游戏截图翻译成文字的实验场（不依赖大模型）"
+requires-python = ">=3.10"
+dependencies = [
+    "playwright>=1.45",
+    "rapidocr>=3.0",
+    "onnxruntime>=1.17",
+    "opencv-python-headless>=4.8",
+    "numpy>=1.24",
+    "pillow>=10.0",
+    "imagehash>=4.3",
+    "pyyaml>=6.0",
+    # macOS 上用系统自带的 Vision 框架做 OCR，日文效果好、速度快、无需下载模型
+    "ocrmac>=1.0; sys_platform == 'darwin'",
+]
+
+[tool.uv]
+package = false

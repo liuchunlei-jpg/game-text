@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Fake platform</title>
+<style>
+  body { margin: 0; background: #111; font-family: sans-serif; }
+  header { height: 48px; background: #222; color: #ddd; display: flex; align-items: center; padding: 0 16px; }
+  #wrap { position: absolute; left: 80px; top: 80px; transform: scale(1.1); transform-origin: 0 0; }
+  iframe { border: 0; width: 960px; height: 540px; display: block; }
+</style>
+</head>
+<body>
+<header>FAKE G123 平台外壳（用于测试跨域 iframe 和缩放）</header>
+<div id="wrap"><iframe id="game"></iframe></div>
+<script>
+  const src = new URLSearchParams(location.search).get('game') || 'game.html';
+  document.getElementById('game').src = src;
+</script>
+</body>
+</html>

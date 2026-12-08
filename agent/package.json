@@ -1,0 +1,22 @@
+{
+  "name": "game-agent",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "play": "tsx src/main.ts goals/arifure-mvp.yaml",
+    "shot": "tsx src/observe.ts goals/arifure-mvp.yaml",
+    "manual": "tsx src/manual.ts goals/arifure-mvp.yaml",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "playwright": "^1.65.2",
+    "sharp": "^0.35.6",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

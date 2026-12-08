@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<style>html, body { margin: 0; overflow: hidden; background: #000; } canvas { display: block; }</style>
+</head>
+<body>
+<canvas id="c" width="960" height="540"></canvas>
+<script>
+// 一个只有画布的假游戏：主城 → 任务 / 商城，用来测试录制和翻译流程
+const c = document.getElementById('c'), g = c.getContext('2d');
+const FONT = "bold 24px 'Noto Sans CJK JP', 'Noto Serif CJK JP', 'Hiragino Sans', sans-serif";
+const screens = {
+  home: { bg: '#2d3b55', title: 'ホーム', buttons: [
+    { x: 60, y: 420, w: 180, h: 70, text: 'ミッション', to: 'mission', dot: true },
+    { x: 280, y: 420, w: 180, h: 70, text: 'ショップ', to: 'shop' },
+    { x: 860, y: 70, w: 56, h: 56, icon: 'gear', to: 'home' },          // 没有文字的齿轮图标
+  ]},
+  mission: { bg: '#3b2d55', title: 'デイリーミッション', buttons: [
+    { x: 620, y: 160, w: 200, h: 64, text: '受け取る', to: 'mission', dot: true },
+    { x: 620, y: 260, w: 200, h: 64, text: '受取済み', gray: true },
+    { x: 360, y: 430, w: 240, h: 70, text: '一括受け取り', to: 'mission' },
+    { x: 40, y: 450, w: 140, h: 60, text: '戻る', to: 'home' },
+  ]},
+  shop: { bg: '#553b2d', title: 'ショップ', buttons: [
+    { x: 80, y: 300, w: 220, h: 70, text: '購入 ¥120', to: 'confirm' },
+    { x: 370, y: 300, w: 220, h: 70, text: 'Lv10で解放', gray: true },
+    { x: 860, y: 30, w: 56, h: 56, icon: 'close', to: 'home' },         // 右上角 X
+  ]},
+  confirm: { bg: '#444', title: 'お知らせ', buttons: [
+    { x: 300, y: 330, w: 160, h: 64, text: 'キャンセル', to: 'shop' },
+    { x: 500, y: 330, w: 160, h: 64, text: 'OK', to: 'home' },
+  ]},
+};
+let cur = 'home';
+function draw() {
+  const s = screens[cur];
+  g.fillStyle = s.bg; g.fillRect(0, 0, 960, 540);
+  g.font = FONT; g.textBaseline = 'middle'; g.textAlign = 'center';
+  g.fillStyle = '#fff'; g.fillText(s.title, 480, 40);
+  g.textAlign = 'left'; g.fillStyle = '#ffe680'; g.fillText('ゴールド 12,350', 20, 40);
+  for (const b of s.buttons) {
+    g.fillStyle = b.gray ? '#808080' : '#d0a030';
+    g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, 12); g.fill();
+    g.fillStyle = '#fff'; g.textAlign = 'center';
+    if (b.text) g.fillText(b.text, b.x + b.w / 2, b.y + b.h / 2);
+    if (b.icon === 'gear') { g.lineWidth = 6; g.strokeStyle = '#fff'; g.beginPath(); g.arc(b.x + 28, b.y + 28, 14, 0, 7); g.stroke(); }
+    if (b.icon === 'close') { g.lineWidth = 6; g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(b.x + 14, b.y + 14); g.lineTo(b.x + 42, b.y + 42); g.moveTo(b.x + 42, b.y + 14); g.lineTo(b.x + 14, b.y + 42); g.stroke(); }
+    if (b.dot) { g.fillStyle = '#e61414'; g.beginPath(); g.arc(b.x + b.w - 4, b.y + 4, 9, 0, 7); g.fill(); }
+  }
+}
+c.addEventListener('pointerdown', (e) => {
+  const r = c.getBoundingClientRect();
+  const x = (e.clientX - r.left) * 960 / r.width, y = (e.clientY - r.top) * 540 / r.height;
+  for (const b of screens[cur].buttons) {
+    if (b.to && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
+      // 模拟加载 / 转场延迟
+      setTimeout(() => { cur = b.to; draw(); }, 150);
+      return;
+    }
+  }
+});
+draw();
+</script>
+</body>
+</html>

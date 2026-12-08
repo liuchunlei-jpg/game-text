@@ -1,0 +1,259 @@
+import { spawn } from "node:child_process";
+import type { Action } from "./browser.js";
+import type { Config } from "./config.js";
+import { StepJsonSchema, StepSchema, type Step } from "./schema.js";
+
+// ───────────────────────────── 提示词 ─────────────────────────────
+
+export function systemPrompt(config: Config): string {
+  const { width, height } = config.browser.viewport;
+  const s = config.browser.scale;
+  const W = width * s;
+  const H = height * s;
+  return `你在玩一款日文手机网页游戏。你只能通过截图看画面，通过坐标操作。每次你会收到当前这一帧截图和一些文字记忆，需要描述这一帧，并给出下一步的一个动作。
+
+## 坐标
+- 截图大小 ${W}×${H} 像素。所有坐标都是**截图上的绝对像素坐标**，原点在左上角。
+- 点按钮要点在按钮中心，不要点在边缘。
+
+## 动作
+- click：点击 (x, y)。
+- press：在 (x, y) 长按 ms 毫秒（引导要求"長押し"时用，一般 1500～3000）。
+- drag：从 (x, y) 拖到 (toX, toY)。
+- wait：等待 ms 毫秒（加载中、自动战斗、动画播放中时用，1000～10000）。
+- key：按键，如 Escape。
+用不到的字段填 null。
+
+## 画面构成
+- 游戏是竖屏，左右两侧各有一条约 ${Math.round(21 * s)} 像素宽的窄边，不是游戏内容。
+- 截图里叠着平台浮层，**绝对不要点**：右下角绿色的「vConsole」按钮；右侧边缘的 Q 版小人（平台助手）。
+- 平台（G123）的弹窗（条款、通知、注册引导）可以关闭；平台的其他链接不要点。
+
+## 规则（按优先级从高到低）
+1. **新手引导优先于一切**：只要画面上有引导的手指图标、波纹圈、高亮框或箭头，就点它指的位置（手指指尖或波纹圈的中心），即使正在战斗也一样，也优先于下面的"补充说明"。
+   - 引导手指常常是半透明的，可能在画面边缘或底部导航栏上，要仔细看整个画面，包括四个角。
+   - 有引导时，必须把它列进 elements（kind = tutorial_arrow，坐标是它指向的位置）。
+2. 剧情对话：点对话框推进（对话框右下角常有一个箭头）。
+3. 有奖励可以领。**不要花费付费货币**，不要点任何购买、充值、课金相关的按钮。
+4. 画面像是在加载或播放过场时，可以选择 wait。
+5. 看[最近几步]：如果同一个操作已经做了好几次还是没有进展，说明这个操作不对，换一个。
+
+## 输出
+- 文字说明用中文；界面上的文字尽量保留日文原文，括号里附中文。
+- elements 列出画面上能交互的元素，坐标是元素中心。
+- expect 写清楚执行动作后预期看到什么，下一步会用它来判断动作是否生效。
+- memoryWrites 只写值得长期记住的新发现（界面布局、操作规律、注意事项），没有就给空数组。
+${config.hints ? `\n## 补充说明\n${config.hints}` : ""}`;
+}
+
+export interface Situation {
+  /** 最近几步，每行一条：界面 | 动作 | 结果 */
+  recent?: string[];
+  /** 截图时画面是否已经稳定；false 表示一直在动（战斗、动画） */
+  stable?: boolean;
+  /** 其他附加信息，比如"你卡住了" */
+  notes?: string[];
+  /** 平台上报的当前等级（画面上看不到） */
+  level?: number | null;
+}
+
+export function userPrompt(config: Config, sit: Situation = {}): string {
+  const parts = [`[目标]\n${config.goal.trim()}`];
+  if (sit.level !== undefined) {
+    parts.push(
+      `[当前等级]\n${sit.level ?? "未知"}（来自平台上报，画面上看不到等级，不用去找；目标是 ${config.success.levelGte} 级）`,
+    );
+  }
+  parts.push(`[最近几步]\n${sit.recent?.length ? sit.recent.join("\n") : "（这是第一步）"}`);
+  if (sit.stable === false) {
+    parts.push("[画面状态]\n等了几秒画面仍在变化（可能在战斗、播放动画，或者有引导的波纹动画）。");
+  }
+  if (sit.notes?.length) parts.push(`[提示]\n${sit.notes.join("\n")}`);
+  parts.push("描述这一帧，并给出下一步动作。");
+  return parts.join("\n\n");
+}
+
+// ───────────────────────────── 后端 ─────────────────────────────
+
+export interface Usage {
+  inputTokens: number;
+  cacheWriteTokens: number;
+  cacheReadTokens: number;
+  outputTokens: number;
+  /** 按 API 价格折算的花费（订阅后端不另外收费，只占额度） */
+  costUsd: number;
+}
+
+export interface BackendResult {
+  output: unknown;
+  usage: Usage;
+  ms: number;
+}
+
+export interface Backend {
+  name: string;
+  call(req: { system: string; text: string; png: Buffer; schema: object }): Promise<BackendResult>;
+}
+
+/**
+ * 用本机 Claude Code 的无头模式（claude -p）调用，走已登录的订阅账号，不需要 API Key。
+ * 每次都是独立的一次调用，不累积对话。
+ */
+export function cliBackend(config: Config): Backend {
+  return {
+    name: "cli",
+    call: ({ system, text, png, schema }) =>
+      new Promise((resolve, reject) => {
+        const started = Date.now();
+        const args = [
+          "-p",
+          "--input-format", "stream-json",
+          "--output-format", "stream-json",
+          "--verbose",
+          "--model", config.model.name,
+          "--effort", config.model.effort,
+          "--tools", "",
+          "--strict-mcp-config",
+          "--no-session-persistence",
+          "--system-prompt", system,
+          "--json-schema", JSON.stringify(schema),
+        ];
+        // 有 ANTHROPIC_API_KEY 时 claude 会改用 API 计费，这里去掉，确保走订阅
+        const env = { ...process.env };
+        delete env.ANTHROPIC_API_KEY;
+        const child = spawn("claude", args, { env, stdio: ["pipe", "pipe", "pipe"] });
+
+        let stdout = "";
+        let stderr = "";
+        child.stdout.on("data", (d) => (stdout += d));
+        child.stderr.on("data", (d) => (stderr += d));
+        child.on("error", reject);
+        child.stdin.on("error", () => {}); // 子进程提前退出时写 stdin 会 EPIPE，结果以 close 事件为准
+        child.on("close", (code) => {
+          const result = stdout
+            .split("\n")
+            .filter((l) => l.startsWith("{"))
+            .map((l) => JSON.parse(l))
+            .find((m) => m.type === "result");
+          if (!result) return reject(new Error(`claude 退出码 ${code}，没有结果：${stderr.slice(-500)}`));
+          if (result.is_error) return reject(new Error(`claude 返回错误：${result.subtype} ${String(result.result ?? "").slice(0, 300)}`));
+          const u = result.usage ?? {};
+          resolve({
+            output: result.structured_output,
+            usage: {
+              inputTokens: u.input_tokens ?? 0,
+              cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
+              cacheReadTokens: u.cache_read_input_tokens ?? 0,
+              outputTokens: u.output_tokens ?? 0,
+              costUsd: result.total_cost_usd ?? 0,
+            },
+            ms: Date.now() - started,
+          });
+        });
+
+        const message = {
+          type: "user",
+          message: {
+            role: "user",
+            content: [
+              { type: "image", source: { type: "base64", media_type: "image/png", data: png.toString("base64") } },
+              { type: "text", text },
+            ],
+          },
+        };
+        child.stdin.end(JSON.stringify(message) + "\n");
+      }),
+  };
+}
+
+export function makeBackend(config: Config): Backend {
+  switch (config.model.backend) {
+    case "cli":
+      return cliBackend(config);
+    case "api":
+      throw new Error("API 后端还没实现：拿到 ANTHROPIC_API_KEY 后再接 @anthropic-ai/sdk");
+  }
+}
+
+// ───────────────────────────── 决策 ─────────────────────────────
+
+export interface Decision {
+  step: Step;
+  usage: Usage;
+  ms: number;
+  attempts: number;
+}
+
+/** 一次决策：截图 + 文字记忆 → 结构化的 Step。格式不对就重试一次。 */
+export async function decide(backend: Backend, config: Config, png: Buffer, sit: Situation = {}): Promise<Decision> {
+  const system = systemPrompt(config);
+  const text = userPrompt(config, sit);
+  let lastError: unknown;
+  const total: Usage = { inputTokens: 0, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 0, costUsd: 0 };
+  let ms = 0;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const r = await backend.call({ system, text, png, schema: StepJsonSchema });
+      for (const k of Object.keys(total) as (keyof Usage)[]) total[k] += r.usage[k];
+      ms += r.ms;
+      const parsed = StepSchema.safeParse(r.output);
+      if (parsed.success) return { step: parsed.data, usage: total, ms, attempts: attempt };
+      lastError = new Error(`输出格式不对：${parsed.error.message.slice(0, 300)}`);
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError;
+}
+
+/** 终端里显示一次决策。 */
+export function formatDecision(d: Decision): string {
+  const s = d.step;
+  const a = s.action;
+  const where = a.x !== null ? ` (${a.x}, ${a.y})` : "";
+  const extra = a.type === "drag" ? ` → (${a.toX}, ${a.toY})` : a.ms ? ` ${a.ms}ms` : a.key ? ` ${a.key}` : "";
+  const other = s.stats.other.map((o) => `${o.name} ${o.value}`).join("，");
+  const elements = s.elements
+    .map((e, i) => `${i}.${e.label}(${e.x},${e.y})${e.state === "enabled" ? "" : `[${e.state}]`}`)
+    .join("  ");
+  const u = d.usage;
+  const input = u.inputTokens + u.cacheWriteTokens + u.cacheReadTokens;
+  const lines = [
+    `界面    ${s.screen.name} [${s.screen.type}]`,
+    `描述    ${s.summary}`,
+    ...(s.dialogText ? [`文字    ${s.dialogText}`] : []),
+    `数值    等级 ${s.stats.level ?? "?"}${other ? `，${other}` : ""}`,
+    `进展    ${s.progress}`,
+    `元素    ${elements}`,
+    `动作    ${a.type}${where}${extra} → ${a.target}`,
+    `理由    ${a.reason}`,
+    `预期    ${a.expect}`,
+    ...s.memoryWrites.map((m) => `记忆    [${m.scope}${m.key ? `:${m.key}` : ""}] ${m.text}`),
+    `用时    ${(d.ms / 1000).toFixed(1)}s，等价 $${u.costUsd.toFixed(4)}，输入 ${input}（缓存读 ${u.cacheReadTokens}）/ 输出 ${u.outputTokens} tokens${d.attempts > 1 ? `，重试 ${d.attempts - 1} 次` : ""}`,
+  ];
+  return lines.join("\n");
+}
+
+/** 把模型给的动作换成可执行的 Action：坐标从截图像素换算成视口像素，缺字段时返回 null。 */
+export function toAction(step: Step, config: Config): Action | null {
+  const a = step.action;
+  const s = config.browser.scale;
+  const px = (v: number | null) => (v === null ? null : Math.round(v / s));
+  const x = px(a.x);
+  const y = px(a.y);
+  switch (a.type) {
+    case "click":
+      return x !== null && y !== null ? { type: "click", x, y } : null;
+    case "press":
+      return x !== null && y !== null ? { type: "press", x, y, ms: a.ms ?? 2000 } : null;
+    case "drag": {
+      const toX = px(a.toX);
+      const toY = px(a.toY);
+      return x !== null && y !== null && toX !== null && toY !== null ? { type: "drag", x, y, toX, toY } : null;
+    }
+    case "wait":
+      return { type: "wait", ms: Math.min(Math.max(a.ms ?? 2000, 500), 10_000) };
+    case "key":
+      return a.key ? { type: "key", key: a.key } : null;
+  }
+}
