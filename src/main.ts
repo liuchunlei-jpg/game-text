@@ -9,10 +9,12 @@
  *   --max-steps / --max-cost  覆盖配置里的上限（测试时用小一点）
  *   --profile                 用持久化 profile 继续同一个账号；不加则每次都是新账号
  *   --keep                    结束后不关浏览器
- *   --no-knowledge            不用跨局知识（knowledge/<appId>/），用来对比
+ *   --no-knowledge            不用跨局知识（knowledge/<appId>/），用来对比；也不回放
+ *   --no-replay               不按回放脚本（knowledge/<appId>/<goalId>/replay.json）执行，每步都问 AI，用来对比
  *   --for-knowledge           这一局是给生成知识用的：产物写到 knowledge/<appId>/<goalId>/runs/（由 build-knowledge.ts 传入）
  *
  * 跨局知识只读：由 build-knowledge.ts 从存档离线生成，跑局时不写回。
+ * 正式运行时，有回放脚本就先按脚本走（不调用 AI），对不上才问 AI；给生成知识用的局不回放。
  *
  * 按 Ctrl+C 会在当前这一步做完后停下，并照常写总结。
  * 产物在 sessions/<appId>/<goalId>/<时间>-run/（正式运行，不用于生成知识）或 knowledge/<appId>/<goalId>/runs/<时间>-run/（--for-knowledge）：
@@ -30,6 +32,7 @@ import { dhash } from "./hash.js";
 import type { RepeatResult } from "./macro.js";
 import { Knowledge, type Match } from "./memory/knowledge.js";
 import { RunMemory, type StepRecord } from "./memory/run.js";
+import { loadReplay, Replayer } from "./replay.js";
 import type { Step } from "./schema.js";
 import { watchSignals } from "./signals.js";
 import { StuckDetector, type StuckSign } from "./stuck.js";
@@ -48,6 +51,11 @@ const BIG_CHANGE = 0.3;
 /** 已知加载画面：不问 AI，每次等这么久；连续最多跳过这么久，之后让 AI 看一眼 */
 const LOADING_WAIT_MS = 2000;
 const LOADING_SKIP_MAX_MS = 30_000;
+/** 回放：画面对不上下一步时最多等多久再交给 AI。第一步之前有漫画、加载，等得久一些 */
+const REPLAY_FIRST_WAIT_MS = 60_000;
+const REPLAY_WAIT_MS = 15_000;
+/** 回放等待时多久看一次画面 */
+const REPLAY_POLL_MS = 1000;
 
 function timestamp(d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, "0");
@@ -55,6 +63,27 @@ function timestamp(d = new Date()): string {
 }
 
 const pctText = (d: number) => `${(d * 100).toFixed(1)}%`;
+
+/** 动作执行后的结果描述（给日志和"最近几步"记忆） */
+function resultText(o: { blocked: string | null; macro: RepeatResult | null; action: Action | null; diff: number; animating: boolean }): string {
+  const { macro, diff } = o;
+  if (o.blocked) return `被拦截：${o.blocked}`;
+  if (macro) {
+    const p = (macro.diff * 100).toFixed(0);
+    return {
+      big_change: `连续点了 ${macro.taps} 次后画面大幅变化（${p}%），已停下`,
+      max_taps: `连续点满 ${macro.taps} 次，画面没有大变化（${p}%），请看看是不是该换操作`,
+      max_time: `连续点了 ${macro.taps} 次到达时间上限，画面没有大变化（${p}%）`,
+      external: `连续点了 ${macro.taps} 次，系统停止（已达成目标或被中断）`,
+    }[macro.stopReason];
+  }
+  const pct = pctText(diff);
+  if (o.action?.type === "wait") return `等待完成，画面变化 ${pct}`;
+  // 前后两帧都没稳定时，小幅变化多半只是动画（战斗、引导波纹），不能说明动作起了作用
+  if (o.animating) return `画面一直在动，没法从画面判断这一步有没有效果（变化 ${pct}，多半只是动画）`;
+  if (diff < NO_CHANGE) return `画面几乎没变（${pct}），可能没点中或者这里不能点`;
+  return `画面有变化（${pct}）`;
+}
 
 async function main() {
   const { values, positionals } = parseArgs({
@@ -65,12 +94,13 @@ async function main() {
       profile: { type: "string" },
       keep: { type: "boolean", default: false },
       "no-knowledge": { type: "boolean", default: false },
+      "no-replay": { type: "boolean", default: false },
       "for-knowledge": { type: "boolean", default: false },
     },
   });
   const [appId, goalId] = positionals;
   if (!appId || !goalId) {
-    console.error("用法：npx tsx src/main.ts <appId> <goalId> [--max-steps N] [--max-cost USD] [--profile dir] [--keep] [--no-knowledge] [--for-knowledge]");
+    console.error("用法：npx tsx src/main.ts <appId> <goalId> [--max-steps N] [--max-cost USD] [--profile dir] [--keep] [--no-knowledge] [--no-replay] [--for-knowledge]");
     process.exit(1);
   }
   const config = await loadConfig(appId, goalId);
@@ -95,6 +125,11 @@ async function main() {
         width: config.browser.viewport.width * scale,
         height: config.browser.viewport.height * scale,
       });
+  const replay =
+    knowledge && purpose === "online" && !values["no-replay"]
+      ? await loadReplay(join(ROOT_DIR, "knowledge", config.appId, config.goalId, "replay.json"))
+      : null;
+  const replayer = replay ? new Replayer(replay) : null;
   const memory = new RunMemory(target);
   const stuck = new StuckDetector(scale);
 
@@ -105,6 +140,13 @@ async function main() {
         ? `跨局知识（只读）：${config.appId} 版本 ${knowledge.version}，${knowledge.screens.length} 个界面、${knowledge.transitions.length} 条跳转、${knowledge.facts.length} 条经验、${knowledge.routeLines(config.goalId).length ? "有" : "没有"}这个目标的路线`
         : `跨局知识：${config.appId} 还没有生成过（用 build-knowledge.ts 生成）`
       : "跨局知识：关闭",
+  );
+  console.log(
+    replay
+      ? `回放脚本：${replay.steps.length} 步（来自 ${replay.sources.length} 局，${replay.builtAt}），对不上才问 AI`
+      : purpose === "online" && knowledge && !values["no-replay"]
+        ? "回放脚本：这个目标还没有（用 build-knowledge.ts 生成）"
+        : "回放脚本：不用",
   );
   console.log(`产物：${outDir}\n`);
 
@@ -149,6 +191,11 @@ async function main() {
   let cost = 0;
   let llmCalls = 0;
   let autoSteps = 0;
+  /** 按回放脚本执行的步（算在 autoSteps 里） */
+  let replaySteps = 0;
+  /** 回放：为了等下一步，已经等了多久；等满了就交给 AI，直到画面再次对上脚本 */
+  let replayWaitMs = 0;
+  let replayGaveUp = false;
   let step = 0;
   let stopReason = "";
   /** 连续跳过加载画面的累计等待 */
@@ -281,6 +328,105 @@ async function main() {
     }
     loadingSkipMs = 0;
 
+    // ── 回放脚本：对上了就直接执行，不问 AI ──
+    if (replayer && !replayer.finished) {
+      const stopNow = () => closed || stopRequested || (signals.level !== null && signals.level >= target);
+      const pick = replayer.pick(hash);
+      if (pick) {
+        const { step: rs, index } = pick;
+        const action = rs.action;
+        let macro: RepeatResult | null = null;
+        let failed: string | null = null;
+        try {
+          macro = await act(page, action, { shouldStop: stopNow });
+        } catch (err) {
+          failed = `执行失败：${(err as Error).message}`;
+        }
+        replayer.done(index);
+        replayWaitMs = 0;
+        replayGaveUp = false;
+        replaySteps += 1;
+        autoSteps += 1;
+        const after = await waitStable(page);
+        const diff = failed ? 0 : await frameDiff(frame, after);
+        const animating = !frame.stable && !after.stable && diff < BIG_CHANGE;
+        const result = resultText({ blocked: failed, macro, action, diff, animating });
+        const shown = scaleAction(action, scale);
+        const how = pick.offset === 0 ? "" : pick.offset < 0 ? "（重试）" : `（跳过 ${pick.offset} 步）`;
+        const rec: StepRecord = {
+          step,
+          auto: "replay",
+          screen: rs.screen,
+          screenType: knowledge?.byName(rs.screen)?.type ?? "unknown",
+          actType: action.type,
+          x: "x" in shown ? shown.x : null,
+          y: "y" in shown ? shown.y : null,
+          action: `${describeAction(shown)} ${rs.target}`,
+          target: rs.target,
+          expect: "",
+          result,
+          bigChange: diff >= BIG_CHANGE || macro?.stopReason === "big_change",
+          expectMet: "unknown",
+          events: takeEvents(),
+          note: `回放第 ${index + 1}/${replayer.script.steps.length} 步${how}`,
+        };
+        memory.add(rec);
+        stuck.progress(step);
+        console.log(
+          `#${name} [replay] 第 ${index + 1}/${replayer.script.steps.length} 步${how} ${rs.screen}（指纹差 ${pick.dist}）| ${describeAction(action)} ${rs.target} | ${result} | Lv${signals.level ?? "?"} | 不调用 AI`,
+        );
+        await writeStep(step, { step, auto: "replay", hash, replay: { index, dist: pick.dist, offset: pick.offset }, action, diff, result, record: rec });
+        frame = after;
+        continue;
+      }
+      if (!replayGaveUp) {
+        // 对不上：等画面变成脚本里的样子（漫画、加载、过场），等太久再交给 AI
+        const budget = replayer.pos === 0 ? REPLAY_FIRST_WAIT_MS : REPLAY_WAIT_MS;
+        const t0 = Date.now();
+        let cur = frame;
+        let found = false;
+        while (replayWaitMs + (Date.now() - t0) < budget && !stopNow()) {
+          await page.waitForTimeout(REPLAY_POLL_MS);
+          cur = await waitStable(page);
+          if (replayer.pick(await dhash(cur.png))) {
+            found = true;
+            break;
+          }
+        }
+        const waited = Date.now() - t0;
+        replayWaitMs += waited;
+        if (!found && !stopNow()) replayGaveUp = true;
+        autoSteps += 1;
+        const secs = (waited / 1000).toFixed(1);
+        const result = found
+          ? `等了 ${secs} 秒，画面对上了脚本`
+          : stopNow()
+            ? `等了 ${secs} 秒，停止`
+            : `累计等了 ${(replayWaitMs / 1000).toFixed(0)} 秒仍对不上，交给 AI`;
+        const rec: StepRecord = {
+          step,
+          auto: "replay",
+          screen: knowledge?.identify(hash)?.entry.name ?? "（未知画面）",
+          screenType: "unknown",
+          actType: "wait",
+          x: null,
+          y: null,
+          action: `等画面对上回放第 ${replayer.pos + 1} 步`,
+          target: "回放",
+          expect: "",
+          result,
+          bigChange: (await frameDiff(frame, cur)) >= BIG_CHANGE,
+          expectMet: "unknown",
+          events: takeEvents(),
+        };
+        memory.add(rec);
+        console.log(`#${name} [replay] 画面对不上第 ${replayer.pos + 1} 步，系统等待 | ${result}`);
+        await writeStep(step, { step, auto: "replay", hash, replay: { waitingFor: replayer.pos, waitedMs: waited, found }, record: rec });
+        frame = cur;
+        continue;
+      }
+    }
+
     // ── 组装记忆，问 AI ──
     const cands: Match[] = knowledge?.candidates(hash) ?? [];
     const match = cands[0] ?? null;
@@ -369,28 +515,9 @@ async function main() {
     }
     const after = await waitStable(page);
     const diff = verdict.ok ? await frameDiff(frame, after) : 0;
-    const pct = pctText(diff);
     // 前后两帧都没稳定时，小幅变化多半只是动画（战斗、引导波纹），不能说明动作起了作用
     const animating = !frame.stable && !after.stable && diff < BIG_CHANGE;
-    const macroText = macro
-      ? {
-          big_change: `连续点了 ${macro.taps} 次后画面大幅变化（${(macro.diff * 100).toFixed(0)}%），已停下`,
-          max_taps: `连续点满 ${macro.taps} 次，画面没有大变化（${(macro.diff * 100).toFixed(0)}%），请看看是不是该换操作`,
-          max_time: `连续点了 ${macro.taps} 次到达时间上限，画面没有大变化（${(macro.diff * 100).toFixed(0)}%）`,
-          external: `连续点了 ${macro.taps} 次，系统停止（已达成目标或被中断）`,
-        }[macro.stopReason]
-      : "";
-    const result = !verdict.ok
-      ? `被拦截：${verdict.reason}`
-      : macro
-        ? macroText
-        : action?.type === "wait"
-          ? `等待完成，画面变化 ${pct}`
-          : animating
-            ? `画面一直在动，没法从画面判断这一步有没有效果（变化 ${pct}，多半只是动画）`
-            : diff < NO_CHANGE
-              ? `画面几乎没变（${pct}），可能没点中或者这里不能点`
-              : `画面有变化（${pct}）`;
+    const result = resultText({ blocked: verdict.ok ? null : verdict.reason, macro, action, diff, animating });
 
     // 记忆里的动作用截图坐标描述，和 AI 看到的坐标一致
     const shown = action ? describeAction(scaleAction(action, scale)) : describeAction(null);
@@ -459,16 +586,18 @@ async function main() {
     steps: step,
     llmCalls,
     autoSteps,
+    replaySteps,
     costUsd: Math.round(cost * 10000) / 10000,
     level: signals.level,
     stopReason,
     knowledge: knowledge ? { version: knowledge.version } : null,
+    replay: replay ? { builtAt: replay.builtAt, steps: replay.steps.length, reached: replayer!.pos } : null,
     reports: signals.reports,
   };
   await writeFile(join(outDir, "run.json"), JSON.stringify(summary, null, 2));
   await writeFile(join(outDir, "memory.json"), JSON.stringify(memory, null, 2));
   console.log(
-    `\n结束：${stopReason}。${step} 步（AI ${llmCalls} 次、系统自动 ${autoSteps} 步），${summary.minutes} 分钟，等价 $${summary.costUsd}，等级 ${signals.level ?? "?"}`,
+    `\n结束：${stopReason}。${step} 步（AI ${llmCalls} 次、系统自动 ${autoSteps} 步${replaySteps ? `，其中回放 ${replaySteps} 步` : ""}），${summary.minutes} 分钟，等价 $${summary.costUsd}，等级 ${signals.level ?? "?"}`,
   );
   console.log(`产物：${outDir}`);
 

@@ -6,13 +6,16 @@
  *   2. 汇总（不调用 AI）：用**所有目标** runs/ 里成功的局 → 界面库、跳转图、经验（游戏本身的知识，各目标共用）
  *   3. AI 整理（只发文字，一次调用）：合并同义界面、合并重复经验、给每个有成功局的目标总结通关路线；程序校验后才采用
  *   4. 打印和当前版本的差异，写到 knowledge/<appId>/（共用部分）和 knowledge/<appId>/<goalId>/route.json
+ *   5. 回放脚本（不调用 AI）：每个有成功局的目标，把成功局对齐成固定步骤 → knowledge/<appId>/<goalId>/replay.json
  *
  * 每个目标的 runs/ 里始终是这个目标最近一批的局，不和更早的局累加。加 --no-play 跳过第 1 步，
  * 直接用现有的局重新生成（这时 goalId 可以不写），调整生成逻辑时用。
+ * 加 --replay-only 只重新生成回放脚本（不汇总、不调用 AI，其他知识不变），调整回放逻辑时用。
  * 这次跑的目标一局都没成功时不生成知识（现有知识不变）。写入后不提交就不算发布；不满意用 git 撤销。
  *
  * 用法：npx tsx src/build-knowledge.ts <appId> <goalId> [--no-play]
  *       npx tsx src/build-knowledge.ts <appId> --no-play
+ *       npx tsx src/build-knowledge.ts <appId> --replay-only
  */
 import { spawn } from "node:child_process";
 import { readdir, readFile, rm } from "node:fs/promises";
@@ -22,6 +25,7 @@ import { z } from "zod";
 import { makeBackend } from "./brain.js";
 import { goalConfig, loadGame, type Config, type Game } from "./config.js";
 import { Knowledge, type Fact } from "./memory/knowledge.js";
+import { buildReplay, saveReplay } from "./replay.js";
 import { StepSchema } from "./schema.js";
 
 const ROOT_DIR = resolve(import.meta.dirname, "..");
@@ -263,17 +267,37 @@ function printDiff(old: Knowledge, next: Knowledge): void {
   }
 }
 
+// ───────────────────────────── 回放脚本 ─────────────────────────────
+
+/** 每个有成功局的目标生成回放脚本 */
+async function writeReplays(dir: string, ok: RunInfo[]): Promise<void> {
+  console.log("\n回放脚本：");
+  for (const goal of new Set(ok.map((r) => r.goal))) {
+    const r = await buildReplay(goal, ok.filter((x) => x.goal === goal).map((x) => x.dir));
+    await saveReplay(join(dir, goal, "replay.json"), r);
+    console.log(`  ${goal}：${r.steps.length} 步（${r.sources.length} 局对齐，过半数局都有的步骤才保留）`);
+    for (const [i, s] of r.steps.entries()) {
+      const a = s.action;
+      const where = "x" in a ? `(${a.x},${a.y})` : "";
+      console.log(`    ${i + 1}. ${s.screen}：${a.type}${where} ${s.target}（${s.support} 局有）`);
+    }
+  }
+}
+
 // ───────────────────────────── 主流程 ─────────────────────────────
 
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { "no-play": { type: "boolean", default: false } },
+    options: { "no-play": { type: "boolean", default: false }, "replay-only": { type: "boolean", default: false } },
   });
   const [appId, goalId] = positionals;
-  const play = !values["no-play"];
+  const replayOnly = values["replay-only"];
+  const play = !values["no-play"] && !replayOnly;
   if (!appId || (play && !goalId)) {
-    console.error("用法：npx tsx src/build-knowledge.ts <appId> <goalId> [--no-play]\n      npx tsx src/build-knowledge.ts <appId> --no-play");
+    console.error(
+      "用法：npx tsx src/build-knowledge.ts <appId> <goalId> [--no-play]\n      npx tsx src/build-knowledge.ts <appId> --no-play\n      npx tsx src/build-knowledge.ts <appId> --replay-only",
+    );
     process.exit(1);
   }
   const game = await loadGame(appId);
@@ -312,6 +336,10 @@ async function main() {
         : `${dir} 下没有局：先不加 --no-play 跑一次`,
     );
     process.exit(1);
+  }
+  if (replayOnly) {
+    await writeReplays(dir, ok);
+    return;
   }
 
   // 2. 汇总（共用部分用所有目标的局）
@@ -359,6 +387,7 @@ async function main() {
     counts: { screens: k.screens.length, transitions: k.transitions.length, facts: k.facts.length, routes: k.routes.length },
     goals,
   });
+  await writeReplays(dir, ok);
   console.log(
     `\n已写入 ${dir}（版本 ${version}）。各目标的 runs/ 保留，可以用 --no-play 重新生成。确认无误后提交到 git 即发布；不满意用 git 撤销。`,
   );

@@ -8,8 +8,8 @@ export type ExpectMet = "yes" | "no" | "unknown";
 
 export interface StepRecord {
   step: number;
-  /** 系统自己做的步（跳过已知加载画面、卡住自救），没有调用 AI */
-  auto?: "loading" | "recover";
+  /** 系统自己做的步（跳过已知加载画面、卡住自救、按回放脚本执行或等待），没有调用 AI */
+  auto?: "loading" | "recover" | "replay";
   /** 界面规范名 */
   screen: string;
   screenType: string;
@@ -125,7 +125,9 @@ export class RunMemory {
       lines.push(
         r.auto === "recover"
           ? `#${r.step} 系统自救：${r.action} | 结果：${r.result}`
-          : `#${r.step} ${r.screen} | ${r.action} | 预期：${r.expect} | 结果：${r.result}${met}${ev}`,
+          : r.auto === "replay"
+            ? `#${r.step} ${r.screen} | 系统按以前成功的流程：${r.action} | 结果：${r.result}${ev}`
+            : `#${r.step} ${r.screen} | ${r.action} | 预期：${r.expect} | 结果：${r.result}${met}${ev}`,
       );
       i--;
     }
