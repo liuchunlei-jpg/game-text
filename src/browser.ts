@@ -18,6 +18,8 @@ export async function openGame(config: Config, profileDir?: string): Promise<Gam
   const launch = {
     channel: b.channel === "chromium" ? undefined : b.channel,
     headless: b.headless,
+    // Ctrl+C 由 main.ts 处理（做完这一步再停、写总结）；Playwright 默认收到 SIGINT 就关浏览器，主循环会因此崩掉
+    handleSIGINT: false,
   };
   const ctxOptions = {
     viewport: b.viewport,
