@@ -4,11 +4,14 @@
  * 为什么按顺序而不是按界面查表：指纹分不清只差引导手指的界面（「仲間レベルアップ」和「レベルアップ后」只差 6～15），
  * 同一个界面（剧情对话）不同时候该做的事也不同；按顺序走，第几步该做什么是确定的。
  *
- * 生成（build-knowledge.ts，不调用 AI）：每局取出 AI 做的非等待动作（等待由回放时"等画面对上"代替），
+ * 按目标的 step 切段（没写 steps 的目标只有一段，id 就是 goalId）：每段只用这一步成功了的局，
+ * 失败局里成功的步骤也算，所以长流程不用整局成功也能学到前面的步骤。
+ *
+ * 生成（build-knowledge.ts，不调用 AI）：每局取出这一步里 AI 做的非等待动作（等待由回放时"等画面对上"代替），
  * 用最长公共子序列把各局对齐（动作类型相同、坐标相近、指纹相近才算同一步），保留过半数局都有的步骤。
  * 存在 knowledge/<appId>/<goalId>/replay.json。
  *
- * 回放（main.ts）：记着走到第几步。画面对上当前步（或往后 2 步、或刚做过的上一步——重试）就执行；
+ * 回放（main.ts）：每进入一个 step 换成它的那一段，记着走到第几步。画面对上当前步（或往后 2 步、或刚做过的上一步——重试）就执行；
  * 都对不上就等画面变过来，等太久才交给 AI；AI 做完后画面回到脚本里的某一步，就接着回放。
  */
 import { readdir, readFile, writeFile } from "node:fs/promises";
@@ -42,12 +45,27 @@ export interface ReplayStep {
   support: number;
 }
 
+/** 目标里一个 step 的回放步骤 */
+export interface ReplaySegment {
+  /** step 的 id（没写 steps 的目标就是 goalId） */
+  goalStep: string;
+  /** 这一步成功了的局（目录名） */
+  sources: string[];
+  steps: ReplayStep[];
+}
+
 export interface ReplayScript {
   goal: string;
   builtAt: string;
-  /** 用了哪些局（目录名） */
-  sources: string[];
-  steps: ReplayStep[];
+  /** 只有生成出步骤的 step 才有一段（act: false 的步骤、没有成功局的步骤没有） */
+  segments: ReplaySegment[];
+}
+
+/** 一局用来生成回放的信息 */
+export interface ReplayRun {
+  dir: string;
+  /** 这一局里成功了的 step id */
+  okSteps: Set<string>;
 }
 
 // ───────────────────────────── 生成 ─────────────────────────────
@@ -66,12 +84,16 @@ const nearPos = (a: Action, b: Action) => {
   return !p || !q || (Math.abs(p[0] - q[0]) <= SAME_POS && Math.abs(p[1] - q[1]) <= SAME_POS);
 };
 
-/** 一局里 AI 做的非等待动作；连续两步动作一样（同类型、坐标相近，比如第一下没点中又点一次）合成一步 */
-async function runSteps(dir: string): Promise<RunStep[]> {
+/**
+ * 一局里某个 step 中 AI 做的非等待动作；连续两步动作一样（同类型、坐标相近，比如第一下没点中又点一次）合成一步。
+ * 帧的 step 看 goalStep；早期的局没有这个字段，算作 firstStep。
+ */
+async function runSteps(dir: string, goalStep: string, firstStep: string): Promise<RunStep[]> {
   const files = (await readdir(dir)).filter((f) => /^\d{4}\.json$/.test(f)).sort();
   const out: RunStep[] = [];
   for (const f of files) {
     const j = JSON.parse(await readFile(join(dir, f), "utf8"));
+    if ((j.goalStep ?? firstStep) !== goalStep) continue;
     if (j.auto || !j.hash || !j.action || j.verdict?.ok === false) continue;
     const a = j.action as Action;
     if (a.type === "wait") continue;
@@ -147,10 +169,10 @@ function merge(items: RunStep[]): Action {
   }
 }
 
-/** 从一个目标的成功局生成回放脚本；局都要是成功的 */
-export async function buildReplay(goal: string, runDirs: string[]): Promise<ReplayScript> {
+/** 用一个 step 成功了的局生成这一段 */
+async function buildSegment(goalStep: string, firstStep: string, runDirs: string[]): Promise<ReplaySegment> {
   let slots: Slot[] = [];
-  for (const [k, dir] of runDirs.entries()) slots = align(slots, await runSteps(dir), k);
+  for (const [k, dir] of runDirs.entries()) slots = align(slots, await runSteps(dir, goalStep, firstStep), k);
   const need = Math.floor(runDirs.length / 2) + 1;
   const steps = slots
     .filter((s) => s.runs.size >= need)
@@ -161,7 +183,19 @@ export async function buildReplay(goal: string, runDirs: string[]): Promise<Repl
       hashes: s.items.flatMap((i) => i.hashes),
       support: s.runs.size,
     }));
-  return { goal, builtAt: new Date().toISOString(), sources: runDirs.map((d) => d.split("/").pop()!), steps };
+  return { goalStep, sources: runDirs.map((d) => d.split("/").pop()!), steps };
+}
+
+/** 生成一个目标的回放脚本：stepIds 是目标的所有 step（按顺序），每个 step 只用它成功了的局 */
+export async function buildReplay(goal: string, stepIds: string[], runs: ReplayRun[]): Promise<ReplayScript> {
+  const segments: ReplaySegment[] = [];
+  for (const id of stepIds) {
+    const dirs = runs.filter((r) => r.okSteps.has(id)).map((r) => r.dir);
+    if (!dirs.length) continue;
+    const seg = await buildSegment(id, stepIds[0], dirs);
+    if (seg.steps.length) segments.push(seg);
+  }
+  return { goal, builtAt: new Date().toISOString(), segments };
 }
 
 export async function saveReplay(path: string, r: ReplayScript): Promise<void> {
@@ -171,7 +205,7 @@ export async function saveReplay(path: string, r: ReplayScript): Promise<void> {
 export async function loadReplay(path: string): Promise<ReplayScript | null> {
   try {
     const r = JSON.parse(await readFile(path, "utf8")) as ReplayScript;
-    return r.steps?.length ? r : null;
+    return r.segments?.length ? r : null; // 旧格式（没有 segments）不用，重新生成即可
   } catch {
     return null;
   }
@@ -192,18 +226,18 @@ export class Replayer {
   pos = 0;
   private readonly execs: number[];
 
-  constructor(readonly script: ReplayScript) {
-    this.execs = script.steps.map(() => 0);
+  constructor(readonly segment: ReplaySegment) {
+    this.execs = segment.steps.map(() => 0);
   }
 
   get finished(): boolean {
-    return this.pos >= this.script.steps.length;
+    return this.pos >= this.segment.steps.length;
   }
 
   /** 这一帧对上了哪一步；都对不上返回 null */
   pick(hash: string): ReplayPick | null {
     let best: (ReplayPick & { score: number }) | null = null;
-    const steps = this.script.steps;
+    const steps = this.segment.steps;
     for (let i = Math.max(0, this.pos - 1); i <= Math.min(steps.length - 1, this.pos + LOOKAHEAD); i++) {
       const step = steps[i];
       if (this.execs[i] >= (MAX_EXEC[step.action.type] ?? MAX_EXEC_DEFAULT)) continue;

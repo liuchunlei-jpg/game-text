@@ -127,6 +127,17 @@ function overlay(s: Json, shot: Json): string {
   return `<i class="tap" style="left:${left.toFixed(2)}%;top:${top.toFixed(2)}%"></i>`;
 }
 
+/** run.json 的回放信息：按 step 分段；早期的局是整个目标一段 */
+function replayText(r: any): string {
+  if (!r) return "";
+  if (!r.segments) return `脚本 ${esc(r.steps)} 步，走到第 ${esc(r.reached)} 步`;
+  const segs: any[] = r.segments;
+  if (!segs.length) return "这局进入的步骤都没有回放脚本";
+  return segs
+    .map((s) => `${segs.length > 1 ? `${esc(s.goalStep)}：` : ""}脚本 ${esc(s.steps)} 步，走到第 ${esc(s.reached)} 步`)
+    .join("；");
+}
+
 export async function writeReport(dir: string): Promise<string> {
   dir = resolve(dir);
   const run: Json = JSON.parse(await readFile(join(dir, "run.json"), "utf8").catch(() => "{}"));
@@ -194,7 +205,7 @@ export async function writeReport(dir: string): Promise<string> {
     ["用途", esc(run.purpose === "knowledge" ? "生成知识" : run.purpose === "online" ? "正式运行" : run.purpose)],
     ["模型", esc([run.model, run.backend].filter(Boolean).join(" · "))],
     ["知识", esc(run.knowledge?.version ?? (run.knowledge === null ? "未使用" : ""))],
-    ["回放", run.replay ? `脚本 ${esc(run.replay.steps)} 步，走到第 ${esc(run.replay.reached)} 步` : ""],
+    ["回放", replayText(run.replay)],
   ]
     .map(([k, v]) => row(k!, v!))
     .join("");

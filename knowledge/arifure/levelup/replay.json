@@ -1,117 +1,122 @@
 {
  "goal": "levelup",
- "builtAt": "2026-12-09T03:38:41.013Z",
- "sources": [
-  "20261209-102535-run",
-  "20261209-102741-run",
-  "20261209-103024-run"
- ],
- "steps": [
+ "builtAt": "2026-12-09T07:41:22.740Z",
+ "segments": [
   {
-   "screen": "剧情对话",
-   "target": "剧情对话框",
-   "action": {
-    "type": "repeat",
-    "x": 242,
-    "y": 502
-   },
-   "hashes": [
-    "8c62e466fc60dee0ff60e268b140c0439823e680e034e580e4c6e464993cdadc",
-    "8c62e466fc60dee0ff60e268b140c0439843e680e034e980e4c6e424998cdb6c"
+   "goalStep": "levelup",
+   "sources": [
+    "20261209-102535-run",
+    "20261209-102741-run",
+    "20261209-103024-run"
    ],
-   "support": 2
-  },
-  {
-   "screen": "新手引导-点击攻击",
-   "target": "引导波纹圈",
-   "action": {
-    "type": "press",
-    "x": 189,
-    "y": 495,
-    "ms": 1200
-   },
-   "hashes": [
-    "8c62e666fc60dee0ff60e268f5c4c96c9624928cc34cc68cd690b94cc92ccb2c",
-    "8c62e666fc60dee0ff60e268f5c4c96c9624928cc34cc68cd690b94cca2ccb2c",
-    "8c62e666fc60dee0ff60e268f5c4c9649604908cd34cc68cd690b94cca2ccb2c"
-   ],
-   "support": 3
-  },
-  {
-   "screen": "战斗-1階層",
-   "target": "战场中间空地",
-   "action": {
-    "type": "repeat",
-    "x": 188,
-    "y": 425
-   },
-   "hashes": [
-    "8462e666fce0dee0ff60e268f5d4c84c9684b680f6c4ce4cc074b94ccb2ccb2c",
-    "8462e666fce0dee0ff60e268f59cc8f296b0b6c8f684ce4cc074b94cca2ccb2c",
-    "8c62e666fc60dee0ff60e268f5c4c8449984bc80f2c4ce4cc074b94ccb2ccb2c"
-   ],
-   "support": 3
-  },
-  {
-   "screen": "剧情对话",
-   "target": "剧情对话框",
-   "action": {
-    "type": "repeat",
-    "x": 242,
-    "y": 502
-   },
-   "hashes": [
-    "8c62e466fc60dee0ff60e268e542a6039a83e706e006e990e458e42499ccd93c",
-    "8c62e466fc60dee0ff60e268f194d6739e83e686e446e890e458e424998cdb6c",
-    "8c62e466fc60dee0ff60e260b042c6039b83e706e006e990e458e40499ccdb2c"
-   ],
-   "support": 3
-  },
-  {
-   "screen": "新手引导-点击仲間",
-   "target": "底部「仲間」按钮",
-   "action": {
-    "type": "click",
-    "x": 56,
-    "y": 635
-   },
-   "hashes": [
-    "8c66e666fc60dee0ff60e264f592c66683469784f684c64cc874b14cfb2ccb2c",
-    "8c66e666fc60dee0ff60e268f5c2c70687469786f606c664c870b14cfb2ccb2c",
-    "8c66e666fc60dee0ff60e268f592c86696069686f706ce44c070b94cc96cc96c",
-    "8c66e666fc60dee0ff60e268f592c67683469784f684c64cc874b14cf92ccb2c"
-   ],
-   "support": 3
-  },
-  {
-   "screen": "新手引导-仲間レベルアップ",
-   "target": "1レベルアップ按钮",
-   "action": {
-    "type": "click",
-    "x": 292,
-    "y": 79
-   },
-   "hashes": [
-    "db82dbb0983cd8c0d8e8d8e4d8e0d8e4d8e4d8e4d8e4d8e4c8fcc69ccce8c96c",
-    "db82dbb09838d8c2d8e0d8e4d8e0d8e4d8e4d8e4d8e4d8e4c8fcc69ccce8c96c",
-    "db82dbb09838d8c2d8e0d8e4d8e0d8e4d8e4d8e4d8e4d8e4c8fcc69ccce8c96c"
-   ],
-   "support": 3
-  },
-  {
-   "screen": "新手引导-仲間レベルアップ后",
-   "target": "底部「探検」按钮（引导手指）",
-   "action": {
-    "type": "click",
-    "x": 188,
-    "y": 645
-   },
-   "hashes": [
-    "db82dbb09930d8c4d8e0d8e4d8e0d8e4d8e4d8e4d8e4d8e4c8ecc66ccca8c92c",
-    "db82dbb09930d8c4d8e0d8e4d8e0d8e4d8e4d8e4d8e4d8e4c8fcc65ccda8c92c",
-    "db82dbb0b130c8c4d8e0d8e4d8e0d8e4d8e4d8e4d8e4d8d4c8ecc66ccca8c96c"
-   ],
-   "support": 3
+   "steps": [
+    {
+     "screen": "剧情对话",
+     "target": "剧情对话框",
+     "action": {
+      "type": "repeat",
+      "x": 242,
+      "y": 502
+     },
+     "hashes": [
+      "8c62e466fc60dee0ff60e268b140c0439823e680e034e580e4c6e464993cdadc",
+      "8c62e466fc60dee0ff60e268b140c0439843e680e034e980e4c6e424998cdb6c"
+     ],
+     "support": 2
+    },
+    {
+     "screen": "新手引导-点击攻击",
+     "target": "引导波纹圈",
+     "action": {
+      "type": "press",
+      "x": 189,
+      "y": 495,
+      "ms": 1200
+     },
+     "hashes": [
+      "8c62e666fc60dee0ff60e268f5c4c96c9624928cc34cc68cd690b94cc92ccb2c",
+      "8c62e666fc60dee0ff60e268f5c4c96c9624928cc34cc68cd690b94cca2ccb2c",
+      "8c62e666fc60dee0ff60e268f5c4c9649604908cd34cc68cd690b94cca2ccb2c"
+     ],
+     "support": 3
+    },
+    {
+     "screen": "战斗-1階層",
+     "target": "战场中间空地",
+     "action": {
+      "type": "repeat",
+      "x": 188,
+      "y": 425
+     },
+     "hashes": [
+      "8462e666fce0dee0ff60e268f5d4c84c9684b680f6c4ce4cc074b94ccb2ccb2c",
+      "8462e666fce0dee0ff60e268f59cc8f296b0b6c8f684ce4cc074b94cca2ccb2c",
+      "8c62e666fc60dee0ff60e268f5c4c8449984bc80f2c4ce4cc074b94ccb2ccb2c"
+     ],
+     "support": 3
+    },
+    {
+     "screen": "剧情对话",
+     "target": "剧情对话框",
+     "action": {
+      "type": "repeat",
+      "x": 242,
+      "y": 502
+     },
+     "hashes": [
+      "8c62e466fc60dee0ff60e268e542a6039a83e706e006e990e458e42499ccd93c",
+      "8c62e466fc60dee0ff60e268f194d6739e83e686e446e890e458e424998cdb6c",
+      "8c62e466fc60dee0ff60e260b042c6039b83e706e006e990e458e40499ccdb2c"
+     ],
+     "support": 3
+    },
+    {
+     "screen": "新手引导-点击仲間",
+     "target": "底部「仲間」按钮",
+     "action": {
+      "type": "click",
+      "x": 56,
+      "y": 635
+     },
+     "hashes": [
+      "8c66e666fc60dee0ff60e264f592c66683469784f684c64cc874b14cfb2ccb2c",
+      "8c66e666fc60dee0ff60e268f5c2c70687469786f606c664c870b14cfb2ccb2c",
+      "8c66e666fc60dee0ff60e268f592c86696069686f706ce44c070b94cc96cc96c",
+      "8c66e666fc60dee0ff60e268f592c67683469784f684c64cc874b14cf92ccb2c"
+     ],
+     "support": 3
+    },
+    {
+     "screen": "新手引导-仲間レベルアップ",
+     "target": "1レベルアップ按钮",
+     "action": {
+      "type": "click",
+      "x": 292,
+      "y": 79
+     },
+     "hashes": [
+      "db82dbb0983cd8c0d8e8d8e4d8e0d8e4d8e4d8e4d8e4d8e4c8fcc69ccce8c96c",
+      "db82dbb09838d8c2d8e0d8e4d8e0d8e4d8e4d8e4d8e4d8e4c8fcc69ccce8c96c",
+      "db82dbb09838d8c2d8e0d8e4d8e0d8e4d8e4d8e4d8e4d8e4c8fcc69ccce8c96c"
+     ],
+     "support": 3
+    },
+    {
+     "screen": "新手引导-仲間レベルアップ后",
+     "target": "底部「探検」按钮（引导手指）",
+     "action": {
+      "type": "click",
+      "x": 188,
+      "y": 645
+     },
+     "hashes": [
+      "db82dbb09930d8c4d8e0d8e4d8e0d8e4d8e4d8e4d8e4d8e4c8ecc66ccca8c92c",
+      "db82dbb09930d8c4d8e0d8e4d8e0d8e4d8e4d8e4d8e4d8e4c8fcc65ccda8c92c",
+      "db82dbb0b130c8c4d8e0d8e4d8e0d8e4d8e4d8e4d8e4d8d4c8ecc66ccca8c96c"
+     ],
+     "support": 3
+    }
+   ]
   }
  ]
 }

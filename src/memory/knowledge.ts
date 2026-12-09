@@ -42,8 +42,11 @@ export interface Manifest {
   /** 整理用的模型；没经过 AI 整理为 null */
   curatedBy: string | null;
   counts: { screens: number; transitions: number; facts: number; routes: number };
-  /** 每个目标用了哪些局（<goalId>/runs/ 下的目录名，只算成功的），有没有生成路线 */
-  goals: Record<string, { sources: string[]; route: boolean }>;
+  /**
+   * 每个目标用了哪些局（<goalId>/runs/ 下的目录名，至少有一步成功的）、每个 step 用了哪些局（这一步成功的），
+   * 有没有生成路线
+   */
+  goals: Record<string, { sources: string[]; steps?: Record<string, string[]>; route: boolean }>;
 }
 
 export interface ScreenEntry {

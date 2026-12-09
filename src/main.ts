@@ -131,7 +131,16 @@ async function main() {
     knowledge && purpose === "online" && !values["no-replay"]
       ? await loadReplay(join(ROOT_DIR, "knowledge", config.appId, config.goalId, "replay.json"))
       : null;
-  const replayer = replay ? new Replayer(replay) : null;
+  /** 每个 step 一个回放器（用到才建）；没有这一段的 step 为 null，全程问 AI */
+  const replayers = new Map<string, Replayer>();
+  const replayerFor = (i: number): Replayer | null => {
+    const id = config.steps[i].id;
+    const seg = replay?.segments.find((s) => s.goalStep === id);
+    if (!seg) return null;
+    if (!replayers.has(id)) replayers.set(id, new Replayer(seg));
+    return replayers.get(id)!;
+  };
+  let replayer = replayerFor(0);
   const memory = new RunMemory(config.success.levelGte ?? null);
   const stuck = new StuckDetector(scale);
 
@@ -153,7 +162,7 @@ async function main() {
   );
   console.log(
     replay
-      ? `回放脚本：${replay.steps.length} 步（来自 ${replay.sources.length} 局，${replay.builtAt}），对不上才问 AI`
+      ? `回放脚本（${replay.builtAt}）：${replay.segments.map((s) => `${multi ? `${s.goalStep} ` : ""}${s.steps.length} 步（来自 ${s.sources.length} 局）`).join("，")}，对不上才问 AI`
       : purpose === "online" && knowledge && !values["no-replay"]
         ? "回放脚本：这个目标还没有（用 build-knowledge.ts 生成）"
         : "回放脚本：不用",
@@ -289,7 +298,9 @@ async function main() {
     stepStartStep = step;
     stepStartCost = cost;
     loadingSkipMs = 0;
+    replayer = replayerFor(i);
     replayWaitMs = 0;
+    replayGaveUp = false;
     stuck.progress(step);
     notes.push(`第 ${config.stepIndex} 步「${prev.name}」已完成。${how}现在开始第 ${i + 1} 步「${st.name}」。`);
     console.log(`    【步骤】开始${stepTag()}：${stepLine(st)}`);
@@ -479,12 +490,12 @@ async function main() {
           bigChange: diff >= BIG_CHANGE || macro?.stopReason === "big_change",
           expectMet: "unknown",
           events: takeEvents(),
-          note: `回放第 ${index + 1}/${replayer.script.steps.length} 步${how}`,
+          note: `回放第 ${index + 1}/${replayer.segment.steps.length} 步${how}`,
         };
         memory.add(rec);
         stuck.progress(step);
         console.log(
-          `#${name} [replay] 第 ${index + 1}/${replayer.script.steps.length} 步${how} ${rs.screen}（指纹差 ${pick.dist}）| ${describeAction(action)} ${rs.target} | ${result} | Lv${signals.level ?? "?"} | 不调用 AI`,
+          `#${name} [replay] 第 ${index + 1}/${replayer.segment.steps.length} 步${how} ${rs.screen}（指纹差 ${pick.dist}）| ${describeAction(action)} ${rs.target} | ${result} | Lv${signals.level ?? "?"} | 不调用 AI`,
         );
         await writeStep(step, { step, auto: "replay", hash, replay: { index, dist: pick.dist, offset: pick.offset }, action, diff, result, record: rec });
         frame = after;
@@ -702,7 +713,10 @@ async function main() {
     level: signals.level,
     stopReason,
     knowledge: knowledge ? { version: knowledge.version } : null,
-    replay: replay ? { builtAt: replay.builtAt, steps: replay.steps.length, reached: replayer!.pos } : null,
+    /** 回放：每一段的步数、走到了第几步（只列这局进入过的 step） */
+    replay: replay
+      ? { builtAt: replay.builtAt, segments: [...replayers].map(([goalStep, r]) => ({ goalStep, steps: r.segment.steps.length, reached: r.pos })) }
+      : null,
     /** 每一步的结果（没写 steps 的目标只有一步） */
     goalSteps: stepResults,
     reports: signals.reports,
