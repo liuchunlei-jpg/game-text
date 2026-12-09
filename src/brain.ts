@@ -20,7 +20,7 @@ export function systemPrompt(config: Config): string {
 - click：点击 (x, y) 一次。
 - repeat：在 (x, y) 连续点击，直到画面大幅变化（对话结束、界面切换）或点满 10 次，期间不会问你。**能用 repeat 的场合尽量用它，省时间**：
   - 连续的剧情对话、开场漫画：repeat 点对话框（或对话框箭头）；
-  - 战斗中需要反复点击攻击：repeat 点战场中间的空地。
+  - 需要反复点同一个地方时（比如要手动点击攻击的战斗）：repeat 点那个位置。
   - **有引导手指、波纹圈、高亮框时不要用 repeat**，用 click 只点一下引导指的位置。
 - press：在 (x, y) 长按 ms 毫秒（只在引导明确要求"長押し"时用，1000～1500）。
 - drag：从 (x, y) 拖到 (toX, toY)。
@@ -29,7 +29,7 @@ export function systemPrompt(config: Config): string {
 用不到的字段填 null。
 
 ## 画面构成
-- 游戏是竖屏，左右两侧各有一条约 ${Math.round(21 * s)} 像素宽的窄边，不是游戏内容。
+- 游戏是${config.browser.orientation === "landscape" ? "横屏" : "竖屏"}的。
 - 截图里叠着平台浮层，**绝对不要点**：右下角绿色的「vConsole」按钮；右侧边缘的 Q 版小人（平台助手）。
 - 平台（G123）的弹窗（条款、通知、注册引导）可以关闭；平台的其他链接不要点。
 
@@ -52,7 +52,7 @@ export function systemPrompt(config: Config): string {
 - memoryWrites 只写值得长期记住的新发现，没有就给空数组：
   - fact：跨界面、以后几局也有用的规律（比如底部导航各按钮的位置、某种操作的方法），key 用一个简短的英文主题词，同一主题用同一个 key；
   - screen：只对当前界面有用的经验（key 填 null）；
-  - subgoal：本局接下来的小目标（比如"先把仲間升级"），完成后用同一个 key 改写成新的小目标。
+  - subgoal：本局接下来的小目标（比如"先去强化队伍"），完成后用同一个 key 改写成新的小目标。
 ${config.hints ? `\n## 补充说明\n${config.hints}` : ""}`;
 }
 

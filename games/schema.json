@@ -51,12 +51,17 @@
       "default": {},
       "type": "object",
       "properties": {
+        "orientation": {
+          "default": "portrait",
+          "description": "屏幕方向：portrait 竖屏，landscape 横屏。会写进给 AI 的提示词；不写 viewport 时决定默认视口",
+          "type": "string",
+          "enum": [
+            "portrait",
+            "landscape"
+          ]
+        },
         "viewport": {
-          "default": {
-            "width": 375,
-            "height": 667
-          },
-          "description": "视口（CSS 像素）；默认竖屏 375×667，和 iPhone 6/7/8 一样",
+          "description": "视口（CSS 像素）；不写时竖屏 375×667、横屏 667×375",
           "type": "object",
           "properties": {
             "width": {

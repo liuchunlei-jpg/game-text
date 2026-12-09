@@ -21,7 +21,7 @@ npm install
 
 每款游戏一份 `games/<appId>.yaml`（文件名就是 appId）：
 
-- 游戏设置：网址、模型、视口、付费拦截关键词
+- 游戏设置：网址、模型、屏幕方向（`browser.orientation`，默认竖屏；不写视口时竖屏 375×667、横屏 667×375）、付费拦截关键词
 - 提示词 `hints`：这款游戏特有的玩法说明，所有目标共用
 - 目标 `goals`：key 是 goalId，每个目标有名字、给 AI 的描述、成功条件、上限，也可以有只属于它的 `hints`；`act: false` 表示不调用 AI，只打开游戏等上报
 - 分步目标：不写 `text` + `success`，改写 `steps`，一局里按顺序做完；每步有 `id`、`name`、`text`、`success`，可选 `act`、`hints`、自己的 `limits`，以及开始前系统先做的 `start`：`reload`（刷新页面，同一账号再登录）或 `new-account`（关掉浏览器，用全新的浏览器换新号）
@@ -56,6 +56,7 @@ npm install
 npm run knowledge -- arifure levelup     # 本地：清空这个目标的 runs/ → 跑 3 局 → 生成跨局知识
 npm run knowledge -- arifure --no-play   # 本地：不跑局，用所有目标现有的局重新生成（调整生成逻辑时用）
 npm run knowledge -- arifure --replay-only  # 本地：只重新生成回放脚本（不调用 AI，其他知识不变）
+npm run knowledge -- arifure --suggest-only # 本地：只重新生成 yaml 修改建议（一次 AI 调用，其他知识不变）
 npm start -- arifure levelup             # 线上：自动玩一局，跨局知识只读
 npm run verify -- arifure levelup --runs 3  # 线上：验证，跑 N 局（默认 1）→ 最终报告
 ```
@@ -73,7 +74,10 @@ npm run verify -- arifure levelup --runs 3  # 线上：验证，跑 N 局（默�
 
 有这个目标的回放脚本时，先按脚本走，不调用 AI。脚本按 step 分段，每进入一个 step 换成它的那一段（没有这一段的 step 全程问 AI）：画面指纹对上脚本的当前步（或往后 2 步，或重试刚做过的上一步）就执行；
 对不上就等画面变过来（第一步前最多 60 秒，之后每步最多 15 秒），等不到才交给 AI 看截图决定；AI 做完画面回到脚本里，就接着回放。
-一段脚本走完了、成功条件还没满足时，先等上报最多 10 秒（平台上报常比画面晚几秒），等不到才交给 AI。
+脚本里还可以有**画面规则**：某个界面每局都反复出现、每次都是点一下、位置还不固定（比如肉鸽游戏战斗中反复弹出的「选一张技能卡」），
+就不排进固定顺序，而是"看到这个界面就点各局位置的中位数"，整段回放里一直有效。规则的界面常是盖在动态画面上的弹窗，
+指纹差得比较大，所以每条规则自己学一个匹配阈值；连续 3 次点了没反应就停用规则，交给 AI。有规则时，等画面最多 60 秒。
+一段脚本走完了（也没有规则）、成功条件还没满足时，先等上报最多 10 秒（平台上报常比画面晚几秒），等不到才交给 AI。
 所以正常情况下 AI 调用是 0 次，一旦调用了 AI，就说明这一局和以前的成功局不一样了。
 
 参数：`--max-steps N`、`--max-cost USD` 覆盖配置里的上限；`--no-knowledge` 不用跨局知识（做对比用）；`--no-replay` 不回放，每步都问 AI；
@@ -110,7 +114,10 @@ npm run verify -- arifure levelup --runs 3  # 线上：验证，跑 N 局（默�
 2. 用**所有目标** `runs/` 里成功的步骤汇总（不调用 AI）：画面指纹、AI 当时的决策和经验 → 界面库、跳转图、经验
 3. AI 整理（一次纯文字调用，约 10 秒）：合并同义界面、合并重复经验、给每个有成功步骤的目标总结通关路线（分步目标按步骤写）；程序校验后才采用
 4. 打印和当前版本的差异，写入 `knowledge/<appId>/`（共用部分、`manifest.json` 记版本号、每个目标和每个 step 的来源局）和各目标的 `route.json`
-5. 回放脚本（不调用 AI）：每个目标按 step 切段，每段把这一步成功了的局对齐成固定步骤，写到各目标的 `replay.json`
+5. 回放脚本（不调用 AI）：每个目标按 step 切段，每段把这一步成功了的局对齐成固定步骤和画面规则，写到各目标的 `replay.json`
+6. yaml 修改建议：用**所有局**（含失败的）。hints 由 AI 看每局的时间线提出（一次纯文字调用），每条注明依据（哪一局哪一帧）；
+   上限由程序算（每一步在成功局里用的步数、分钟数 × 1.5）。写到 `knowledge/<appId>/suggested.yaml`（在原 yaml 上改，
+   其他部分一个字不动，可以直接 diff）和 `suggestions.md`（理由和依据）。人决定是否合并回 `games/<appId>.yaml`；`text`、`success` 不在建议范围内
 
 成功按步计算：失败的局里，已经成功的步骤也参与汇总和回放，只扔掉没成功的步骤。没写 `steps` 的目标只有一步，等于整局成功才算。
 
@@ -118,7 +125,7 @@ npm run verify -- arifure levelup --runs 3  # 线上：验证，跑 N 局（默�
 
 每个目标的 `runs/` 里始终是这个目标最近一批的局，不和更早的局累加；跑一个目标不会动其他目标的局。
 加 `--no-play` 跳过第 1 步，直接用现有的局重新生成，调整生成逻辑时不用重跑。
-这次跑的目标一步都没成功时不生成知识，现有知识不变。
+这次跑的目标一步都没成功时不生成知识，现有知识不变，但仍然生成 yaml 修改建议（失败的局最需要补提示）。
 跑局约 7 分钟、$1.3；`--no-play` 约 20 秒、$0.05。写入后提交到 git 就是发布，不满意用 git 撤销。
 
 ## 其他
@@ -141,9 +148,11 @@ knowledge/<appId>/     跨局知识，跑局时只读
   screens.json         界面库（所有目标共用）
   transitions.json     跳转图（所有目标共用）
   facts.json           经验（所有目标共用）
+  suggested.yaml       yaml 修改建议：改好的完整文件，和 games/<appId>.yaml diff
+  suggestions.md       每条建议的理由和依据
   <goalId>/
     route.json         这个目标的通关路线
-    replay.json        回放脚本（按 step 分段）
+    replay.json        回放脚本（按 step 分段：固定步骤 + 画面规则）
     runs/              生成知识用的最近一批局
 sessions/<appId>/<goalId>/   正式运行的局、验证目录 <时间>-verify/（不提交）
 src/
@@ -163,7 +172,8 @@ src/
   memory/run.ts        本局记忆
   memory/knowledge.ts  跨局知识（读取、生成用的操作）
   build-knowledge.ts   生成跨局知识（本地运行）
-  replay.ts            回放脚本：生成（按 step 对齐成功局）、按脚本执行
+  replay.ts            回放脚本：生成（按 step 对齐成功局、找画面规则）、按脚本执行
+  suggest.ts           yaml 修改建议
   verify.ts            验证：跑 N 局，汇总成最终报告
   report.ts            每局的 HTML 回放
 ```

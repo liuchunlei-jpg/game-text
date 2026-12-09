@@ -76,19 +76,29 @@ const ModelSchema = z.strictObject({
   effort: z.enum(["low", "medium", "high", "xhigh", "max"]).default("low").describe("推理强度"),
 });
 
-const BrowserSchema = z.strictObject({
-  viewport: z
-    .strictObject({
-      width: z.number().int().positive(),
-      height: z.number().int().positive(),
-    })
-    .default({ width: 375, height: 667 })
-    .describe("视口（CSS 像素）；默认竖屏 375×667，和 iPhone 6/7/8 一样"),
-  scale: z.number().positive().default(1).describe("截图分辨率倍数：2 表示截图是视口的 2 倍大，文字更清晰；模型给的坐标要除以它再点击"),
-  channel: z.string().default("chrome").describe("chrome：本机安装的 Google Chrome；chromium：Playwright 自带的"),
-  headless: z.boolean().default(false).describe("不显示浏览器窗口"),
-  locale: z.string().default("ja-JP").describe("浏览器语言"),
-});
+/** 不写 viewport 时按屏幕方向取：竖屏和 iPhone 6/7/8 一样 */
+const DEFAULT_VIEWPORT = { portrait: { width: 375, height: 667 }, landscape: { width: 667, height: 375 } } as const;
+
+const BrowserSchema = z
+  .strictObject({
+    orientation: z.enum(["portrait", "landscape"]).default("portrait").describe("屏幕方向：portrait 竖屏，landscape 横屏。会写进给 AI 的提示词；不写 viewport 时决定默认视口"),
+    viewport: z
+      .strictObject({
+        width: z.number().int().positive(),
+        height: z.number().int().positive(),
+      })
+      .optional()
+      .describe("视口（CSS 像素）；不写时竖屏 375×667、横屏 667×375"),
+    scale: z.number().positive().default(1).describe("截图分辨率倍数：2 表示截图是视口的 2 倍大，文字更清晰；模型给的坐标要除以它再点击"),
+    channel: z.string().default("chrome").describe("chrome：本机安装的 Google Chrome；chromium：Playwright 自带的"),
+    headless: z.boolean().default(false).describe("不显示浏览器窗口"),
+    locale: z.string().default("ja-JP").describe("浏览器语言"),
+  })
+  .refine(
+    (b) => !b.viewport || b.viewport.width === b.viewport.height || (b.viewport.width > b.viewport.height) === (b.orientation === "landscape"),
+    "viewport 的宽高和 orientation 不一致（竖屏要高大于宽，横屏要宽大于高）",
+  )
+  .transform((b) => ({ ...b, viewport: b.viewport ?? { ...DEFAULT_VIEWPORT[b.orientation] } }));
 
 const SafetySchema = z.strictObject({
   blockKeywords: z.array(z.string()).default([]).describe("动作目标或按钮文字里含这些词就拦截（防止付费）"),
