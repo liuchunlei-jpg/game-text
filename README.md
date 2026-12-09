@@ -5,7 +5,7 @@
 只旁听平台上报（`/reports`）来判断等级等进度。
 
 当前进展：新账号自动升到 2 级已稳定跑通。有回放脚本后正式运行不调用 AI（约 1.3 分钟、0 次 AI 调用）；没有回放脚本时约 2 分钟、9 次 AI 调用。
-设计、实测记录和后续计划见 [AGENT_PLAN.md](AGENT_PLAN.md)。
+设计、实测记录和后续计划见 [AGENT_PLAN.md](AGENT_PLAN.md)。新增一款游戏的步骤见 [docs/add-game.md](docs/add-game.md)。
 
 ## 准备
 
