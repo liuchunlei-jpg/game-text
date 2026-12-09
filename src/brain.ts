@@ -30,7 +30,7 @@ export function systemPrompt(config: Config): string {
 
 ## 画面构成
 - 游戏是${config.browser.orientation === "landscape" ? "横屏" : "竖屏"}的。
-- 截图里叠着平台浮层，**绝对不要点**：右下角绿色的「vConsole」按钮；右侧边缘的 Q 版小人（平台助手）。
+- 截图里叠着平台浮层，**绝对不要点**：右侧边缘的 Q 版小人（平台助手）。
 - 平台（G123）的弹窗（条款、通知、注册引导）可以关闭；平台的其他链接不要点。
 
 ## 规则（按优先级从高到低）

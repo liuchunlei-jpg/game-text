@@ -40,10 +40,25 @@ export async function openGame(config: Config, profileDir?: string): Promise<Gam
     closeAll = () => browser.close();
   }
 
+  await context.addInitScript({ content: HIDE_VCONSOLE });
   const page = context.pages()[0] ?? (await context.newPage());
   await gotoGame(page, config.url);
   return { context, page, close: closeAll };
 }
+
+/**
+ * 隐藏 stg 的 vConsole 调试按钮（#__vconsole），它压在游戏底部按钮上，容易被误点。
+ * 只加一条 CSS，vConsole 本身照常运行。框架无关原则的例外：这是 G123 平台通用的元素，跟游戏引擎无关。
+ * init script 在每个 frame（包括游戏 iframe）的脚本运行前执行，刷新、跳转后会重新注入。
+ * 写成字符串而不是函数：tsx 编译出的函数会引用页面里没有的 __name 辅助函数。
+ */
+const HIDE_VCONSOLE = `
+  document.addEventListener("DOMContentLoaded", () => {
+    const style = document.createElement("style");
+    style.textContent = "#__vconsole{display:none!important}";
+    document.documentElement.appendChild(style);
+  });
+`;
 
 /**
  * 打开游戏地址，带容错：导航被中断（ERR_ABORTED，常见于页面加载时被脚本跳转）时，
