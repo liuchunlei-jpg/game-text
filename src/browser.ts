@@ -71,7 +71,7 @@ async function gotoGame(page: Page, url: string): Promise<void> {
   }
 }
 
-/** stg 环境的 HTTP Basic 认证，从环境变量（或 agent/.env）读取；只发给指定的源。 */
+/** stg 环境的 HTTP Basic 认证，从环境变量（或根目录的 .env）读取；只发给指定的源。 */
 function basicAuth(url: string) {
   const username = process.env.G123_BASIC_USER;
   const password = process.env.G123_BASIC_PASS;

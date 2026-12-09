@@ -11,17 +11,15 @@
 
 - Node.js 22+、本机安装的 Google Chrome
 - 已登录的 Claude Code（`claude` 命令）：默认通过 `claude -p` 调用，走订阅额度，不需要 API Key
-- stg 环境的 Basic 认证：复制 `agent/.env.example` 为 `agent/.env` 并填写（不会被提交）
+- stg 环境的 Basic 认证：复制 `.env.example` 为 `.env` 并填写（不会被提交）
 
 ```bash
-cd agent
 npm install
 ```
 
 ## 两个命令
 
 ```bash
-cd agent
 npm run knowledge                 # 本地：清空 runs/ → 跑 3 局 → 生成跨局知识
 npm run knowledge -- --no-play    # 本地：不跑局，用 runs/ 里现有的局重新生成（调整生成逻辑时用）
 npm start                         # 线上：自动玩，跨局知识只读
@@ -30,7 +28,7 @@ npm start                         # 线上：自动玩，跨局知识只读
 两个命令目前都用 `goals/arifure-mvp.yaml`；其他游戏用 `npx tsx src/build-knowledge.ts goals/<配置>.yaml` 和 `npx tsx src/main.ts goals/<配置>.yaml`。
 
 知识和正式运行的局都按 appId 存（默认取 url 里 `/game/<appId>` 那段，也可以在配置里写 `appId`）：
-跨局知识在 `agent/knowledge/<appId>/`，正式运行的局在 `agent/sessions/<appId>/`（不提交，也不用于生成知识）。
+跨局知识在 `knowledge/<appId>/`，正式运行的局在 `sessions/<appId>/`（不提交，也不用于生成知识）。
 
 ### npm start：自动玩
 
@@ -71,24 +69,23 @@ npm start                         # 线上：自动玩，跨局知识只读
 ## 目录
 
 ```
-AGENT_PLAN.md            方案、实测记录、里程碑
-agent/
-  goals/*.yaml           每个游戏 / 目标一份配置：网址、目标、上限、模型、视口、付费关键词、提示
-  knowledge/<appId>/     跨局知识（版本、界面库、跳转图、经验、通关路线），跑局时只读
-    runs/                生成知识用的最近一批局（本机保留，不提交）
-  sessions/<appId>/      正式运行的局（不提交）
-  src/
-    main.ts              主循环
-    brain.ts             提示词、调用 Claude、把输出换成动作
-    schema.ts            模型每一步的输出结构
-    browser.ts           打开游戏、执行动作
-    frames.ts            等画面稳定、帧差、标注图
-    macro.ts             连续点击（剧情对话、战斗）
-    guard.ts             硬规则守卫：付费拦截、坐标越界
-    signals.ts           旁听平台上报（等级、金币、钻石）
-    stuck.ts             卡住检测和逐级自救
-    hash.ts              画面指纹（dHash）
-    memory/run.ts        本局记忆
-    memory/knowledge.ts  跨局知识（读取、生成用的操作）
-    build-knowledge.ts   生成跨局知识（本地运行）
+AGENT_PLAN.md          方案、实测记录、里程碑
+goals/*.yaml           每个游戏 / 目标一份配置：网址、目标、上限、模型、视口、付费关键词、提示
+knowledge/<appId>/     跨局知识（版本、界面库、跳转图、经验、通关路线），跑局时只读
+  runs/                生成知识用的最近一批局（本机保留，不提交）
+sessions/<appId>/      正式运行的局（不提交）
+src/
+  main.ts              主循环
+  brain.ts             提示词、调用 Claude、把输出换成动作
+  schema.ts            模型每一步的输出结构
+  browser.ts           打开游戏、执行动作
+  frames.ts            等画面稳定、帧差、标注图
+  macro.ts             连续点击（剧情对话、战斗）
+  guard.ts             硬规则守卫：付费拦截、坐标越界
+  signals.ts           旁听平台上报（等级、金币、钻石）
+  stuck.ts             卡住检测和逐级自救
+  hash.ts              画面指纹（dHash）
+  memory/run.ts        本局记忆
+  memory/knowledge.ts  跨局知识（读取、生成用的操作）
+  build-knowledge.ts   生成跨局知识（本地运行）
 ```

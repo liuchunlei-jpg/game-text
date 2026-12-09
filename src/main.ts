@@ -32,9 +32,9 @@ import type { Step } from "./schema.js";
 import { watchSignals } from "./signals.js";
 import { StuckDetector, type StuckSign } from "./stuck.js";
 
-const AGENT_DIR = resolve(import.meta.dirname, "..");
+const ROOT_DIR = resolve(import.meta.dirname, "..");
 try {
-  process.loadEnvFile(join(AGENT_DIR, ".env"));
+  process.loadEnvFile(join(ROOT_DIR, ".env"));
 } catch {}
 
 /** 最近几步带给模型 */
@@ -81,14 +81,14 @@ async function main() {
   const purpose = values["for-knowledge"] ? "knowledge" : "online";
   const outDir =
     purpose === "knowledge"
-      ? join(AGENT_DIR, "knowledge", config.appId, "runs", `${timestamp()}-run`)
-      : join(AGENT_DIR, "sessions", config.appId, `${timestamp()}-run`);
+      ? join(ROOT_DIR, "knowledge", config.appId, "runs", `${timestamp()}-run`)
+      : join(ROOT_DIR, "sessions", config.appId, `${timestamp()}-run`);
   await mkdir(outDir, { recursive: true });
   const startedAt = Date.now();
 
   const knowledge = values["no-knowledge"]
     ? null
-    : await Knowledge.load(join(AGENT_DIR, "knowledge", config.appId), {
+    : await Knowledge.load(join(ROOT_DIR, "knowledge", config.appId), {
         width: config.browser.viewport.width * scale,
         height: config.browser.viewport.height * scale,
       });

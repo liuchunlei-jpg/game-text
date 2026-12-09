@@ -26,7 +26,7 @@
 | 模型 | Claude Opus 5.5（`claude-opus-5-5`），effort 可配置，默认 `low` | 图像理解和决策质量优先；effort 控制速度和成本 |
 | 调用方式 | 后端可替换：`cli` = 本机 `claude -p` 无头模式，走 Team 订阅（当前使用）；`api` = `ANTHROPIC_API_KEY`（待实现） | 现在没有 API Key；订阅只适合自己开发测试，部署给团队用时换成 API |
 | 记忆 | 结构化文字（JSON / JSONL），不保存历史图片 | 上下文小、成本稳定、可读可改 |
-| 代码位置 | 当前仓库新建 `agent/` 子目录 | 按要求放在当前仓库，独立子目录便于管理 |
+| 代码位置 | 仓库根目录 | 最初放在 `agent/` 子目录；早期 OCR 实验（gt）删掉后仓库只剩 agent，2026-12-09 挪到根目录 |
 | **框架无关** | 只通过截图感知、只通过鼠标/键盘操作；不读游戏 iframe 的 DOM，不注入 CSS/JS，不接入游戏引擎。唯一的例外是旁听 G123 平台的 `/reports` 上报来判断等级（只读，平台通用） | 换一款游戏、换一个引擎（Cocos、Laya、Unity 等）都能直接用。平台浮层（vConsole、G123 助手小人）靠提示词和坐标守卫处理，不去改页面 |
 
 ## 3. 主循环
@@ -77,7 +77,7 @@ while (!run.done) {
 
 - **启动**：`chromium.launch({ channel: "chrome", headless: false })` + `browser.newContext({ viewport: {width: 375, height: 667}, deviceScaleFactor: 1, locale: "ja-JP" })`。每次运行都是新的上下文，也就是新账号。
   - 调试时可以加 `--profile <dir>`，改用持久化 profile 继续同一个账号。
-  - stg 环境有 HTTP Basic 认证：账号密码放在 `agent/.env`（`G123_BASIC_USER` / `G123_BASIC_PASS`，不提交），通过 `httpCredentials` 传入，只发给游戏地址所在的源。
+  - stg 环境有 HTTP Basic 认证：账号密码放在根目录的 `.env`（`G123_BASIC_USER` / `G123_BASIC_PASS`，不提交），通过 `httpCredentials` 传入，只发给游戏地址所在的源。
 - **视口**：375×667 竖屏，和 iPhone 6/7/8 一样（M0 实测：游戏是竖屏，1280×800 的横屏视口里游戏只占中间约 400 px，两侧都是装饰背景）。
   - 游戏画面是 1:2 的，比视口瘦长，实际显示在 x ≈ 21～354 之间，左右各留约 20 px 窄边。
 - **坐标**：`deviceScaleFactor: 1`，所以截图像素 = CSS 像素 = `page.mouse` 坐标，不需要任何换算。真实鼠标事件会自然传进跨域 iframe。M0 实测点击位置准确。
@@ -234,7 +234,7 @@ const StepSchema = z.object({
 
 ## 10. 配置示例
 
-`agent/goals/arifure-mvp.yaml`：
+`goals/arifure-mvp.yaml`：
 
 ```yaml
 game: arifure
@@ -274,7 +274,7 @@ hints: |
 ## 11. 运行产物与回放
 
 ```
-agent/sessions/<时间>/
+sessions/<appId>/<时间>-run/
   run.json              配置、开始和结束时间、结果、总步数、总花费
   steps/0001.png        送给模型的原图
   steps/0001.mark.png   画了点击位置和预期的标注图
@@ -287,29 +287,28 @@ agent/sessions/<时间>/
 当前实际结构（最初规划里的 `compose.ts`、`recovery.ts`、`recorder.ts` 分别并进了 `brain.ts`、`stuck.ts`、`main.ts`；HTML 回放还没做）：
 
 ```
-agent/
-  package.json          playwright, zod, sharp, yaml, tsx；命令：start（线上运行）、knowledge（本地生成知识）、typecheck
-  .env                  stg 的 Basic 认证（不提交；模板见 .env.example）
-  goals/arifure-mvp.yaml
-  knowledge/<appId>/    跨局知识，跑局时只读，由 build-knowledge.ts 生成，提交进仓库即发布
-    runs/               生成知识用的最近一批局（本机保留，不提交）
-  sessions/<appId>/     正式运行的局（不提交，不用于生成知识）
-  src/
-    main.ts             主循环：截图 → 记忆 → Claude → 守卫 → 执行 → 记录 → 卡住检测
-    brain.ts            提示词（含记忆限长）、claude -p 后端、解析输出、换算动作
-    schema.ts           模型每一步的输出结构
-    config.ts           读取并校验配置（appId 默认取 url 里的 /game/<appId>）
-    browser.ts          打开游戏（Basic 认证、导航重试）、执行动作
-    frames.ts           等画面稳定、帧差、决策标注图
-    macro.ts            连续点击宏
-    guard.ts            付费拦截、坐标越界
-    signals.ts          旁听平台上报
-    stuck.ts            卡住检测、逐级自救
-    hash.ts             画面指纹（dHash）
-    memory/run.ts       本局记忆
-    memory/knowledge.ts 跨局知识
-    build-knowledge.ts  本地生成跨局知识
-    compare.ts          换模型回放对比
+package.json          playwright, zod, sharp, yaml, tsx；命令：start（线上运行）、knowledge（本地生成知识）、typecheck
+.env                  stg 的 Basic 认证（不提交；模板见 .env.example）
+goals/arifure-mvp.yaml
+knowledge/<appId>/    跨局知识，跑局时只读，由 build-knowledge.ts 生成，提交进仓库即发布
+  runs/               生成知识用的最近一批局（本机保留，不提交）
+sessions/<appId>/     正式运行的局（不提交，不用于生成知识）
+src/
+  main.ts             主循环：截图 → 记忆 → Claude → 守卫 → 执行 → 记录 → 卡住检测
+  brain.ts            提示词（含记忆限长）、claude -p 后端、解析输出、换算动作
+  schema.ts           模型每一步的输出结构
+  config.ts           读取并校验配置（appId 默认取 url 里的 /game/<appId>）
+  browser.ts          打开游戏（Basic 认证、导航重试）、执行动作
+  frames.ts           等画面稳定、帧差、决策标注图
+  macro.ts            连续点击宏
+  guard.ts            付费拦截、坐标越界
+  signals.ts          旁听平台上报
+  stuck.ts            卡住检测、逐级自救
+  hash.ts             画面指纹（dHash）
+  memory/run.ts       本局记忆
+  memory/knowledge.ts 跨局知识
+  build-knowledge.ts  本地生成跨局知识
+  compare.ts          换模型回放对比
 ```
 
 ## 13. 成本与速度估算
@@ -379,7 +378,7 @@ agent/
 ## 15. 风险与未决问题
 
 - ~~页面布局未确认~~：M0 已确认，竖屏，视口 375×667。
-- ~~stg 环境的访问~~：需要 HTTP Basic 认证，已通过 `agent/.env` 解决。
+- ~~stg 环境的访问~~：需要 HTTP Basic 认证，已通过 `.env` 解决。
 - **小字识别**：375×667 下对话框文字约 11 px 高，第 3 步实测模型能不能读准；不行就把 `scale` 改成 2。
 - **等级显示的位置**：顶部的「1/100」可能是等级，也可能需要 AI 主动打开角色界面确认，或者借助"升级"演出来判断。
 - **点击精度**：如果模型给的坐标经常偏移，可以让模型先"框出元素再点中心"，或者把截图局部放大后再确认一次坐标。

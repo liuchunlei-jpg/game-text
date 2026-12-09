@@ -22,7 +22,7 @@ import { loadConfig, type Config } from "./config.js";
 import { Knowledge, type Fact } from "./memory/knowledge.js";
 import { StepSchema } from "./schema.js";
 
-const AGENT_DIR = resolve(import.meta.dirname, "..");
+const ROOT_DIR = resolve(import.meta.dirname, "..");
 /** 每次生成跑几局 */
 const RUNS = 3;
 const BIG_CHANGE = 0.3;
@@ -57,8 +57,8 @@ async function playRuns(configPath: string, n: number): Promise<void> {
   for (let i = 1; i <= n; i++) {
     console.log(`\n━━ 跑第 ${i}/${n} 局 ━━`);
     const code = await new Promise<number | null>((done) => {
-      const child = spawn("npx", ["tsx", join(AGENT_DIR, "src/main.ts"), configPath, "--for-knowledge"], {
-        cwd: AGENT_DIR,
+      const child = spawn("npx", ["tsx", join(ROOT_DIR, "src/main.ts"), configPath, "--for-knowledge"], {
+        cwd: ROOT_DIR,
         stdio: "inherit",
       });
       child.on("close", done);
@@ -262,7 +262,7 @@ async function main() {
   const config = await loadConfig(configPath);
   const s = config.browser.scale;
   const shot = { width: config.browser.viewport.width * s, height: config.browser.viewport.height * s };
-  const dir = join(AGENT_DIR, "knowledge", config.appId);
+  const dir = join(ROOT_DIR, "knowledge", config.appId);
   const runsDir = join(dir, "runs");
   const listRuns = async () =>
     (await readdir(runsDir).catch(() => [] as string[])).filter((d) => d.endsWith("-run")).sort();
