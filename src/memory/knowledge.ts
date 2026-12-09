@@ -1,16 +1,20 @@
 /**
  * 跨局知识：一款游戏（按 appId）玩过的局积累下来的经验，存在 knowledge/<appId>/。
  *
- * - manifest.json     版本、生成时间、来源局、是否经过 AI 整理
+ * 游戏本身的知识，所有目标共用（用所有目标的局一起生成）：
+ * - manifest.json     版本、生成时间、每个目标的来源局、是否经过 AI 整理
  * - screens.json      界面库：界面名 + 指纹（dHash）。认出"以前见过的界面"，让 AI 沿用同一个名字
- * - transitions.json  跳转图：在界面 A 做某个操作 → 到了界面 B，成功 / 失败次数
+ * - transitions.json  跳转图：在界面 A 做某个操作 → 到了界面 B，有效 / 无效次数
  * - facts.json        经验：AI 写下的 fact / screen 记忆，去重后保存
- * - routes.json       通关路线：从成功的局总结出来的流程
+ *
+ * 每个目标自己的知识，在 knowledge/<appId>/<goalId>/：
+ * - route.json        通关路线：从这个目标成功的局总结出来的流程
+ * - runs/             生成知识用的最近一批局
  *
  * 只由 build-knowledge.ts 在本地生成；跑局（main.ts）时只读，不写回。
  * 全是 JSON，可以直接打开看、手动改，用 git 管版本。
  */
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { hamming } from "../hash.js";
 
@@ -35,11 +39,11 @@ export interface Manifest {
   /** 生成时间，形如 20261209-101500 */
   version: string;
   builtAt: string;
-  /** 来源局（sessions 下的目录名） */
-  sources: string[];
   /** 整理用的模型；没经过 AI 整理为 null */
   curatedBy: string | null;
   counts: { screens: number; transitions: number; facts: number; routes: number };
+  /** 每个目标用了哪些局（<goalId>/runs/ 下的目录名，只算成功的），有没有生成路线 */
+  goals: Record<string, { sources: string[]; route: boolean }>;
 }
 
 export interface ScreenEntry {
@@ -78,6 +82,7 @@ export interface Fact {
 }
 
 export interface Route {
+  /** goalId */
   goal: string;
   steps: string[];
 }
@@ -87,7 +92,9 @@ export interface Match {
   dist: number;
 }
 
-const FILES = ["manifest", "screens", "transitions", "facts", "routes"] as const;
+/** 所有目标共用的文件 */
+const FILES = ["manifest", "screens", "transitions", "facts"] as const;
+const ROUTE_FILE = "route.json";
 
 export class Knowledge {
   manifest: Manifest | null = null;
@@ -113,21 +120,31 @@ export class Knowledge {
         return undefined;
       }
     };
-    const [manifest, screens, transitions, facts, routes] = await Promise.all(FILES.map(read));
+    const [manifest, screens, transitions, facts] = await Promise.all(FILES.map(read));
     k.manifest = manifest ?? null;
     k.screens = screens ?? [];
     k.transitions = transitions ?? [];
     k.facts = facts ?? [];
-    k.routes = routes ?? [];
+    for (const goal of await goalDirs(dir)) {
+      const r = await read(join(goal, "route"));
+      if (r?.steps?.length) k.routes.push({ goal, steps: r.steps });
+    }
     return k;
   }
 
-  /** 只由 build-knowledge.ts 调用 */
+  /** 只由 build-knowledge.ts 调用。没有路线的目标，删掉它旧的 route.json（runs/ 不动） */
   async save(manifest: Manifest): Promise<void> {
     this.manifest = manifest;
     await mkdir(this.dir, { recursive: true });
-    const data = { manifest, screens: this.screens, transitions: this.transitions, facts: this.facts, routes: this.routes };
+    const data = { manifest, screens: this.screens, transitions: this.transitions, facts: this.facts };
     for (const f of FILES) await writeFile(join(this.dir, `${f}.json`), JSON.stringify(data[f], null, 1) + "\n");
+    for (const r of this.routes) {
+      await mkdir(join(this.dir, r.goal), { recursive: true });
+      await writeFile(join(this.dir, r.goal, ROUTE_FILE), JSON.stringify(r, null, 1) + "\n");
+    }
+    for (const goal of await goalDirs(this.dir)) {
+      if (!this.routes.some((r) => r.goal === goal)) await rm(join(this.dir, goal, ROUTE_FILE), { force: true });
+    }
   }
 
   get version(): string | null {
@@ -208,9 +225,10 @@ export class Knowledge {
       .map((f) => (f.scope === "screen" ? `[${f.screen}] ${f.text}` : f.text));
   }
 
-  /** 通关路线，每条一行 */
-  routeLines(): string[] {
-    return this.routes.map((r) => `${r.goal}：${r.steps.join(" → ")}`);
+  /** 这个目标的通关路线（一行）；没有就是空数组 */
+  routeLines(goal: string): string[] {
+    const r = this.routes.find((r) => r.goal === goal);
+    return r ? [r.steps.join(" → ")] : [];
   }
 
   // ─────────────── 生成（build-knowledge.ts 用） ───────────────
@@ -327,6 +345,12 @@ export class Knowledge {
     const drop = new Set(group.slice(1));
     this.facts = this.facts.filter((f) => !drop.has(f));
   }
+}
+
+/** knowledge/<appId>/ 下的目标目录名 */
+async function goalDirs(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+  return entries.filter((e) => e.isDirectory()).map((e) => e.name).sort();
 }
 
 function addHash(e: ScreenEntry, hash: string): void {

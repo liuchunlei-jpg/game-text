@@ -3,7 +3,7 @@
  * 和原来的决策逐帧对比动作是否一致、速度和用量。不操作游戏。
  *
  * 用法：
- *   npx tsx src/compare.ts goals/arifure-mvp.yaml <局的目录> [--models claude-sonnet-5-5,claude-haiku-5-5] [--effort low]
+ *   npx tsx src/compare.ts <appId> <goalId> <局的目录> [--models claude-sonnet-5-5,claude-haiku-5-5] [--effort low]
  *
  * 结果在 <run 目录>/compare-<模型>/：NNNN.json、NNNN.mark.png
  */
@@ -84,12 +84,12 @@ async function main() {
       concurrency: { type: "string", default: "2" },
     },
   });
-  const [configPath, runDir] = positionals;
-  if (!configPath || !runDir) {
-    console.error("用法：npx tsx src/compare.ts <goal.yaml> <run 目录> [--models a,b] [--effort low]");
+  const [appId, goalId, runDir] = positionals;
+  if (!appId || !goalId || !runDir) {
+    console.error("用法：npx tsx src/compare.ts <appId> <goalId> <run 目录> [--models a,b] [--effort low]");
     process.exit(1);
   }
-  const base = await loadConfig(configPath);
+  const base = await loadConfig(appId, goalId);
   const files = (await readdir(runDir)).filter((f) => /^\d{4}\.json$/.test(f)).sort();
   const steps: RunStep[] = await Promise.all(files.map(async (f) => JSON.parse(await readFile(join(runDir, f), "utf8"))));
   const pngs = await Promise.all(files.map((f) => readFile(join(runDir, f.replace(".json", ".png")))));

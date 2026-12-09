@@ -2,18 +2,20 @@
  * 自动玩。截图 → Claude → 守卫 → 执行，循环直到达成目标 / 超步数 / 超预算 / 超时 / 卡死。
  *
  * 用法：
- *   npx tsx src/main.ts goals/arifure-mvp.yaml [--max-steps 15] [--max-cost 1] [--profile dir] [--keep] [--no-knowledge]
+ *   npx tsx src/main.ts <appId> <goalId> [--max-steps 15] [--max-cost 1] [--profile dir] [--keep] [--no-knowledge]
+ *
+ *   配置在 games/<appId>.yaml，goalId 是其中 goals 下的一个 key
  *
  *   --max-steps / --max-cost  覆盖配置里的上限（测试时用小一点）
  *   --profile                 用持久化 profile 继续同一个账号；不加则每次都是新账号
  *   --keep                    结束后不关浏览器
  *   --no-knowledge            不用跨局知识（knowledge/<appId>/），用来对比
- *   --for-knowledge           这一局是给生成知识用的：产物写到 knowledge/<appId>/runs/（由 build-knowledge.ts --play 传入）
+ *   --for-knowledge           这一局是给生成知识用的：产物写到 knowledge/<appId>/<goalId>/runs/（由 build-knowledge.ts 传入）
  *
  * 跨局知识只读：由 build-knowledge.ts 从存档离线生成，跑局时不写回。
  *
  * 按 Ctrl+C 会在当前这一步做完后停下，并照常写总结。
- * 产物在 sessions/<appId>/<时间>-run/（正式运行，不用于生成知识）或 knowledge/<appId>/runs/<时间>-run/（--for-knowledge）：
+ * 产物在 sessions/<appId>/<goalId>/<时间>-run/（正式运行，不用于生成知识）或 knowledge/<appId>/<goalId>/runs/<时间>-run/（--for-knowledge）：
  * NNNN.png（送给模型的图）、NNNN.mark.png（标注）、NNNN.json、run.json、memory.json
  */
 import { mkdir, writeFile } from "node:fs/promises";
@@ -66,11 +68,12 @@ async function main() {
       "for-knowledge": { type: "boolean", default: false },
     },
   });
-  if (!positionals[0]) {
-    console.error("用法：npx tsx src/main.ts <goal.yaml> [--max-steps N] [--max-cost USD] [--profile dir] [--keep] [--no-knowledge] [--for-knowledge]");
+  const [appId, goalId] = positionals;
+  if (!appId || !goalId) {
+    console.error("用法：npx tsx src/main.ts <appId> <goalId> [--max-steps N] [--max-cost USD] [--profile dir] [--keep] [--no-knowledge] [--for-knowledge]");
     process.exit(1);
   }
-  const config = await loadConfig(positionals[0]);
+  const config = await loadConfig(appId, goalId);
   if (values["max-steps"]) config.limits.maxSteps = Number(values["max-steps"]);
   if (values["max-cost"]) config.limits.maxCostUsd = Number(values["max-cost"]);
   const { maxSteps, maxCostUsd, maxMinutes } = config.limits;
@@ -81,8 +84,8 @@ async function main() {
   const purpose = values["for-knowledge"] ? "knowledge" : "online";
   const outDir =
     purpose === "knowledge"
-      ? join(ROOT_DIR, "knowledge", config.appId, "runs", `${timestamp()}-run`)
-      : join(ROOT_DIR, "sessions", config.appId, `${timestamp()}-run`);
+      ? join(ROOT_DIR, "knowledge", config.appId, config.goalId, "runs", `${timestamp()}-run`)
+      : join(ROOT_DIR, "sessions", config.appId, config.goalId, `${timestamp()}-run`);
   await mkdir(outDir, { recursive: true });
   const startedAt = Date.now();
 
@@ -95,11 +98,11 @@ async function main() {
   const memory = new RunMemory(target);
   const stuck = new StuckDetector(scale);
 
-  console.log(`目标：升到 ${target} 级。上限：${maxSteps} 步 / $${maxCostUsd} / ${maxMinutes} 分钟。后端：${backend.name}`);
+  console.log(`游戏 ${config.appId}，目标 ${config.goalId}（${config.goalName}）：升到 ${target} 级。上限：${maxSteps} 步 / $${maxCostUsd} / ${maxMinutes} 分钟。后端：${backend.name}`);
   console.log(
     knowledge
       ? knowledge.version
-        ? `跨局知识（只读）：${config.appId} 版本 ${knowledge.version}，${knowledge.screens.length} 个界面、${knowledge.transitions.length} 条跳转、${knowledge.facts.length} 条经验、${knowledge.routes.length} 条路线`
+        ? `跨局知识（只读）：${config.appId} 版本 ${knowledge.version}，${knowledge.screens.length} 个界面、${knowledge.transitions.length} 条跳转、${knowledge.facts.length} 条经验、${knowledge.routeLines(config.goalId).length ? "有" : "没有"}这个目标的路线`
         : `跨局知识：${config.appId} 还没有生成过（用 build-knowledge.ts 生成）`
       : "跨局知识：关闭",
   );
@@ -301,7 +304,7 @@ async function main() {
       level: signals.level,
       state: memory.stateLines(),
       screenHint,
-      routes: knowledge?.routeLines() ?? [],
+      routes: knowledge?.routeLines(config.goalId) ?? [],
       facts: knowledge?.relevantFacts(match?.entry.name ?? null) ?? [],
       episodes: memory.episodes.slice(-4),
       notes: [...notes],
@@ -443,8 +446,8 @@ async function main() {
 
   const minutes = (Date.now() - startedAt) / 60000;
   const summary = {
-    config: positionals[0],
     appId: config.appId,
+    goalId: config.goalId,
     /** online：正式运行；knowledge：给生成知识用的局 */
     purpose,
     backend: backend.name,

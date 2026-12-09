@@ -2,15 +2,17 @@
  * 生成跨局知识（本地运行，npm run knowledge）。跑局时知识只读，新知识只由这个脚本生成。
  *
  * 一条命令做完：
- *   1. 清空 knowledge/<appId>/runs/，用当前知识跑 3 局（每局新账号，逐局跑）存进去（本机保留，不提交）
- *   2. 用 runs/ 里成功的局汇总（不调用 AI）：画面指纹、AI 当时的决策和经验 → 界面库、跳转图、经验
- *   3. AI 整理（只发文字，一次调用）：合并同义界面、合并重复经验、总结通关路线；程序校验后才采用
- *   4. 打印和当前版本的差异，写到 knowledge/<appId>/，manifest.json 记版本
+ *   1. 清空 knowledge/<appId>/<goalId>/runs/，用当前知识跑这个目标 3 局（每局新账号，逐局跑）存进去
+ *   2. 汇总（不调用 AI）：用**所有目标** runs/ 里成功的局 → 界面库、跳转图、经验（游戏本身的知识，各目标共用）
+ *   3. AI 整理（只发文字，一次调用）：合并同义界面、合并重复经验、给每个有成功局的目标总结通关路线；程序校验后才采用
+ *   4. 打印和当前版本的差异，写到 knowledge/<appId>/（共用部分）和 knowledge/<appId>/<goalId>/route.json
  *
- * runs/ 里始终是最近一批的局，不和更早的局累加。加 --no-play 跳过第 1 步，直接用 runs/ 里现有的局重新生成，
- * 调整生成逻辑时用。都失败时不生成知识（现有知识不变）。写入后不提交就不算发布；不满意用 git 撤销。
+ * 每个目标的 runs/ 里始终是这个目标最近一批的局，不和更早的局累加。加 --no-play 跳过第 1 步，
+ * 直接用现有的局重新生成（这时 goalId 可以不写），调整生成逻辑时用。
+ * 这次跑的目标一局都没成功时不生成知识（现有知识不变）。写入后不提交就不算发布；不满意用 git 撤销。
  *
- * 用法：npx tsx src/build-knowledge.ts goals/arifure-mvp.yaml [--no-play]
+ * 用法：npx tsx src/build-knowledge.ts <appId> <goalId> [--no-play]
+ *       npx tsx src/build-knowledge.ts <appId> --no-play
  */
 import { spawn } from "node:child_process";
 import { readdir, readFile, rm } from "node:fs/promises";
@@ -18,7 +20,7 @@ import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { makeBackend } from "./brain.js";
-import { loadConfig, type Config } from "./config.js";
+import { goalConfig, loadGame, type Config, type Game } from "./config.js";
 import { Knowledge, type Fact } from "./memory/knowledge.js";
 import { StepSchema } from "./schema.js";
 
@@ -28,6 +30,7 @@ const RUNS = 3;
 const BIG_CHANGE = 0.3;
 
 interface RunInfo {
+  goal: string;
   dir: string;
   success: boolean;
   startedAt: string;
@@ -38,12 +41,13 @@ function timestamp(d = new Date()): string {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
-async function runInfo(dir: string): Promise<RunInfo> {
+async function runInfo(goal: string, dir: string): Promise<RunInfo> {
   let raw: any = {};
   try {
     raw = JSON.parse(await readFile(join(dir, "run.json"), "utf8"));
   } catch {} // 中途崩溃的局没有 run.json，算失败
   return {
+    goal,
     dir,
     success: String(raw.stopReason ?? "").startsWith("成功"),
     startedAt: raw.startedAt ?? new Date().toISOString(),
@@ -53,11 +57,11 @@ async function runInfo(dir: string): Promise<RunInfo> {
 // ───────────────────────────── 跑局 ─────────────────────────────
 
 /** 逐局调用 main.ts --for-knowledge（每局一个子进程、一个新账号），某局异常也继续 */
-async function playRuns(configPath: string, n: number): Promise<void> {
+async function playRuns(appId: string, goalId: string, n: number): Promise<void> {
   for (let i = 1; i <= n; i++) {
     console.log(`\n━━ 跑第 ${i}/${n} 局 ━━`);
     const code = await new Promise<number | null>((done) => {
-      const child = spawn("npx", ["tsx", join(ROOT_DIR, "src/main.ts"), configPath, "--for-knowledge"], {
+      const child = spawn("npx", ["tsx", join(ROOT_DIR, "src/main.ts"), appId, goalId, "--for-knowledge"], {
         cwd: ROOT_DIR,
         stdio: "inherit",
       });
@@ -110,7 +114,7 @@ async function aggregate(k: Knowledge, runs: RunInfo[]): Promise<string[]> {
       n += 1;
     }
     paths.push(path.join(" → "));
-    console.log(`  ${basename(run.dir)}：${n} 步`);
+    console.log(`  ${run.goal}/${basename(run.dir)}：${n} 步`);
   }
   return paths;
 }
@@ -140,8 +144,8 @@ const CurateSchema = z.object({
     .array(z.object({ id: z.number(), reason: z.string() }))
     .describe("明显错误或没有用的经验；拿不准就不要删"),
   routes: z
-    .array(z.object({ goal: z.string(), steps: z.array(z.string()) }))
-    .describe("达成目标的通关路线"),
+    .array(z.object({ goal: z.string().describe("目标的 id"), steps: z.array(z.string()) }))
+    .describe("每个有成功局的目标一条通关路线"),
 });
 type Curation = z.infer<typeof CurateSchema>;
 
@@ -152,11 +156,11 @@ const CURATE_SYSTEM = `你在整理一个 AI 自动玩网页游戏用的知识�
    - 有引导手指和没有引导手指算不同界面（该做的操作不同）；类型不同的绝不能合并。
    - 拿不准就不合并。
 2. 内容重复的经验，合成一条；明显错误或没用的经验删掉。合并时不要编造原文没有的信息，坐标保留原文里的数字。
-3. 根据"成功局的流程"，总结达成目标的通关路线：每一步写「界面：该做的操作」，界面用合并后的名字；只写各局共同的步骤，不写坐标；连续的加载等待合成一步。
+3. 根据每个目标"成功局的流程"，给这个目标总结一条通关路线：每一步写「界面：该做的操作」，界面用合并后的名字；只写这个目标各局共同的步骤，不写坐标；连续的加载等待合成一步。
 
 只输出要求的 JSON。`;
 
-function curateInput(config: Config, k: Knowledge, paths: string[]): string {
+function curateInput(game: Game, k: Knowledge, paths: Map<string, string[]>): string {
   const screens = k.screens.map((s) => {
     const tr = k.transitionsFrom(s.name, 3);
     return (
@@ -168,16 +172,18 @@ function curateInput(config: Config, k: Knowledge, paths: string[]): string {
   const facts = k.facts.map(
     (f, i) => `${i}. ${f.scope === "screen" ? `[界面「${f.screen}」] ` : ""}${f.text}${f.key ? `（key: ${f.key}）` : ""}（确认 ${f.count} 次）`,
   );
+  const goals = [...paths].map(([id, ps]) =>
+    [`目标 ${id}（${game.goals[id].name}）：${game.goals[id].text.trim()}`, ...ps.map((p, i) => `  局 ${i + 1}：${p}`)].join("\n"),
+  );
   return [
-    `[目标]\n${config.goal.trim()}`,
     `[界面库]\n${screens.join("\n")}`,
     `[经验]\n${facts.join("\n") || "（无）"}`,
-    `[成功局的流程]\n${paths.map((p, i) => `局 ${i + 1}：${p}`).join("\n")}`,
+    `[各目标成功局的流程]\n${goals.join("\n\n")}`,
   ].join("\n\n");
 }
 
 /** 校验并采用 AI 的整理；不合规的建议跳过并打印原因 */
-function applyCuration(k: Knowledge, c: Curation): void {
+function applyCuration(k: Knowledge, c: Curation, goals: Set<string>): void {
   const used = new Set<string>();
   for (const g of c.screenGroups) {
     const members = [...new Set(g.members)];
@@ -223,8 +229,16 @@ function applyCuration(k: Knowledge, c: Curation): void {
     console.log(`  ✓ 删除经验：${d.fact.text}（${d.reason}）`);
   }
 
-  k.routes = c.routes.filter((r) => r.steps.length > 0);
-  for (const r of k.routes) console.log(`  ✓ 路线「${r.goal}」：${r.steps.length} 步`);
+  k.routes = [];
+  for (const r of c.routes) {
+    const why = !goals.has(r.goal) ? "不是有成功局的目标" : k.routes.some((x) => x.goal === r.goal) ? "重复" : !r.steps.length ? "没有步骤" : "";
+    if (why) {
+      console.log(`  ✗ 不采用路线「${r.goal}」：${why}`);
+      continue;
+    }
+    k.routes.push(r);
+    console.log(`  ✓ 路线「${r.goal}」：${r.steps.length} 步`);
+  }
 }
 
 // ───────────────────────────── 对比 ─────────────────────────────
@@ -243,8 +257,10 @@ function printDiff(old: Knowledge, next: Knowledge): void {
   for (const n of added(nn, on)) console.log(`  - 界面 ${n}`);
   for (const t of added(of, nf)) console.log(`  + 经验 ${t}`);
   for (const t of added(nf, of)) console.log(`  - 经验 ${t}`);
-  const [or, nr] = [old.routeLines().join("\n"), next.routeLines().join("\n")];
-  if (or !== nr) console.log(`  路线：\n${nr.replace(/^/gm, "    ")}`);
+  for (const goal of new Set([...old.routes, ...next.routes].map((r) => r.goal))) {
+    const [or, nr] = [old.routeLines(goal).join(), next.routeLines(goal).join()];
+    if (or !== nr) console.log(`  路线「${goal}」：${nr || "（删除）"}`);
+  }
 }
 
 // ───────────────────────────── 主流程 ─────────────────────────────
@@ -254,54 +270,68 @@ async function main() {
     allowPositionals: true,
     options: { "no-play": { type: "boolean", default: false } },
   });
-  const configPath = positionals[0];
-  if (!configPath) {
-    console.error("用法：npx tsx src/build-knowledge.ts <goal.yaml> [--no-play]");
+  const [appId, goalId] = positionals;
+  const play = !values["no-play"];
+  if (!appId || (play && !goalId)) {
+    console.error("用法：npx tsx src/build-knowledge.ts <appId> <goalId> [--no-play]\n      npx tsx src/build-knowledge.ts <appId> --no-play");
     process.exit(1);
   }
-  const config = await loadConfig(configPath);
+  const game = await loadGame(appId);
+  const config = goalConfig(game, goalId ?? Object.keys(game.goals)[0]); // 校验 goalId；整理时用它的模型设置
   const s = config.browser.scale;
   const shot = { width: config.browser.viewport.width * s, height: config.browser.viewport.height * s };
-  const dir = join(ROOT_DIR, "knowledge", config.appId);
-  const runsDir = join(dir, "runs");
-  const listRuns = async () =>
-    (await readdir(runsDir).catch(() => [] as string[])).filter((d) => d.endsWith("-run")).sort();
+  const dir = join(ROOT_DIR, "knowledge", appId);
+  const runsDir = (goal: string) => join(dir, goal, "runs");
+  const listRuns = async (goal: string) =>
+    (await readdir(runsDir(goal)).catch(() => [] as string[])).filter((d) => d.endsWith("-run")).sort();
 
-  // 1. 清空 runs/，跑 3 局（--no-play 跳过，直接用 runs/ 里现有的局）
-  if (!values["no-play"]) {
-    const old = await listRuns();
-    for (const d of old) await rm(join(runsDir, d), { recursive: true, force: true });
-    if (old.length) console.log(`清掉上一批的 ${old.length} 局`);
-    await playRuns(configPath, RUNS);
+  // 1. 清空这个目标的 runs/，跑 3 局（--no-play 跳过，直接用现有的局）
+  if (play) {
+    const old = await listRuns(goalId);
+    for (const d of old) await rm(join(runsDir(goalId), d), { recursive: true, force: true });
+    if (old.length) console.log(`清掉 ${goalId} 上一批的 ${old.length} 局`);
+    await playRuns(appId, goalId, RUNS);
   }
-  const all = await Promise.all((await listRuns()).map((d) => runInfo(join(runsDir, d))));
+
+  // 所有目标的局（配置里没有的目标不算）
+  const all: RunInfo[] = [];
+  for (const goal of Object.keys(game.goals)) {
+    for (const d of await listRuns(goal)) all.push(await runInfo(goal, join(runsDir(goal), d)));
+  }
   const ok = all.filter((r) => r.success);
-  console.log(`\n━━ runs/ 里有 ${all.length} 局，成功 ${ok.length} 局 ━━`);
-  if (!ok.length) {
+  console.log(`\n━━ 各目标的局 ━━`);
+  for (const goal of Object.keys(game.goals)) {
+    const rs = all.filter((r) => r.goal === goal);
+    if (rs.length) console.log(`  ${goal}：${rs.length} 局，成功 ${rs.filter((r) => r.success).length} 局`);
+  }
+  const failed = play ? !ok.some((r) => r.goal === goalId) : !ok.length;
+  if (failed) {
     console.error(
       all.length
-        ? `都没有成功：不生成知识，现有知识不变。这几局在 ${runsDir}，可以查看失败原因`
-        : `${runsDir} 里没有局：先不加 --no-play 跑一次`,
+        ? `${play ? goalId : "所有目标"}都没有成功的局：不生成知识，现有知识不变。局在 ${play ? runsDir(goalId) : dir}，可以查看失败原因`
+        : `${dir} 下没有局：先不加 --no-play 跑一次`,
     );
     process.exit(1);
   }
 
-  // 2. 汇总
+  // 2. 汇总（共用部分用所有目标的局）
   const k = await Knowledge.load(dir, shot, true);
-  const paths = await aggregate(k, ok);
+  const runPaths = await aggregate(k, ok);
+  const paths = new Map<string, string[]>();
+  ok.forEach((r, i) => paths.set(r.goal, [...(paths.get(r.goal) ?? []), runPaths[i]]));
   console.log(`汇总：界面 ${k.screens.length}、跳转 ${k.transitions.length}、经验 ${k.facts.length}`);
 
-  // 3. AI 整理（失败就跳过，不影响写入）
+  // 3. AI 整理（失败就跳过，不影响写入；这时没有路线）
   let curatedBy: string | null = null;
   const cfg: Config = structuredClone(config);
   cfg.model.effort = "medium";
   const { $schema: _, ...schema } = z.toJSONSchema(CurateSchema);
   console.log(`\nAI 整理（${cfg.model.name}）…`);
   try {
-    const r = await makeBackend(cfg).call({ system: CURATE_SYSTEM, text: curateInput(config, k, paths), png: null, schema });
+    const r = await makeBackend(cfg).call({ system: CURATE_SYSTEM, text: curateInput(game, k, paths), png: null, schema });
     const parsed = CurateSchema.safeParse(r.output);
     if (parsed.success) {
-      applyCuration(k, parsed.data);
+      applyCuration(k, parsed.data, new Set(paths.keys()));
       curatedBy = cfg.model.name;
     } else {
       console.error(`  AI 输出格式不对，跳过整理：${parsed.error.message.slice(0, 300)}`);
@@ -314,16 +344,23 @@ async function main() {
   // 4. 对比、写入
   printDiff(await Knowledge.load(dir, shot), k);
   const version = timestamp();
+  const goals: Record<string, { sources: string[]; route: boolean }> = {};
+  for (const goal of paths.keys()) {
+    goals[goal] = {
+      sources: ok.filter((r) => r.goal === goal).map((r) => basename(r.dir)),
+      route: k.routes.some((r) => r.goal === goal),
+    };
+  }
   await k.save({
-    appId: config.appId,
+    appId,
     version,
     builtAt: new Date().toISOString(),
-    sources: ok.map((r) => basename(r.dir)),
     curatedBy,
     counts: { screens: k.screens.length, transitions: k.transitions.length, facts: k.facts.length, routes: k.routes.length },
+    goals,
   });
   console.log(
-    `\n已写入 ${dir}（版本 ${version}）。runs/ 保留，可以用 --no-play 重新生成。确认无误后提交到 git 即发布；不满意用 git 撤销。`,
+    `\n已写入 ${dir}（版本 ${version}）。各目标的 runs/ 保留，可以用 --no-play 重新生成。确认无误后提交到 git 即发布；不满意用 git 撤销。`,
   );
 }
 

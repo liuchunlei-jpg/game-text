@@ -1,17 +1,22 @@
 {
  "appId": "arifure",
- "version": "20261209-103339",
- "builtAt": "2026-12-09T02:33:39.990Z",
- "sources": [
-  "20261209-102535-run",
-  "20261209-102741-run",
-  "20261209-103024-run"
- ],
+ "version": "20261209-104717",
+ "builtAt": "2026-12-09T02:47:17.645Z",
  "curatedBy": "claude-opus-5-5",
  "counts": {
   "screens": 10,
   "transitions": 11,
   "facts": 1,
   "routes": 1
+ },
+ "goals": {
+  "levelup": {
+   "sources": [
+    "20261209-102535-run",
+    "20261209-102741-run",
+    "20261209-103024-run"
+   ],
+   "route": true
+  }
  }
 }

@@ -17,23 +17,34 @@
 npm install
 ```
 
+## 配置
+
+每款游戏一份 `games/<appId>.yaml`（文件名就是 appId）：
+
+- 游戏设置：网址、模型、视口、付费拦截关键词
+- 提示词 `hints`：这款游戏特有的玩法说明，所有目标共用
+- 目标 `goals`：key 是 goalId，每个目标有名字、给 AI 的描述、成功条件、上限，也可以有只属于它的 `hints`
+
+现在有 `games/arifure.yaml`，目标只有 `levelup`（升到 2 级）。
+
 ## 两个命令
 
 ```bash
-npm run knowledge                 # 本地：清空 runs/ → 跑 3 局 → 生成跨局知识
-npm run knowledge -- --no-play    # 本地：不跑局，用 runs/ 里现有的局重新生成（调整生成逻辑时用）
-npm start                         # 线上：自动玩，跨局知识只读
+npm run knowledge -- arifure levelup     # 本地：清空这个目标的 runs/ → 跑 3 局 → 生成跨局知识
+npm run knowledge -- arifure --no-play   # 本地：不跑局，用所有目标现有的局重新生成（调整生成逻辑时用）
+npm start -- arifure levelup             # 线上：自动玩，跨局知识只读
 ```
 
-两个命令目前都用 `goals/arifure-mvp.yaml`；其他游戏用 `npx tsx src/build-knowledge.ts goals/<配置>.yaml` 和 `npx tsx src/main.ts goals/<配置>.yaml`。
+目录按 appId → goalId 分：
 
-知识和正式运行的局都按 appId 存（默认取 url 里 `/game/<appId>` 那段，也可以在配置里写 `appId`）：
-跨局知识在 `knowledge/<appId>/`，正式运行的局在 `sessions/<appId>/`（不提交，也不用于生成知识）。
+- 跨局知识：`knowledge/<appId>/` 下是游戏本身的知识（界面库、跳转图、经验），所有目标共用；
+  `knowledge/<appId>/<goalId>/` 下是这个目标自己的：通关路线 `route.json`、生成知识用的局 `runs/`
+- 正式运行的局：`sessions/<appId>/<goalId>/`（不提交，也不用于生成知识）
 
 ### npm start：自动玩
 
 每次开一个新账号，AI 看截图决定动作，直到达成目标、超出步数 / 花费 / 时间上限，或卡住且自救无效。
-跨局知识**只读**，不会被修改。
+跨局知识**只读**，不会被修改；只用当前目标的通关路线。
 
 参数：`--max-steps N`、`--max-cost USD` 覆盖配置里的上限；`--no-knowledge` 不用跨局知识（做对比用）；
 `--profile <目录>` 继续同一个账号；`--keep` 结束后不关浏览器。按 Ctrl+C 会在当前这一步做完后停止，并照常写总结。
@@ -45,37 +56,45 @@ npm start                         # 线上：自动玩，跨局知识只读
 | `NNNN.png` | 送给模型的截图 |
 | `NNNN.mark.png` | 标注图：蓝点是模型认出的元素，红圈是执行的动作 |
 | `NNNN.json` | 这一步的完整上下文、决策、执行结果、画面指纹 |
-| `run.json` | 总结：appId、用途、知识版本、步数、AI 调用次数、花费、停止原因、平台上报 |
+| `run.json` | 总结：appId、goalId、用途、知识版本、步数、AI 调用次数、花费、停止原因、平台上报 |
 | `memory.json` | 本局记忆：每步记录、子目标、阶段总结 |
 
 ### npm run knowledge：生成跨局知识
 
-1. 清空 `knowledge/<appId>/runs/`，用当前知识跑 3 局（每局新账号，逐局跑）存进去
-2. 用 `runs/` 里成功的局汇总（不调用 AI）：画面指纹、AI 当时的决策和经验 → 界面库、跳转图、经验
-3. AI 整理（一次纯文字调用，约 15 秒）：合并同义界面、合并重复经验、总结通关路线；程序校验后才采用
-4. 打印和当前版本的差异，写入 `knowledge/<appId>/`，`manifest.json` 记版本号
+1. 清空 `knowledge/<appId>/<goalId>/runs/`，用当前知识跑这个目标 3 局（每局新账号，逐局跑）存进去
+2. 用**所有目标** `runs/` 里成功的局汇总（不调用 AI）：画面指纹、AI 当时的决策和经验 → 界面库、跳转图、经验
+3. AI 整理（一次纯文字调用，约 10 秒）：合并同义界面、合并重复经验、给每个有成功局的目标总结通关路线；程序校验后才采用
+4. 打印和当前版本的差异，写入 `knowledge/<appId>/`（共用部分、`manifest.json` 记版本号和每个目标的来源局）和各目标的 `route.json`
 
-`runs/` 里始终是最近一批的局，只在本机保留、不提交，不和更早的局累加。加 `--no-play` 跳过第 1 步，
-直接用这批局重新生成，调整生成逻辑时不用重跑。都失败时不生成知识，现有知识不变。
-跑局约 7 分钟、$1.3；`--no-play` 约 20 秒、$0.03。写入后提交到 git 就是发布，不满意用 git 撤销。
+每个目标的 `runs/` 里始终是这个目标最近一批的局，不和更早的局累加；跑一个目标不会动其他目标的局。
+加 `--no-play` 跳过第 1 步，直接用现有的局重新生成，调整生成逻辑时不用重跑。
+这次跑的目标一局都没成功时不生成知识，现有知识不变。
+跑局约 7 分钟、$1.3；`--no-play` 约 20 秒、$0.05。写入后提交到 git 就是发布，不满意用 git 撤销。
 
 ## 其他
 
 | 命令 | 用途 |
 |---|---|
-| `npx tsx src/compare.ts <goal.yaml> <局的目录>` | 用别的模型回放一局，逐帧对比决策、速度和用量 |
+| `npx tsx src/compare.ts <appId> <goalId> <局的目录>` | 用别的模型回放一局，逐帧对比决策、速度和用量 |
 | `npm run typecheck` | 类型检查 |
 
 ## 目录
 
 ```
 AGENT_PLAN.md          方案、实测记录、里程碑
-goals/*.yaml           每个游戏 / 目标一份配置：网址、目标、上限、模型、视口、付费关键词、提示
-knowledge/<appId>/     跨局知识（版本、界面库、跳转图、经验、通关路线），跑局时只读
-  runs/                生成知识用的最近一批局（本机保留，不提交）
-sessions/<appId>/      正式运行的局（不提交）
+games/<appId>.yaml     每款游戏一份配置：设置、提示词、目标
+knowledge/<appId>/     跨局知识，跑局时只读
+  manifest.json        版本、每个目标的来源局
+  screens.json         界面库（所有目标共用）
+  transitions.json     跳转图（所有目标共用）
+  facts.json           经验（所有目标共用）
+  <goalId>/
+    route.json         这个目标的通关路线
+    runs/              生成知识用的最近一批局
+sessions/<appId>/<goalId>/   正式运行的局（不提交）
 src/
   main.ts              主循环
+  config.ts            读游戏配置，按 goalId 展开
   brain.ts             提示词、调用 Claude、把输出换成动作
   schema.ts            模型每一步的输出结构
   browser.ts           打开游戏、执行动作

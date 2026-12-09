@@ -184,9 +184,11 @@ const StepSchema = z.object({
 **实现（第 5、6 步）与上表的差异**：
 - 本局记忆在 `src/memory/run.ts`（`RunMemory`），局末写到这一局目录下的 `memory.json`；最近 10 步，阶段总结每 25 步一段、**由程序生成**（经过的界面、上报、预期达成率、自救次数），不额外调用 AI；提示词带最近 4 段。
 - 状态快照完全来自平台上报（等级、金币、钻石、出现过的上报类型），加上 AI 用 `memoryWrites`（scope = subgoal）写的子目标，最多 5 条。
-- 跨局知识在 `src/memory/knowledge.ts`，按 **appId** 存在 `knowledge/<appId>/`：`manifest.json`（版本、来源局、是否经 AI 整理）、`screens.json`、`transitions.json`、`facts.json`、`routes.json`（通关路线）。
+- 跨局知识在 `src/memory/knowledge.ts`，按 **appId → goalId** 分两层（2026-12-09 定）：
+  - `knowledge/<appId>/`：游戏本身的知识，**所有目标共用**——`manifest.json`（版本、每个目标的来源局、是否经 AI 整理）、`screens.json`、`transitions.json`、`facts.json`。界面、跳转、经验和玩哪个目标无关；6 个目标前面的路（创角、漫画、新手引导）基本一样，共用能让每个界面的证据更多，跑一个目标见到的新界面别的目标也认得。
+  - `knowledge/<appId>/<goalId>/`：这个目标自己的——`route.json`（通关路线）、`runs/`（生成知识用的局）。跑局时只用当前目标的路线。
 - **跑局时只读，不写回**（2026-12-09 改）。原因：线上多实例并发会互相覆盖；失败的局会把错误经验写进去；知识每局都变，出问题没法复现。AI 每步写的 fact / screen 记忆只留在存档里。
-- **生成知识**（2026-12-09 定）：`npm run knowledge` 清空 `knowledge/<appId>/runs/`，用当前知识跑 3 局（`main.ts --for-knowledge`）存进去，再用其中成功的局生成；只用最近这一批，不累加。`runs/` 在本机保留、不提交，`--no-play` 直接用这批局重新生成，方便调整生成逻辑。都失败就不生成。正式运行（`npm start`）的局存在 `sessions/<appId>/`，不用于生成知识。
+- **生成知识**（2026-12-09 定）：`npm run knowledge -- <appId> <goalId>` 清空这个目标的 `runs/`，用当前知识跑 3 局（`main.ts --for-knowledge`）存进去；然后共用部分用**所有目标**成功的局生成，路线按目标各自的成功局生成。每个目标只用自己最近这一批，不累加，也不动其他目标的局。`--no-play` 直接用现有的局重新生成，方便调整生成逻辑。这次跑的目标都失败就不生成。正式运行（`npm start -- <appId> <goalId>`）的局存在 `sessions/<appId>/<goalId>/`，不用于生成知识。
 - **生成步骤**：程序汇总（不调用 AI）→ AI 整理（一次纯文字调用：合并同义界面、合并重复经验、总结通关路线，程序校验后才采用）→ 打印和当前版本的差异 → 写入。提交到 git 即发布，git 回退即回滚。`run.json` 记录用的知识版本。
 - 指纹：裁掉左右各 6% 后做 16×16 dHash（256 位）。实测同一界面跨局 0～15、加载画面和其他界面 ≥ 98；但"战斗"和"战斗 + 引导点仲間"只差 5～15，所以**给 AI 最多 3 个相近的候选界面**，并明说指纹分辨不出引导手指，以画面为准。
 - 学习时按名字归并；名字新但指纹 ≤ 8 且类型相同，记为别名（把"剧情对话 / 战斗中剧情对话 / …"合并）。提示 AI 沿用已知名字，让名字跨局对得上。
@@ -234,32 +236,20 @@ const StepSchema = z.object({
 
 ## 10. 配置示例
 
-`goals/arifure-mvp.yaml`：
+每款游戏一份 `games/<appId>.yaml`（文件名就是 appId）：游戏设置、提示词、目标。跑局时按 goalId 取出一个目标，和游戏设置合成一份配置（`src/config.ts`）。
 
 ```yaml
-game: arifure
+appId: arifure
 url: https://h5.stg.g123.jp/game/arifure
 
-goal: |
-  尽量推进主线剧情和新手引导，把角色升到 2 级。
-  遇到引导就按引导操作；有奖励可以领；不要花费付费货币。
-success:
-  stat: level
-  gte: 2
-  confirmFrames: 2
-
-limits:
-  maxSteps: 300
-  maxCostUsd: 15
-  maxMinutes: 60
-
 model:
+  backend: cli
   name: claude-opus-5-5
   effort: low
 
 browser:
   viewport: { width: 375, height: 667 }   # 竖屏，和 iPhone 6/7/8 一样
-  scale: 1                                 # 截图倍数；模型读不清小字时改成 2
+  scale: 2                                 # 截图是视口的 2 倍，小字、引导手指更清楚
   channel: chrome
   headless: false
   locale: ja-JP
@@ -268,13 +258,27 @@ safety:
   blockKeywords: [購入, 課金, チャージ, ¥, 円, ショップ]
 
 hints: |
-  # 可选：人工补充的游戏知识，会放进 system
+  # 这款游戏特有的提示词，所有目标共用，会放进 system
+
+goals:
+  levelup:                # goalId：知识、局都按它分目录
+    name: 升级
+    text: |
+      尽量推进主线剧情和新手引导，把角色升到 2 级。
+      遇到引导就按引导操作；有奖励可以领；不要花费付费货币。
+    success:
+      levelGte: 2
+    limits:
+      maxSteps: 300
+      maxCostUsd: 15
+      maxMinutes: 60
+    # hints: 只对这个目标有用的提示词（可选），接在游戏的 hints 后面
 ```
 
 ## 11. 运行产物与回放
 
 ```
-sessions/<appId>/<时间>-run/
+sessions/<appId>/<goalId>/<时间>-run/
   run.json              配置、开始和结束时间、结果、总步数、总花费
   steps/0001.png        送给模型的原图
   steps/0001.mark.png   画了点击位置和预期的标注图
@@ -289,15 +293,17 @@ sessions/<appId>/<时间>-run/
 ```
 package.json          playwright, zod, sharp, yaml, tsx；命令：start（线上运行）、knowledge（本地生成知识）、typecheck
 .env                  stg 的 Basic 认证（不提交；模板见 .env.example）
-goals/arifure-mvp.yaml
+games/<appId>.yaml    每款游戏一份配置：设置、提示词、目标（goals 下按 goalId）
 knowledge/<appId>/    跨局知识，跑局时只读，由 build-knowledge.ts 生成，提交进仓库即发布
-  runs/               生成知识用的最近一批局（本机保留，不提交）
-sessions/<appId>/     正式运行的局（不提交，不用于生成知识）
+  manifest.json, screens.json, transitions.json, facts.json   所有目标共用
+  <goalId>/route.json 这个目标的通关路线
+  <goalId>/runs/      生成知识用的这个目标最近一批局
+sessions/<appId>/<goalId>/   正式运行的局（不提交，不用于生成知识）
 src/
   main.ts             主循环：截图 → 记忆 → Claude → 守卫 → 执行 → 记录 → 卡住检测
   brain.ts            提示词（含记忆限长）、claude -p 后端、解析输出、换算动作
   schema.ts           模型每一步的输出结构
-  config.ts           读取并校验配置（appId 默认取 url 里的 /game/<appId>）
+  config.ts           读取并校验游戏配置，按 goalId 展开成一次跑局的配置
   browser.ts          打开游戏（Basic 认证、导航重试）、执行动作
   frames.ts           等画面稳定、帧差、决策标注图
   macro.ts            连续点击宏

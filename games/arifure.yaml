@@ -1,17 +1,6 @@
+# 游戏配置：设置、提示词、目标。文件名必须是 appId
 appId: arifure
 url: https://h5.stg.g123.jp/game/arifure
-
-goal: |
-  尽量推进主线剧情和新手引导，把角色升到 2 级。
-  遇到引导就按引导操作；有奖励可以领；不要花费付费货币。
-# 画面上看不到等级；靠平台上报判断：升级时 /reports 会收到 g_levelup，payload.role.level 为新等级
-success:
-  levelGte: 2
-
-limits:
-  maxSteps: 300
-  maxCostUsd: 15
-  maxMinutes: 60
 
 model:
   backend: cli        # cli = 本机 claude -p（Team 订阅）；api = ANTHROPIC_API_KEY
@@ -30,9 +19,24 @@ browser:
 safety:
   blockKeywords: [購入, 課金, チャージ, ¥, 円, ショップ]
 
-# 这款游戏特有的知识，会放进 system 提示词
+# 这款游戏特有的提示词，所有目标共用，会放进 system 提示词
 hints: |
   - 没有引导手指时，战斗不会自动攻击：要用 repeat 连续点击战场中间的空地，角色才会攻击。
   - 战斗打不过（敌人血量几乎不掉）时，通常会有引导让你去强化队伍（比如底部的「仲間」），按引导走。
   - 剧情对话用 repeat 点对话框推进，对话框右下角有红色箭头。
   - 画面上看不到角色等级，等级由系统从平台上报里告诉你。
+
+# 目标：key 是 goalId（知识、局都按它分目录）
+goals:
+  levelup:
+    name: 升级
+    text: |
+      尽量推进主线剧情和新手引导，把角色升到 2 级。
+      遇到引导就按引导操作；有奖励可以领；不要花费付费货币。
+    # 画面上看不到等级；靠平台上报判断：升级时 /reports 会收到 g_levelup，payload.role.level 为新等级
+    success:
+      levelGte: 2
+    limits:
+      maxSteps: 300
+      maxCostUsd: 15
+      maxMinutes: 60
