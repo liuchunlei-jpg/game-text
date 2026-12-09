@@ -31,7 +31,7 @@ const KIND_LABEL: Record<Kind, string> = {
 function kindOf(s: Json): Kind {
   if (s.auto === "loading") return "loading";
   if (s.auto === "recover") return "recover";
-  if (s.auto === "replay") return s.replay?.index !== undefined ? "replay" : "replay-wait";
+  if (s.auto === "replay") return s.replay?.index !== undefined || s.replay?.rule ? "replay" : "replay-wait";
   if (s.error || !s.decision) return "error";
   if (s.verdict && s.verdict.ok === false) return "blocked";
   return "ai";
@@ -134,7 +134,11 @@ function replayText(r: any): string {
   const segs: any[] = r.segments;
   if (!segs.length) return "这局进入的步骤都没有回放脚本";
   return segs
-    .map((s) => `${segs.length > 1 ? `${esc(s.goalStep)}：` : ""}脚本 ${esc(s.steps)} 步，走到第 ${esc(s.reached)} 步`)
+    .map(
+      (s) =>
+        `${segs.length > 1 ? `${esc(s.goalStep)}：` : ""}脚本 ${esc(s.steps)} 步，走到第 ${esc(s.reached)} 步` +
+        (s.rules ? `；画面规则 ${esc(s.rules)} 条，执行 ${esc(s.ruleExecs)} 次${s.rulesOff ? "（中途停用）" : ""}` : ""),
+    )
     .join("；");
 }
 

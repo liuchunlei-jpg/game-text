@@ -322,6 +322,11 @@ async function writeReplays(dir: string, useful: RunInfo[]): Promise<void> {
         const where = "x" in a ? `(${a.x},${a.y})` : "";
         console.log(`      ${i + 1}. ${s.screen}：${a.type}${where} ${s.target}（${s.support} 局有）`);
       }
+      for (const r of seg.rules) {
+        const a = r.action;
+        const where = "x" in a ? `(${a.x},${a.y})` : "";
+        console.log(`      规则：看到「${r.screen}」就 ${a.type}${where}（各局共点了 ${r.count} 次，指纹差阈值 ${r.dist}）`);
+      }
     }
   }
 }

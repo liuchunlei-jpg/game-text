@@ -1,0 +1,138 @@
+{
+  "goalStep": "levelup",
+  "step": 26,
+  "level": 1,
+  "frame": {
+    "stable": true,
+    "ms": 677
+  },
+  "hash": "76c857c8cf889f109f733656d25ece59e71cb69696903121cc48b8e2e69ac698",
+  "match": null,
+  "situation": {
+    "recent": [
+      "#16 战斗-St.1廃校1 | wait 3000ms 战斗 | 预期：战斗继续或弹出スキル選択 | 结果：等待完成，画面变化 92.2%｜你判断：预期达成",
+      "#17 战斗-スキル選択 | click(612,700) 弾丸爆発技能卡 | 预期：技能选定，回到战斗 | 结果：画面有变化（92.6%）｜你判断：预期达成",
+      "#18 战斗-St.1廃校1 | wait 3000ms 战斗自动进行 | 预期：战斗继续，或者弹出スキル選択 | 结果：等待完成，画面变化 92.3%｜你判断：预期达成｜上报：g_heartbeat",
+      "#19 战斗-スキル選択 | click(136,700) 弾丸貫通技能卡 | 预期：技能选定，回到战斗 | 结果：画面有变化（92.8%）｜你判断：预期达成",
+      "#20 战斗-St.1廃校1 | wait 3000ms 战斗 | 预期：战斗继续或弹出スキル選択 | 结果：等待完成，画面变化 92.2%｜你判断：预期达成",
+      "#21 战斗-スキル選択 | click(612,700) 弾丸貫通+技能卡 | 预期：技能选定，回到战斗 | 结果：画面有变化（92.2%）｜你判断：预期达成",
+      "#22 战斗-St.1廃校1 | wait 3000ms 战斗 | 预期：战斗继续或弹出スキル選択 | 结果：等待完成，画面变化 91.7%｜你判断：预期达成",
+      "#23 战斗-スキル選択 | click(376,700) ネイルガン強化技能卡 | 预期：技能选定，回到战斗 | 结果：画面有变化（91.4%）｜你判断：预期达成",
+      "#24 战斗-St.1廃校1 | wait 3000ms 战斗 | 预期：战斗继续，或者弹出スキル選択 | 结果：等待完成，画面变化 16.8%｜你判断：预期达成",
+      "#25 战斗-St.1廃校1 | wait 3000ms 战斗 | 预期：战斗继续或弹出スキル選択 | 结果：等待完成，画面变化 92.2%"
+    ],
+    "stable": true,
+    "level": 1,
+    "state": [
+      "等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。",
+      "本局已出现的平台上报：p_init、p_register、g_init、p_game_loaded、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_heartbeat、g_active"
+    ],
+    "screenHint": [],
+    "routes": [
+      "G123加载画面 → 游戏资源加载：等待加载完成 → 关卡开场剧情信件：点「閉じる」关闭信件 → 战斗-St.1廃校1：等待战斗自动进行 → 战斗-St.1廃校1-角色台词：反复点击台词对话框，直到回到战斗 → 战斗-St.1廃校1：等待战斗自动进行，弹出技能选择时处理 → 战斗-スキル選択：任选一张技能卡点击（如インフェルノ、榴弾連射、爆発強化），回到战斗 → 重复「战斗-St.1廃校1：等待」与「战斗-スキル選択：选技能卡」，直到战斗结束、角色升到 2 级"
+    ],
+    "facts": [],
+    "episodes": [
+      "第 1～25 步：经过 游戏资源加载 → 关卡开场剧情信件 → 战斗-St.1廃校1 → 战斗-St.1廃校1-角色台词 → 战斗-St.1廃校1 → … → 战斗-スキル選択 → 战斗-St.1廃校1 → 战斗-スキル選択 → 战斗-St.1廃校1 → 战斗-スキル選択 → 战斗-St.1廃校1；上报 p_init、p_register、g_init、p_game_loaded、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_heartbeat、g_active；预期达成 22/23"
+    ],
+    "notes": []
+  },
+  "decision": {
+    "step": {
+      "screen": {
+        "name": "战斗-スキル選択",
+        "type": "battle"
+      },
+      "summary": "战斗中弹出スキル選択，三张卡：高圧バレル、鞠川静香(NEW)、徹甲破損弾。",
+      "prevExpectMet": "yes",
+      "dialogText": "スキル選択",
+      "elements": [
+        {
+          "label": "高圧バレル",
+          "kind": "action",
+          "x": 136,
+          "y": 700,
+          "state": "enabled"
+        },
+        {
+          "label": "鞠川静香",
+          "kind": "action",
+          "x": 376,
+          "y": 700,
+          "state": "enabled"
+        },
+        {
+          "label": "徹甲破損弾（穿甲弹伤害+30%）",
+          "kind": "action",
+          "x": 612,
+          "y": 700,
+          "state": "enabled"
+        }
+      ],
+      "stats": {
+        "level": null,
+        "stamina": null,
+        "other": [
+          {
+            "name": "护栏血量",
+            "value": "100%"
+          },
+          {
+            "name": "局内Lv",
+            "value": "11"
+          }
+        ]
+      },
+      "progress": "第一关战斗进行中，持续选技能",
+      "action": {
+        "type": "click",
+        "x": 612,
+        "y": 700,
+        "toX": null,
+        "toY": null,
+        "ms": null,
+        "key": null,
+        "target": "徹甲破損弾技能卡",
+        "reason": "射击伤害强化",
+        "expect": "技能选定，回到战斗"
+      },
+      "memoryWrites": []
+    },
+    "usage": {
+      "inputTokens": 2,
+      "cacheWriteTokens": 4064,
+      "cacheReadTokens": 3428,
+      "outputTokens": 608,
+      "costUsd": 0.0458086
+    },
+    "ms": 6735,
+    "attempts": 1
+  },
+  "error": null,
+  "action": {
+    "type": "click",
+    "x": 306,
+    "y": 350
+  },
+  "verdict": {
+    "ok": true
+  },
+  "diff": 0.9138743789017709,
+  "result": "画面有变化（91.4%）",
+  "record": {
+    "step": 26,
+    "screen": "战斗-スキル選択",
+    "screenType": "battle",
+    "actType": "click",
+    "x": 612,
+    "y": 700,
+    "action": "click(612,700) 徹甲破損弾技能卡",
+    "target": "徹甲破損弾技能卡",
+    "expect": "技能选定，回到战斗",
+    "result": "画面有变化（91.4%）",
+    "bigChange": true,
+    "expectMet": "unknown",
+    "events": []
+  },
+  "stuck": null
+}

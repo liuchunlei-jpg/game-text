@@ -1,11 +1,12 @@
 {
  "goal": "levelup",
- "builtAt": "2026-12-09T08:07:35.793Z",
+ "builtAt": "2026-12-09T08:36:57.449Z",
  "segments": [
   {
    "goalStep": "levelup",
    "sources": [
-    "20261209-155627-run"
+    "20261209-155627-run",
+    "20261209-161659-run"
    ],
    "steps": [
     {
@@ -17,9 +18,10 @@
       "y": 573
      },
      "hashes": [
+      "3a487d90eda0cee2c8f8cfd8eb38f589edb8ebe8e7e0a770b548f804c6daccde",
       "3a487d90eda0cee2c8f8cfd8eb38f589edb8ebe8e7e0a770b548f804c6daccde"
      ],
-     "support": 1
+     "support": 2
     },
     {
      "screen": "战斗-St.1廃校1-角色台词",
@@ -30,172 +32,63 @@
       "y": 300
      },
      "hashes": [
-      "7dc85d40de00df00ef06ee06267637f63fc94f016e05b724b058b2e2e4c2dcda"
+      "7dc85d40de00df00ef06ee06267637f63fc94f016e05b724b058b2e2e4c2dcda",
+      "79d85d40de00df00ef06ee06267637f63fc94f016e05b724b058b2e2e4c2dcda"
      ],
-     "support": 1
-    },
+     "support": 2
+    }
+   ],
+   "rules": [
     {
      "screen": "战斗-スキル選択",
-     "target": "高城沙耶 技能卡",
+     "target": "战斗-スキル選択（画面规则：固定点中位数位置）",
      "action": {
       "type": "click",
       "x": 186,
-      "y": 360
+      "y": 350
      },
      "hashes": [
-      "3cc85c88ee80dab0cf30d616d2dece19e71c9696b6103129cc48a4e2e69ace9a"
-     ],
-     "support": 1
-    },
-    {
-     "screen": "战斗-スキル選択",
-     "target": "平野コータ技能卡",
-     "action": {
-      "type": "click",
-      "x": 305,
-      "y": 360
-     },
-     "hashes": [
-      "7b585b00fe90c4c0cc0dd29cd396ce3be71c9692b6903321cc48b8e2e69ac79a"
-     ],
-     "support": 1
-    },
-    {
-     "screen": "战斗-スキル選択",
-     "target": "弾丸爆発技能卡",
-     "action": {
-      "type": "click",
-      "x": 68,
-      "y": 360
-     },
-     "hashes": [
+      "3cc85c88ee80dab0cf30d616d2dece19e71c9696b6103129cc48a4e2e69ace9a",
+      "7b585b00fe90c4c0cc0dd29cd396ce3be71c9692b6903321cc48b8e2e69ac79a",
       "7b405f00de84dc92cf33f5fad2dace39e79c9692a6943129cc48b8e2e69ac69a",
-      "3cc05c80ff84de30ce33c2d6d29ec639e71c9696b6903321cc48b8e2e69ac698"
-     ],
-     "support": 1
-    },
-    {
-     "screen": "战斗-スキル選択",
-     "target": "爆発強化技能卡",
-     "action": {
-      "type": "click",
-      "x": 186,
-      "y": 360
-     },
-     "hashes": [
+      "3cc05c80ff84de30ce33c2d6d29ec639e71c9696b6903321cc48b8e2e69ac698",
       "3c605c38ff94998a9f39363ad2dac639e79c9696a61031a1cc48c8e2b69ae698",
       "371c5f0cde809a939f19f70cd29ec639e79c9692b6103129cc48c8e2b69ae69a",
-      "39cc5b2cdf9cc0d8cf79c73ad2dace39b7949692a6103121cc88c8e2b69ae69a"
-     ],
-     "support": 1
-    },
-    {
-     "screen": "战斗-スキル選択",
-     "target": "爆発拡張技能卡",
-     "action": {
-      "type": "click",
-      "x": 68,
-      "y": 360
-     },
-     "hashes": [
-      "35505e20d680d632cf33f61ad6dace31e7149690b61433a5cc48c8e2b69ae69a"
-     ],
-     "support": 1
-    },
-    {
-     "screen": "战斗-スキル選択",
-     "target": "焼夷引火技能卡",
-     "action": {
-      "type": "click",
-      "x": 186,
-      "y": 360
-     },
-     "hashes": [
+      "39cc5b2cdf9cc0d8cf79c73ad2dace39b7949692a6103121cc88c8e2b69ae69a",
+      "35505e20d680d632cf33f61ad6dace31e7149690b61433a5cc48c8e2b69ae69a",
       "36c45184d78493308739963ad6dac631e7149692a6103121ccc8c8e2a69ae79a",
       "68c452cccf848b988739961ad6dac631e714b69696903189cc48c8e2a69ae698",
-      "194c5b84de84ce86c239f3d8d3dac639e79c96968694334dcc48c8e2b69ae698"
-     ],
-     "support": 1
-    },
-    {
-     "screen": "战斗-スキル選択",
-     "target": "爆発強化技能卡",
-     "action": {
-      "type": "click",
-      "x": 305,
-      "y": 360
-     },
-     "hashes": [
-      "1b105b04cf84f658ce79c29ed29ac639e71c9696b69031edccc8c8e2a69ae69a"
-     ],
-     "support": 1
-    },
-    {
-     "screen": "战斗-スキル選択",
-     "target": "徹甲破損弾技能卡",
-     "action": {
-      "type": "click",
-      "x": 186,
-      "y": 360
-     },
-     "hashes": [
-      "19205b80ef80c632ce73d2d6d29ec639e71c9696969431e1cc58c8e2b69ae69c"
-     ],
-     "support": 1
-    },
-    {
-     "screen": "战斗-スキル選択",
-     "target": "ダメージ強化技能卡",
-     "action": {
-      "type": "click",
-      "x": 68,
-      "y": 360
-     },
-     "hashes": [
-      "16a05698cf80c63acc79fabad3dac631a714969696103a25cc48c8e2b69ae79c"
-     ],
-     "support": 1
-    },
-    {
-     "screen": "战斗-スキル選択",
-     "target": "弾丸貫通技能卡",
-     "action": {
-      "type": "click",
-      "x": 186,
-      "y": 360
-     },
-     "hashes": [
+      "194c5b84de84ce86c239f3d8d3dac639e79c96968694334dcc48c8e2b69ae698",
+      "1b105b04cf84f658ce79c29ed29ac639e71c9696b69031edccc8c8e2a69ae69a",
+      "19205b80ef80c632ce73d2d6d29ec639e71c9696969431e1cc58c8e2b69ae69c",
+      "16a05698cf80c63acc79fabad3dac631a714969696103a25cc48c8e2b69ae79c",
       "5dcc4e0ca694d719ce39d3fad3dac679a794969696303f21cc18c8e2a69ae69c",
-      "59185f38d7849e10ee32ea96f29ec639b79c9696869038ccc44cc8e2b69ae69e"
-     ],
-     "support": 1
-    },
-    {
-     "screen": "战斗-スキル選択",
-     "target": "爆発弾技能卡",
-     "action": {
-      "type": "click",
-      "x": 68,
-      "y": 360
-     },
-     "hashes": [
+      "59185f38d7849e10ee32ea96f29ec639b79c9696869038ccc44cc8e2b69ae69e",
       "1c285628fb80ce12ce39f2bad29ac631e714969286900f49ccd8e8e2b69ae69c",
-      "18c05a68fea09e36ce39c28cd29ec639e71c969286902949cc48c8e2a69ae69c"
+      "18c05a68fea09e36ce39c28cd29ec639e71c969286902949cc48c8e2a69ae69c",
+      "79845b8ccf809e1b9739b73ad69ac639e79c9696a6107909c848c8e2b69ac69c",
+      "7d445d00df90fb10ce1dc61cd296ce5be71c9692b6903121cc48a4e2e69ace9a",
+      "7dec5c88ff90ce06ce4dfe1cd296ce5ba71c9692b6903321cc48b8e2e69ac79a",
+      "37285700df84de4acf39f5bad2dac659a7189692b6103169cc48b8e2e69ac69a",
+      "73405e40df80d701cf0dd61cd296ce3be79c9692b6103121cc48b8e2e69ac69a",
+      "3c605f20ff80dd86cd39c518d29aca59e71c9696b6903121cc48b8e2e69ac69a",
+      "39285e38fe98de99cf1bd59ed29aca39e71c9696b6903325ce48b8e2e69ac798",
+      "19c859c8db84c6d2ce79f2bad29ac639e7189692a6943129cc48b8e2e69ac798",
+      "1cc84a88de909a429e59961ed29ace59e71cb696b690312bcc58b8e2e69ac698",
+      "5ac45e00e790ce50cf39c518d29ace39e79c9696b69033a1cc48b8e2e69ac798",
+      "76c857c8cf889f109f733656d25ece59e71cb69696903121cc48b8e2e69ac698",
+      "19ac59a8d684de4bce79f3dad3dace79e798969296943329cc48b8e2e69ac698",
+      "34cc5684fe8cde72ce72c3d6d3dec679e71c9696b6103125cc48b8e2e69ac698",
+      "2e505b18cf848e988e59961ed29ace59e71c9696b690312dcc58b8e2e69ac69a",
+      "69184310e79092628e39961cd21ec659e71c969696903121cc48b8e2e69ac69a",
+      "6308564cbe84d996cf39f618d29ace39e71c969696903121cc48b8e2e69ac698",
+      "5580570acf80d397c619c39cd3dec679e7949696a6103321cc48b8e2e69ac798",
+      "665956189694c3d8cf79f61ad2dace39e7989692a6143129cd08b8e2e69ac69a",
+      "35587793ce80fa98ef79a63ad2dac639a71c9692b6143369ce48b8e2e69ac798",
+      "39c859ccff84da13ce70f656d25ece59e71c969696903329cc48b8e2e69ac69a"
      ],
-     "support": 1
-    },
-    {
-     "screen": "战斗-スキル選択",
-     "target": "インフェルノ技能卡",
-     "action": {
-      "type": "click",
-      "x": 186,
-      "y": 360
-     },
-     "hashes": [
-      "79845b8ccf809e1b9739b73ad69ac639e79c9696a6107909c848c8e2b69ac69c"
-     ],
-     "support": 1
+     "count": 38,
+     "dist": 50
     }
    ]
   }

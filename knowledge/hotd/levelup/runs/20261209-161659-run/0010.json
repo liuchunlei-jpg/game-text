@@ -1,0 +1,127 @@
+{
+  "goalStep": "levelup",
+  "step": 10,
+  "level": 1,
+  "frame": {
+    "stable": false,
+    "ms": 3195
+  },
+  "hash": "7d645d6cdc88dd80cf06fe06fe40fc0176097e017705b784cc48b8e2e6d2c692",
+  "match": null,
+  "situation": {
+    "recent": [
+      "#1 游戏资源加载 | wait 3000ms 加载画面 | 预期：加载完成，出现开场剧情信件 | 结果：等待完成，画面变化 62.2%｜你判断：预期没达成｜上报：p_init、p_register、g_init、p_game_loaded、g_register",
+      "#2 游戏资源加载 | wait 4000ms 加载画面 | 预期：加载完成，出现开场剧情信件 | 结果：等待完成，画面变化 72.7%｜你判断：预期达成｜上报：misc_auxin_clicks",
+      "#3 关卡开场剧情信件 | click(382,1146) 閉じる | 预期：进入战斗-St.1廃校1 | 结果：画面有变化（79.9%）｜你判断：预期达成｜上报：g_createrole、misc_gtm_createrole",
+      "#4 战斗-St.1廃校1 | click(702,48) x1.5倍速按钮 | 预期：战斗速度切换，战斗继续进行 | 结果：画面有变化（82.1%）",
+      "#5 战斗-St.1廃校1-角色台词 | repeat(500,600) 台词对话框 | 预期：台词消失，回到战斗画面 | 结果：连续点了 2 次后画面大幅变化（83%），已停下｜你判断：预期达成｜上报：misc_auxin_clicks",
+      "#6 战斗-St.1廃校1 | wait 3000ms 战斗自动进行 | 预期：战斗继续，可能弹出スキル選択 | 结果：等待完成，画面变化 93.2%｜你判断：预期达成",
+      "#7 战斗-スキル選択 | click(136,700) 高城沙耶技能卡 | 预期：技能选定，回到战斗 | 结果：画面有变化（93.2%）｜你判断：预期达成｜上报：misc_auxin_clicks",
+      "#8 战斗-St.1廃校1 | wait 3000ms 战斗自动进行 | 预期：战斗继续，可能弹出スキル選択 | 结果：等待完成，画面变化 93.5%｜你判断：预期达成｜上报：g_heartbeat、g_active",
+      "#9 战斗-スキル選択 | click(136,700) ダメージ強化技能卡 | 预期：技能选定，回到战斗 | 结果：画面有变化（93.5%）｜上报：misc_auxin_clicks"
+    ],
+    "stable": false,
+    "level": 1,
+    "state": [
+      "等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。",
+      "本局已出现的平台上报：p_init、p_register、g_init、p_game_loaded、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_heartbeat、g_active"
+    ],
+    "screenHint": [],
+    "routes": [
+      "G123加载画面 → 游戏资源加载：等待加载完成 → 关卡开场剧情信件：点「閉じる」关闭信件 → 战斗-St.1廃校1：等待战斗自动进行 → 战斗-St.1廃校1-角色台词：反复点击台词对话框，直到回到战斗 → 战斗-St.1廃校1：等待战斗自动进行，弹出技能选择时处理 → 战斗-スキル選択：任选一张技能卡点击（如インフェルノ、榴弾連射、爆発強化），回到战斗 → 重复「战斗-St.1廃校1：等待」与「战斗-スキル選択：选技能卡」，直到战斗结束、角色升到 2 级"
+    ],
+    "facts": [],
+    "episodes": [],
+    "notes": []
+  },
+  "decision": {
+    "step": {
+      "screen": {
+        "name": "战斗-St.1廃校1",
+        "type": "battle"
+      },
+      "summary": "战斗进行中（00:28），几只僵尸女学生从上方逼近，护栏血量100%，画面上没有引导。",
+      "prevExpectMet": "yes",
+      "dialogText": null,
+      "elements": [
+        {
+          "label": "一時停止(暂停)",
+          "kind": "other",
+          "x": 44,
+          "y": 46,
+          "state": "enabled"
+        },
+        {
+          "label": "x1.5",
+          "kind": "action",
+          "x": 702,
+          "y": 48,
+          "state": "enabled"
+        }
+      ],
+      "stats": {
+        "level": null,
+        "stamina": null,
+        "other": [
+          {
+            "name": "护栏血量",
+            "value": "100%"
+          },
+          {
+            "name": "局内Lv",
+            "value": "3"
+          }
+        ]
+      },
+      "progress": "第一关战斗进行中，护栏血量满",
+      "action": {
+        "type": "wait",
+        "x": null,
+        "y": null,
+        "toX": null,
+        "toY": null,
+        "ms": 3000,
+        "key": null,
+        "target": "战斗自动进行",
+        "reason": "自动战斗，没有引导",
+        "expect": "战斗继续，可能弹出スキル選択"
+      },
+      "memoryWrites": []
+    },
+    "usage": {
+      "inputTokens": 2,
+      "cacheWriteTokens": 3905,
+      "cacheReadTokens": 3428,
+      "outputTokens": 536,
+      "costUsd": 0.0430657
+    },
+    "ms": 6670,
+    "attempts": 1
+  },
+  "error": null,
+  "action": {
+    "type": "wait",
+    "ms": 3000
+  },
+  "verdict": {
+    "ok": true
+  },
+  "diff": 0.9339406293795388,
+  "result": "等待完成，画面变化 93.4%",
+  "record": {
+    "step": 10,
+    "screen": "战斗-St.1廃校1",
+    "screenType": "battle",
+    "actType": "wait",
+    "x": null,
+    "y": null,
+    "action": "wait 3000ms 战斗自动进行",
+    "target": "战斗自动进行",
+    "expect": "战斗继续，可能弹出スキル選択",
+    "result": "等待完成，画面变化 93.4%",
+    "bigChange": true,
+    "expectMet": "unknown",
+    "events": []
+  },
+  "stuck": null
+}

@@ -57,6 +57,8 @@ const LOADING_SKIP_MAX_MS = 30_000;
 /** 回放：画面对不上下一步时最多等多久再交给 AI。第一步之前有漫画、加载，等得久一些 */
 const REPLAY_FIRST_WAIT_MS = 60_000;
 const REPLAY_WAIT_MS = 15_000;
+/** 有画面规则时：两次规则之间可能隔很久（战斗中两次选卡之间），最多等这么久 */
+const REPLAY_RULE_WAIT_MS = 60_000;
 /** 回放等待时多久看一次画面 */
 const REPLAY_POLL_MS = 1000;
 /** 一段回放走完、成功条件还没满足时，先等上报这么久再交给 AI：平台上报常比画面晚几秒到 */
@@ -486,12 +488,13 @@ async function main() {
     }
     loadingSkipMs = 0;
 
-    // ── 回放脚本：对上了就直接执行，不问 AI ──
-    if (replayer && !replayer.finished) {
+    // ── 回放脚本：对上固定步骤或画面规则就直接执行，不问 AI ──
+    if (replayer && !replayer.exhausted) {
       const stopNow = () => closed || stopRequested || decided();
-      const pick = replayer.pick(hash);
-      if (pick) {
-        const { step: rs, index } = pick;
+      const pick = replayer.finished ? null : replayer.pick(hash);
+      const rule = pick ? null : replayer.pickRule(hash);
+      if (pick || rule) {
+        const rs = pick ? pick.step : rule!.rule;
         const action = rs.action;
         let macro: RepeatResult | null = null;
         let failed: string | null = null;
@@ -500,17 +503,23 @@ async function main() {
         } catch (err) {
           failed = `执行失败：${(err as Error).message}`;
         }
-        replayer.done(index);
         replayWaitMs = 0;
         replayGaveUp = false;
         replaySteps += 1;
         autoSteps += 1;
         const after = await waitStable(page);
         const diff = failed ? 0 : await frameDiff(frame, after);
+        const changed = diff >= BIG_CHANGE || macro?.stopReason === "big_change";
+        if (pick) replayer.done(pick.index);
+        else replayer.ruleDone(changed);
         const animating = !frame.stable && !after.stable && diff < BIG_CHANGE;
         const result = resultText({ blocked: failed, macro, action, diff, animating });
         const shown = scaleAction(action, scale);
-        const how = pick.offset === 0 ? "" : pick.offset < 0 ? "（重试）" : `（跳过 ${pick.offset} 步）`;
+        const total = replayer.segment.steps.length;
+        const how = !pick ? "" : pick.offset === 0 ? "" : pick.offset < 0 ? "（重试）" : `（跳过 ${pick.offset} 步）`;
+        const label = pick
+          ? `回放第 ${pick.index + 1}/${total} 步${how}`
+          : `画面规则「${rs.screen}」第 ${replayer.ruleExecs} 次${replayer.rulesOff ? "（连续几次点了没反应，停用规则）" : ""}`;
         const rec: StepRecord = {
           step,
           auto: "replay",
@@ -523,30 +532,34 @@ async function main() {
           target: rs.target,
           expect: "",
           result,
-          bigChange: diff >= BIG_CHANGE || macro?.stopReason === "big_change",
+          bigChange: changed,
           expectMet: "unknown",
           events: takeEvents(),
-          note: `回放第 ${index + 1}/${replayer.segment.steps.length} 步${how}`,
+          note: label,
         };
         memory.add(rec);
         stuck.progress(step);
+        const dist = pick ? pick.dist : rule!.dist;
         console.log(
-          `#${name} [replay] 第 ${index + 1}/${replayer.segment.steps.length} 步${how} ${rs.screen}（指纹差 ${pick.dist}）| ${describeAction(action)} ${rs.target} | ${result} | Lv${signals.level ?? "?"} | 不调用 AI`,
+          `#${name} [replay] ${label} ${rs.screen}（指纹差 ${dist}）| ${describeAction(action)} ${rs.target} | ${result} | Lv${signals.level ?? "?"} | 不调用 AI`,
         );
-        await writeStep(step, { step, auto: "replay", hash, replay: { index, dist: pick.dist, offset: pick.offset }, action, diff, result, record: rec });
+        const info = pick ? { index: pick.index, dist, offset: pick.offset } : { rule: rs.screen, dist };
+        await writeStep(step, { step, auto: "replay", hash, replay: info, action, diff, result, record: rec });
         frame = after;
         continue;
       }
       if (!replayGaveUp) {
-        // 对不上：等画面变成脚本里的样子（漫画、加载、过场），等太久再交给 AI
-        const budget = replayer.pos === 0 ? REPLAY_FIRST_WAIT_MS : REPLAY_WAIT_MS;
+        // 对不上：等画面变成脚本里的样子（漫画、加载、过场），或者出现规则界面；等太久再交给 AI。
+        // 有画面规则时两次规则之间可能隔很久（比如战斗中两次选卡之间），等得久一些
+        const budget = replayer.pos === 0 ? REPLAY_FIRST_WAIT_MS : replayer.hasRules ? REPLAY_RULE_WAIT_MS : REPLAY_WAIT_MS;
         const t0 = Date.now();
         let cur = frame;
         let found = false;
         while (replayWaitMs + (Date.now() - t0) < budget && !stopNow()) {
           await page.waitForTimeout(REPLAY_POLL_MS);
           cur = await waitStable(page);
-          if (replayer.pick(await dhash(cur.png))) {
+          const h = await dhash(cur.png);
+          if ((!replayer.finished && replayer.pick(h)) || replayer.pickRule(h)) {
             found = true;
             break;
           }
@@ -556,6 +569,7 @@ async function main() {
         if (!found && !stopNow()) replayGaveUp = true;
         autoSteps += 1;
         const secs = (waited / 1000).toFixed(1);
+        const what = replayer.finished ? "画面规则" : `回放第 ${replayer.pos + 1} 步`;
         const result = found
           ? `等了 ${secs} 秒，画面对上了脚本`
           : stopNow()
@@ -569,7 +583,7 @@ async function main() {
           actType: "wait",
           x: null,
           y: null,
-          action: `等画面对上回放第 ${replayer.pos + 1} 步`,
+          action: `等画面对上${what}`,
           target: "回放",
           expect: "",
           result,
@@ -578,7 +592,7 @@ async function main() {
           events: takeEvents(),
         };
         memory.add(rec);
-        console.log(`#${name} [replay] 画面对不上第 ${replayer.pos + 1} 步，系统等待 | ${result}`);
+        console.log(`#${name} [replay] 画面对不上${what}，系统等待 | ${result}`);
         await writeStep(step, { step, auto: "replay", hash, replay: { waitingFor: replayer.pos, waitedMs: waited, found }, record: rec });
         frame = cur;
         continue;
@@ -586,7 +600,7 @@ async function main() {
     }
 
     // ── 这一段回放走完了，成功条件还没满足：上报常比画面晚几秒，先等一会儿，等不到再交给 AI ──
-    if (replayer?.finished && !replayEndWaited) {
+    if (replayer?.exhausted && !replayEndWaited) {
       replayEndWaited = true;
       const t0 = Date.now();
       while (Date.now() - t0 < REPLAY_END_WAIT_MS && !closed && !stopRequested && !decided()) {
@@ -788,7 +802,17 @@ async function main() {
     knowledge: knowledge ? { version: knowledge.version } : null,
     /** 回放：每一段的步数、走到了第几步（只列这局进入过的 step） */
     replay: replay
-      ? { builtAt: replay.builtAt, segments: [...replayers].map(([goalStep, r]) => ({ goalStep, steps: r.segment.steps.length, reached: r.pos })) }
+      ? {
+          builtAt: replay.builtAt,
+          segments: [...replayers].map(([goalStep, r]) => ({
+            goalStep,
+            steps: r.segment.steps.length,
+            reached: r.pos,
+            rules: r.segment.rules?.length ?? 0,
+            ruleExecs: r.ruleExecs,
+            rulesOff: r.rulesOff,
+          })),
+        }
       : null,
     /** 每一步的结果（没写 steps 的目标只有一步） */
     goalSteps: stepResults,

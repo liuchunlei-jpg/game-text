@@ -11,7 +11,12 @@
  * 用最长公共子序列把各局对齐（动作类型相同、坐标相近、指纹相近才算同一步），保留过半数局都有的步骤。
  * 存在 knowledge/<appId>/<goalId>/replay.json。
  *
- * 回放（main.ts）：每进入一个 step 换成它的那一段，记着走到第几步。画面对上当前步（或往后 2 步、或刚做过的上一步——重试）就执行；
+ * 画面规则：某个界面在每一局都反复出现（每局至少 RULE_MIN_PER_RUN 次）、每次都是点一下，比如肉鸽游戏战斗中反复弹出的
+ * 「选一张技能卡」，每局点的位置还不一样，按顺序对不齐。这种界面不排进固定顺序，记成一条规则：看到它就点各局位置的中位数。
+ * 规则的界面常是盖在动态画面上的弹窗（战斗背景每次不一样），整张图的指纹差得比固定步骤大，所以每条规则自己学一个阈值：
+ * 取"规则帧之间最远的最近距离"和"其他帧到规则帧的最近距离"的中点；两者分不开就不建规则。
+ *
+ * 回放（main.ts）：每进入一个 step 换成它的那一段，记着走到第几步；规则在整段里一直有效（固定步骤走完了也有效）。画面对上当前步（或往后 2 步、或刚做过的上一步——重试）就执行；
  * 都对不上就等画面变过来，等太久才交给 AI；AI 做完后画面回到脚本里的某一步，就接着回放。
  */
 import { readdir, readFile, writeFile } from "node:fs/promises";
@@ -32,6 +37,8 @@ const OFF_PENALTY = 3;
 /** 每一步最多执行几次：连点可能要多来几轮（战斗），单击、长按最多重试一次 */
 const MAX_EXEC: Record<string, number> = { repeat: 3 };
 const MAX_EXEC_DEFAULT = 2;
+/** 一个界面每局至少点这么多次（并且每一局都有），才记成画面规则 */
+const RULE_MIN_PER_RUN = 3;
 
 export interface ReplayStep {
   /** 规范界面名和点击目标，只用于日志和给 AI 的"最近几步" */
@@ -45,6 +52,19 @@ export interface ReplayStep {
   support: number;
 }
 
+/** 画面规则：看到这个界面就做这个动作，不按顺序、不限次数 */
+export interface ReplayRule {
+  screen: string;
+  target: string;
+  /** 各局点击位置的中位数 */
+  action: Action;
+  hashes: string[];
+  /** 各局一共点了几次 */
+  count: number;
+  /** 画面和规则的指纹差不超过它才算对上（每条规则自己学的） */
+  dist: number;
+}
+
 /** 目标里一个 step 的回放步骤 */
 export interface ReplaySegment {
   /** step 的 id（没写 steps 的目标就是 goalId） */
@@ -52,6 +72,7 @@ export interface ReplaySegment {
   /** 这一步成功了的局（目录名） */
   sources: string[];
   steps: ReplayStep[];
+  rules: ReplayRule[];
 }
 
 export interface ReplayScript {
@@ -84,29 +105,80 @@ const nearPos = (a: Action, b: Action) => {
   return !p || !q || (Math.abs(p[0] - q[0]) <= SAME_POS && Math.abs(p[1] - q[1]) <= SAME_POS);
 };
 
+interface RunFrame {
+  screen: string;
+  target: string;
+  action: Action;
+  hash: string;
+}
+
 /**
- * 一局里某个 step 中 AI 做的非等待动作；连续两步动作一样（同类型、坐标相近，比如第一下没点中又点一次）合成一步。
+ * 一局里某个 step 中 AI 做的非等待动作，每帧一条。
  * 帧的 step 看 goalStep；早期的局没有这个字段，算作 firstStep。
  */
-async function runSteps(dir: string, goalStep: string, firstStep: string): Promise<RunStep[]> {
+interface RunFrames {
+  /** AI 做的非等待动作 */
+  acts: RunFrame[];
+  /** 这一步的所有帧（含等待、加载），算规则阈值用 */
+  all: { screen: string; hash: string }[];
+}
+
+async function runFrames(dir: string, goalStep: string, firstStep: string): Promise<RunFrames> {
   const files = (await readdir(dir)).filter((f) => /^\d{4}\.json$/.test(f)).sort();
-  const out: RunStep[] = [];
+  const out: RunFrames = { acts: [], all: [] };
   for (const f of files) {
     const j = JSON.parse(await readFile(join(dir, f), "utf8"));
-    if ((j.goalStep ?? firstStep) !== goalStep) continue;
-    if (j.auto || !j.hash || !j.action || j.verdict?.ok === false) continue;
+    if ((j.goalStep ?? firstStep) !== goalStep || !j.hash) continue;
+    // 指纹从截图重新算（存档里的 hash 可能是旧算法算的）
+    const hash = await dhashFile(join(dir, f.replace(".json", ".png"))).catch(() => j.hash as string);
+    const screen: string = j.record?.screen ?? "";
+    out.all.push({ screen, hash });
+    if (j.auto || !j.action || j.verdict?.ok === false) continue;
     const a = j.action as Action;
     if (a.type === "wait") continue;
-    // 指纹从截图重新算（存档里的 hash 可能是旧算法算的）
-    j.hash = await dhashFile(join(dir, f.replace(".json", ".png"))).catch(() => j.hash);
-    const last = out.at(-1);
-    if (last && last.action.type === a.type && nearPos(last.action, a)) {
-      last.hashes.push(j.hash);
-      continue;
-    }
-    out.push({ screen: j.record?.screen ?? "", target: j.record?.target ?? "", action: a, hashes: [j.hash] });
+    out.acts.push({ screen, target: j.record?.target ?? "", action: a, hash });
   }
   return out;
+}
+
+/** 连续两步动作一样（同类型、坐标相近，比如第一下没点中又点一次）合成一步 */
+function mergeFrames(frames: RunFrame[]): RunStep[] {
+  const out: RunStep[] = [];
+  for (const fr of frames) {
+    const last = out.at(-1);
+    if (last && last.action.type === fr.action.type && nearPos(last.action, fr.action)) {
+      last.hashes.push(fr.hash);
+      continue;
+    }
+    out.push({ screen: fr.screen, target: fr.target, action: fr.action, hashes: [fr.hash] });
+  }
+  return out;
+}
+
+/** 每一局都反复点（每局至少 RULE_MIN_PER_RUN 次）、动作都是 click 的界面 → 画面规则 */
+function findRules(runs: RunFrames[]): ReplayRule[] {
+  const names = new Set(runs.flatMap((r) => r.acts.map((f) => f.screen)).filter(Boolean));
+  const rules: ReplayRule[] = [];
+  for (const name of names) {
+    const per = runs.map((r) => r.acts.filter((f) => f.screen === name));
+    if (per.some((fs) => fs.length < RULE_MIN_PER_RUN)) continue;
+    const acts = per.flat();
+    if (acts.some((f) => f.action.type !== "click")) continue;
+    // 阈值：规则帧彼此之间（留一）最远的最近距离，和其他界面的帧到规则帧的最近距离，取中点
+    const hashes = acts.map((f) => f.hash);
+    const inner = Math.max(...hashes.map((h, i) => minDist(h, hashes.filter((_, k) => k !== i))));
+    const others = runs.flatMap((r) => r.all.filter((f) => f.screen !== name).map((f) => minDist(f.hash, hashes)));
+    const outer = others.length ? Math.min(...others) : Infinity;
+    if (inner >= outer) {
+      console.log(`    「${name}」反复出现，但和其他界面的指纹分不开（内部 ${inner}，其他 ${outer}），不建规则`);
+      continue;
+    }
+    const dist = Math.max(REPLAY_DIST, Number.isFinite(outer) ? Math.floor((inner + outer) / 2) : inner);
+    const ps = acts.map((f) => pos(f.action)!);
+    const action: Action = { type: "click", x: median(ps.map((p) => p[0])), y: median(ps.map((p) => p[1])) };
+    rules.push({ screen: name, target: `${name}（画面规则：固定点中位数位置）`, action, hashes, count: acts.length, dist });
+  }
+  return rules;
 }
 
 interface Slot {
@@ -171,8 +243,11 @@ function merge(items: RunStep[]): Action {
 
 /** 用一个 step 成功了的局生成这一段 */
 async function buildSegment(goalStep: string, firstStep: string, runDirs: string[]): Promise<ReplaySegment> {
+  const frames = await Promise.all(runDirs.map((d) => runFrames(d, goalStep, firstStep)));
+  const rules = findRules(frames);
+  const ruled = new Set(rules.map((r) => r.screen));
   let slots: Slot[] = [];
-  for (const [k, dir] of runDirs.entries()) slots = align(slots, await runSteps(dir, goalStep, firstStep), k);
+  for (const [k, fs] of frames.entries()) slots = align(slots, mergeFrames(fs.acts.filter((f) => !ruled.has(f.screen))), k);
   const need = Math.floor(runDirs.length / 2) + 1;
   const steps = slots
     .filter((s) => s.runs.size >= need)
@@ -183,7 +258,7 @@ async function buildSegment(goalStep: string, firstStep: string, runDirs: string
       hashes: s.items.flatMap((i) => i.hashes),
       support: s.runs.size,
     }));
-  return { goalStep, sources: runDirs.map((d) => d.split("/").pop()!), steps };
+  return { goalStep, sources: runDirs.map((d) => d.split("/").pop()!), steps, rules };
 }
 
 /** 生成一个目标的回放脚本：stepIds 是目标的所有 step（按顺序），每个 step 只用它成功了的局 */
@@ -193,7 +268,7 @@ export async function buildReplay(goal: string, stepIds: string[], runs: ReplayR
     const dirs = runs.filter((r) => r.okSteps.has(id)).map((r) => r.dir);
     if (!dirs.length) continue;
     const seg = await buildSegment(id, stepIds[0], dirs);
-    if (seg.steps.length) segments.push(seg);
+    if (seg.steps.length || seg.rules.length) segments.push(seg);
   }
   return { goal, builtAt: new Date().toISOString(), segments };
 }
@@ -221,17 +296,59 @@ export interface ReplayPick {
   offset: number;
 }
 
+export interface RulePick {
+  rule: ReplayRule;
+  dist: number;
+}
+
+/** 规则连续这么多次点了画面都没有明显变化，就停用这一段的规则（交给 AI） */
+const RULE_MAX_NO_CHANGE = 3;
+
 export class Replayer {
   /** 下一步该执行第几步 */
   pos = 0;
+  /** 规则执行了几次 */
+  ruleExecs = 0;
+  /** 规则停用了（连续点了没反应） */
+  rulesOff = false;
+  private noChange = 0;
   private readonly execs: number[];
 
   constructor(readonly segment: ReplaySegment) {
     this.execs = segment.steps.map(() => 0);
   }
 
+  /** 固定步骤都走完了 */
   get finished(): boolean {
     return this.pos >= this.segment.steps.length;
+  }
+
+  /** 还有能用的画面规则 */
+  get hasRules(): boolean {
+    return !this.rulesOff && (this.segment.rules?.length ?? 0) > 0;
+  }
+
+  /** 固定步骤走完、也没有规则：回放帮不上了 */
+  get exhausted(): boolean {
+    return this.finished && !this.hasRules;
+  }
+
+  /** 这一帧对上了哪条画面规则；对不上返回 null */
+  pickRule(hash: string): RulePick | null {
+    if (!this.hasRules) return null;
+    let best: RulePick | null = null;
+    for (const rule of this.segment.rules) {
+      const dist = minDist(hash, rule.hashes);
+      if (dist <= (rule.dist ?? REPLAY_DIST) && (!best || dist < best.dist)) best = { rule, dist };
+    }
+    return best;
+  }
+
+  /** 执行了一次规则；changed：画面有没有明显变化 */
+  ruleDone(changed: boolean): void {
+    this.ruleExecs += 1;
+    this.noChange = changed ? 0 : this.noChange + 1;
+    if (this.noChange >= RULE_MAX_NO_CHANGE) this.rulesOff = true;
   }
 
   /** 这一帧对上了哪一步；都对不上返回 null */
@@ -254,5 +371,6 @@ export class Replayer {
   done(i: number): void {
     this.execs[i] += 1;
     this.pos = i + 1;
+    this.noChange = 0;
   }
 }

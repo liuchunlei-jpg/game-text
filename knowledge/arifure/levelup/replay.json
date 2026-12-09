@@ -1,6 +1,6 @@
 {
  "goal": "levelup",
- "builtAt": "2026-12-09T07:41:22.740Z",
+ "builtAt": "2026-12-09T08:36:57.893Z",
  "segments": [
   {
    "goalStep": "levelup",
@@ -116,7 +116,8 @@
      ],
      "support": 3
     }
-   ]
+   ],
+   "rules": []
   }
  ]
 }

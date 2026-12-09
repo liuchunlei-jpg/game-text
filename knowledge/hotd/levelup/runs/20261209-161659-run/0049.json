@@ -1,0 +1,138 @@
+{
+  "goalStep": "levelup",
+  "step": 49,
+  "level": 1,
+  "frame": {
+    "stable": false,
+    "ms": 3340
+  },
+  "hash": "39c859ccff84da13ce70f656d25ece59e71c969696903329cc48b8e2e69ac69a",
+  "match": null,
+  "situation": {
+    "recent": [
+      "#39 战斗-スキル選択 | click(138,700) 発射数強化技能卡 | 预期：技能选定，回到战斗 | 结果：画面有变化（90.8%）｜你判断：预期达成",
+      "#40 战斗-St.1廃校1 | wait 3000ms 战斗 | 预期：战斗继续或弹出スキル選択 | 结果：等待完成，画面变化 91.1%｜你判断：预期达成",
+      "#41 战斗-スキル選択 | click(376,700) 弾丸連射技能卡 | 预期：技能选定，回到战斗 | 结果：画面有变化（90.0%）｜你判断：预期达成",
+      "#42 战斗-St.1廃校1 | wait 3000ms 战斗 | 预期：战斗继续或弹出スキル選択 | 结果：等待完成，画面变化 90.5%｜你判断：预期达成",
+      "#43 战斗-スキル選択 | click(138,700) 爆発強化技能卡 | 预期：技能选定，回到战斗 | 结果：画面有变化（90.2%）｜你判断：预期达成",
+      "#44 战斗-St.1廃校1 | wait 3000ms 战斗 | 预期：战斗继续或弹出スキル選択 | 结果：等待完成，画面变化 21.2%｜你判断：预期达成",
+      "#45 战斗-St.1廃校1 | wait 3000ms 战斗自动进行 | 预期：战斗继续或弹出スキル選択 | 结果：等待完成，画面变化 93.4%｜你判断：预期达成",
+      "#46 战斗-スキル選択 | click(376,700) 榴弾連射技能卡 | 预期：选好技能后回到战斗 | 结果：画面有变化（92.6%）｜你判断：预期达成",
+      "#47 战斗-St.1廃校1 | wait 3000ms 战斗 | 预期：战斗继续或弹出スキル選択 | 结果：等待完成，画面变化 7.8%｜你判断：预期达成",
+      "#48 战斗-St.1廃校1 | wait 3000ms 战斗 | 预期：战斗继续或弹出スキル選択 | 结果：等待完成，画面变化 92.9%"
+    ],
+    "stable": false,
+    "level": 1,
+    "state": [
+      "等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。",
+      "本局已出现的平台上报：p_init、p_register、g_init、p_game_loaded、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_heartbeat、g_active"
+    ],
+    "screenHint": [],
+    "routes": [
+      "G123加载画面 → 游戏资源加载：等待加载完成 → 关卡开场剧情信件：点「閉じる」关闭信件 → 战斗-St.1廃校1：等待战斗自动进行 → 战斗-St.1廃校1-角色台词：反复点击台词对话框，直到回到战斗 → 战斗-St.1廃校1：等待战斗自动进行，弹出技能选择时处理 → 战斗-スキル選択：任选一张技能卡点击（如インフェルノ、榴弾連射、爆発強化），回到战斗 → 重复「战斗-St.1廃校1：等待」与「战斗-スキル選択：选技能卡」，直到战斗结束、角色升到 2 级"
+    ],
+    "facts": [],
+    "episodes": [
+      "第 1～25 步：经过 游戏资源加载 → 关卡开场剧情信件 → 战斗-St.1廃校1 → 战斗-St.1廃校1-角色台词 → 战斗-St.1廃校1 → … → 战斗-スキル選択 → 战斗-St.1廃校1 → 战斗-スキル選択 → 战斗-St.1廃校1 → 战斗-スキル選択 → 战斗-St.1廃校1；上报 p_init、p_register、g_init、p_game_loaded、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_heartbeat、g_active；预期达成 22/23"
+    ],
+    "notes": []
+  },
+  "decision": {
+    "step": {
+      "screen": {
+        "name": "战斗-スキル選択",
+        "type": "battle"
+      },
+      "summary": "战斗中弹出技能选择，有三张卡：爆発弾、鞠川静香、高圧バレル。",
+      "prevExpectMet": "yes",
+      "dialogText": "スキル選択",
+      "elements": [
+        {
+          "label": "爆発弾（爆炸弹）",
+          "kind": "action",
+          "x": 138,
+          "y": 700,
+          "state": "enabled"
+        },
+        {
+          "label": "鞠川静香 NEW",
+          "kind": "action",
+          "x": 376,
+          "y": 700,
+          "state": "enabled"
+        },
+        {
+          "label": "高圧バレル（高压枪管）",
+          "kind": "action",
+          "x": 612,
+          "y": 700,
+          "state": "enabled"
+        }
+      ],
+      "stats": {
+        "level": null,
+        "stamina": null,
+        "other": [
+          {
+            "name": "护栏血量",
+            "value": "100%"
+          },
+          {
+            "name": "局内等级",
+            "value": "Lv.12"
+          }
+        ]
+      },
+      "progress": "第一关战斗进行中，护栏满血",
+      "action": {
+        "type": "click",
+        "x": 138,
+        "y": 700,
+        "toX": null,
+        "toY": null,
+        "ms": null,
+        "key": null,
+        "target": "爆発弾技能卡",
+        "reason": "射击强化类技能优先",
+        "expect": "技能选定，回到战斗"
+      },
+      "memoryWrites": []
+    },
+    "usage": {
+      "inputTokens": 2,
+      "cacheWriteTokens": 4087,
+      "cacheReadTokens": 3428,
+      "outputTokens": 612,
+      "costUsd": 0.04609440000000001
+    },
+    "ms": 7356,
+    "attempts": 1
+  },
+  "error": null,
+  "action": {
+    "type": "click",
+    "x": 69,
+    "y": 350
+  },
+  "verdict": {
+    "ok": true
+  },
+  "diff": 0.9280800101923812,
+  "result": "画面有变化（92.8%）",
+  "record": {
+    "step": 49,
+    "screen": "战斗-スキル選択",
+    "screenType": "battle",
+    "actType": "click",
+    "x": 138,
+    "y": 700,
+    "action": "click(138,700) 爆発弾技能卡",
+    "target": "爆発弾技能卡",
+    "expect": "技能选定，回到战斗",
+    "result": "画面有变化（92.8%）",
+    "bigChange": true,
+    "expectMet": "unknown",
+    "events": []
+  },
+  "stuck": null
+}

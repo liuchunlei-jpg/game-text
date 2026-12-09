@@ -1,22 +1,24 @@
 {
  "appId": "hotd",
- "version": "20261209-160735",
- "builtAt": "2026-12-09T08:07:35.442Z",
+ "version": "20261209-162724",
+ "builtAt": "2026-12-09T08:27:24.333Z",
  "curatedBy": "claude-opus-5-5",
  "counts": {
   "screens": 6,
-  "transitions": 8,
+  "transitions": 10,
   "facts": 0,
   "routes": 1
  },
  "goals": {
   "levelup": {
    "sources": [
-    "20261209-155627-run"
+    "20261209-155627-run",
+    "20261209-161659-run"
    ],
    "steps": {
     "levelup": [
-     "20261209-155627-run"
+     "20261209-155627-run",
+     "20261209-161659-run"
     ]
    },
    "route": true

@@ -19,7 +19,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { loadConfig, type Config } from "./config.js";
 import { describeSuccess } from "./success.js";
@@ -193,11 +193,16 @@ function findAlerts(runs: RunSummary[], steps: StepDef[]): Alert[] {
   return alerts;
 }
 
+/** 验证目录是 sessions/<appId>/<goalId>/<时间>-verify：局都没写出 run.json 时从路径取 appId、goalId */
+function idsFromPath(verifyDir: string): { appId: string; goalId: string } {
+  const goalDir = dirname(resolve(verifyDir));
+  return { appId: basename(dirname(goalDir)), goalId: basename(goalDir) };
+}
+
 export async function summarize(verifyDir: string, planned: number | null): Promise<VerifySummary> {
   const dirs = (await readdir(verifyDir)).filter((d) => d.endsWith("-run")).sort();
   const raws = await Promise.all(dirs.map((d) => readJson(join(verifyDir, d, "run.json"))));
-  const first = raws.find(Boolean);
-  if (!first?.appId || !first?.goalId) throw new Error(`${verifyDir} 下没有能读的局（run.json）`);
+  const first = raws.find((r) => r?.appId && r?.goalId) ?? { ...idsFromPath(verifyDir) };
   const config: Config = await loadConfig(first.appId, first.goalId);
   const labels = await loadLabels(config.appId, config.goalId);
   const steps: StepDef[] = config.steps.map((s) => ({
