@@ -41,12 +41,18 @@ export function systemPrompt(config: Config): string {
 3. 有奖励可以领。**不要花费付费货币**，不要点任何购买、充值、课金相关的按钮。
 4. 画面像是在加载或播放过场时，可以选择 wait。
 5. 看[最近几步]：如果同一个操作已经做了好几次还是没有进展，说明这个操作不对，换一个。
+6. [当前界面经验]、[经验] 是以前几局积累的，可以参考；成功率低的操作不要再试。但它们只是参考，**和画面冲突时以画面为准**（尤其是新出现的引导手指）。
 
 ## 输出
 - 文字说明用中文；界面上的文字尽量保留日文原文，括号里附中文。
+- screen.name：如果[当前界面经验]说这一帧像某个已知界面，而你看到的确实是同一个界面，就**沿用那个名字**；是不同的界面（比如多了引导手指、弹窗）才起新名字。
+- prevExpectMet：对照[最近几步]最后一条 AI 操作的「预期」，判断这一帧是否达成。
 - elements 列出画面上能交互的元素，坐标是元素中心。
 - expect 写清楚执行动作后预期看到什么，下一步会用它来判断动作是否生效。
-- memoryWrites 只写值得长期记住的新发现（界面布局、操作规律、注意事项），没有就给空数组。
+- memoryWrites 只写值得长期记住的新发现，没有就给空数组：
+  - fact：跨界面、以后几局也有用的规律（比如底部导航各按钮的位置、某种操作的方法），key 用一个简短的英文主题词，同一主题用同一个 key；
+  - screen：只对当前界面有用的经验（key 填 null）；
+  - subgoal：本局接下来的小目标（比如"先把仲間升级"），完成后用同一个 key 改写成新的小目标。
 ${config.hints ? `\n## 补充说明\n${config.hints}` : ""}`;
 }
 
@@ -57,24 +63,61 @@ export interface Situation {
   stable?: boolean;
   /** 其他附加信息，比如"你卡住了" */
   notes?: string[];
-  /** 平台上报的当前等级（画面上看不到） */
+  /** 平台上报的当前等级（画面上看不到）；有 state 时不用它 */
   level?: number | null;
+  /** [状态]：上报得到的数值、出现过的上报、子目标 */
+  state?: string[];
+  /** [当前界面经验]：认出的已知界面、以前在这个界面上的操作和结果 */
+  screenHint?: string[];
+  /** [经验]：以前几局总结的规律 */
+  facts?: string[];
+  /** [阶段总结]：每 25 步一段 */
+  episodes?: string[];
 }
 
+/** 文字记忆的长度上限（字符，约 4k token）；超了按优先级从低到高裁掉 */
+const MEMORY_BUDGET_CHARS = 6000;
+
+/**
+ * 拼用户消息。优先级：目标 > 状态 > 最近几步 > 当前界面经验 > 经验 > 阶段总结；
+ * 超长时先丢阶段总结，再减经验、界面经验，最后从最早的一步开始删（至少留 3 步）。
+ */
 export function userPrompt(config: Config, sit: Situation = {}): string {
-  const parts = [`[目标]\n${config.goal.trim()}`];
-  if (sit.level !== undefined) {
-    parts.push(
-      `[当前等级]\n${sit.level ?? "未知"}（来自平台上报，画面上看不到等级，不用去找；目标是 ${config.success.levelGte} 级）`,
-    );
+  const recent = [...(sit.recent ?? [])];
+  let episodes = [...(sit.episodes ?? [])];
+  let facts = [...(sit.facts ?? [])];
+  let screenHint = [...(sit.screenHint ?? [])];
+
+  const build = () => {
+    const parts = [`[目标]\n${config.goal.trim()}`];
+    if (sit.state?.length) parts.push(`[状态]\n${sit.state.join("\n")}`);
+    else if (sit.level !== undefined) {
+      parts.push(
+        `[当前等级]\n${sit.level ?? "未知"}（来自平台上报，画面上看不到等级，不用去找；目标是 ${config.success.levelGte} 级）`,
+      );
+    }
+    if (episodes.length) parts.push(`[阶段总结]\n${episodes.join("\n")}`);
+    parts.push(`[最近几步]\n${recent.length ? recent.join("\n") : "（这是第一步）"}`);
+    if (screenHint.length) parts.push(`[当前界面经验]\n${screenHint.join("\n")}`);
+    if (facts.length) parts.push(`[经验]\n${facts.map((f) => `- ${f}`).join("\n")}`);
+    if (sit.stable === false) {
+      parts.push("[画面状态]\n等了几秒画面仍在变化（可能在战斗、播放动画，或者有引导的波纹动画）。");
+    }
+    if (sit.notes?.length) parts.push(`[提示]\n${sit.notes.join("\n")}`);
+    parts.push("描述这一帧，并给出下一步动作。");
+    return parts.join("\n\n");
+  };
+
+  let text = build();
+  while (text.length > MEMORY_BUDGET_CHARS) {
+    if (episodes.length) episodes = episodes.slice(1);
+    else if (facts.length > 2) facts = facts.slice(0, -1);
+    else if (screenHint.length > 1) screenHint = screenHint.slice(0, -1);
+    else if (recent.length > 3) recent.shift();
+    else break;
+    text = build();
   }
-  parts.push(`[最近几步]\n${sit.recent?.length ? sit.recent.join("\n") : "（这是第一步）"}`);
-  if (sit.stable === false) {
-    parts.push("[画面状态]\n等了几秒画面仍在变化（可能在战斗、播放动画，或者有引导的波纹动画）。");
-  }
-  if (sit.notes?.length) parts.push(`[提示]\n${sit.notes.join("\n")}`);
-  parts.push("描述这一帧，并给出下一步动作。");
-  return parts.join("\n\n");
+  return text;
 }
 
 // ───────────────────────────── 后端 ─────────────────────────────

@@ -7,6 +7,9 @@ export const StepSchema = z.object({
     type: z.enum(["main", "battle", "story", "tutorial", "popup", "loading", "gacha", "shop", "platform", "other"]),
   }),
   summary: z.string().describe("一两句话描述这一帧"),
+  prevExpectMet: z
+    .enum(["yes", "no", "unknown"])
+    .describe("[最近几步] 最后一条 AI 操作的「预期」在这一帧是否达成；没有上一步或无法判断填 unknown"),
   dialogText: z.string().nullable().describe("对话框或引导提示的日文原文，没有则为 null"),
   elements: z
     .array(

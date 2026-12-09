@@ -1,0 +1,108 @@
+/**
+ * 卡住检测 + 逐级自救。
+ *
+ * 检测（只看上次自救 / 上次有进展之后的步）：
+ * - 重复：最近 5 步里同一界面、同一操作、位置相近出现 3 次
+ * - 来回：最近 6 步只在两个界面之间来回切换
+ * - 落空：连续 4 步（不算 wait）AI 自己判断预期没达成
+ * - 干等：AI 连续 12 步都选了等待
+ *
+ * 自救逐级升级，每升一级就清空检测窗口，要攒够新证据才会再升：
+ * 1 提醒 AI 换思路  2 系统点关闭按钮 / 按 Escape  3 刷新页面  4 停止
+ * 有进展（新界面、新上报、连续 2 步预期达成）就降回 0 级。
+ */
+import type { StepRecord } from "./memory/run.js";
+
+const REPEAT_WINDOW = 5;
+const REPEAT_LIMIT = 3;
+/** 视口像素；比较的是截图坐标，要乘 scale */
+const REPEAT_NEAR_PX = 30;
+const OSCILLATE_WINDOW = 6;
+const UNMET_LIMIT = 4;
+const WAIT_LIMIT = 12;
+
+export interface StuckSign {
+  kind: "repeat" | "oscillate" | "unmet" | "waiting";
+  detail: string;
+  /** 卡住期间做过的操作，提醒 AI 时列出来 */
+  tried: string[];
+}
+
+export class StuckDetector {
+  /** 当前自救级别 0～4 */
+  level = 0;
+  /** 只看这一步之后的记录 */
+  private since = 0;
+
+  constructor(private readonly scale: number) {}
+
+  /** 有进展：降回 0 级，之前的记录不再算 */
+  progress(step: number): void {
+    this.level = 0;
+    this.since = step - 1;
+  }
+
+  /** 升一级自救，返回新级别 */
+  escalate(step: number): number {
+    this.level = Math.min(4, this.level + 1);
+    this.since = step;
+    return this.level;
+  }
+
+  check(all: StepRecord[]): StuckSign | null {
+    const recs = all.filter((r) => r.step > this.since);
+    const decided = recs.filter((r) => !r.auto);
+    const tried = (rs: StepRecord[]) => [...new Set(rs.map((r) => `${r.screen}：${r.action}`))].slice(-5);
+
+    // 重复
+    const last = decided[decided.length - 1];
+    if (last && last.actType !== "wait") {
+      const win = decided.slice(-REPEAT_WINDOW);
+      const near = REPEAT_NEAR_PX * this.scale;
+      const same = win.filter(
+        (r) =>
+          r.screen === last.screen &&
+          r.actType === last.actType &&
+          (r.x === null || last.x === null || Math.hypot(r.x - last.x, (r.y ?? 0) - (last.y ?? 0)) <= near),
+      );
+      if (same.length >= REPEAT_LIMIT) {
+        return {
+          kind: "repeat",
+          detail: `最近 ${win.length} 步里已经 ${same.length} 次在「${last.screen}」做同样的操作（${last.action}），没有明显进展`,
+          tried: tried(same),
+        };
+      }
+    }
+
+    // 来回
+    const osc = recs.slice(-OSCILLATE_WINDOW);
+    if (osc.length === OSCILLATE_WINDOW) {
+      const names = [...new Set(osc.map((r) => r.screen))];
+      const switches = osc.filter((r, i) => i > 0 && r.screen !== osc[i - 1].screen).length;
+      if (names.length === 2 && switches >= 4) {
+        return {
+          kind: "oscillate",
+          detail: `最近 ${OSCILLATE_WINDOW} 步一直在「${names[0]}」和「${names[1]}」之间来回`,
+          tried: tried(osc),
+        };
+      }
+    }
+
+    // 落空：最近 UNMET_LIMIT 个非等待步都被判定没达成
+    const acts = decided.filter((r) => r.actType !== "wait" && r.expectMet !== "unknown").slice(-UNMET_LIMIT);
+    if (acts.length === UNMET_LIMIT && acts.every((r) => r.expectMet === "no")) {
+      return {
+        kind: "unmet",
+        detail: `连续 ${UNMET_LIMIT} 步操作都没有达到预期`,
+        tried: tried(acts),
+      };
+    }
+
+    // 干等（只算 AI 选的等待；系统跳过加载画面有自己的上限）
+    const waits = decided.slice(-WAIT_LIMIT);
+    if (waits.length === WAIT_LIMIT && waits.every((r) => r.actType === "wait")) {
+      return { kind: "waiting", detail: `已经连续等待 ${WAIT_LIMIT} 步，画面还没有进展`, tried: [] };
+    }
+    return null;
+  }
+}

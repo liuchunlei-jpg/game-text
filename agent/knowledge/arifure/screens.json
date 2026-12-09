@@ -1,0 +1,344 @@
+[
+ {
+  "name": "G123加载画面",
+  "type": "loading",
+  "aliases": [
+   "G123加载页"
+  ],
+  "hashes": [
+   "000000000000000000000aa005500da81b2005500900000000040000002d002d",
+   "00000000000000000000090001501da81d2801d002200000000c0000000d002c"
+  ],
+  "seen": 6,
+  "actions": {
+   "wait": 6
+  }
+ },
+ {
+  "name": "游戏加载画面",
+  "type": "loading",
+  "aliases": [
+   "加载画面"
+  ],
+  "hashes": [
+   "e060c8e0b1b431a66b1d6dc4ece4e8d1e199e3343da6acd43cd61a7e933e871d",
+   "e040c8e0b1b431a66b1d6dc4ece4e8d1e199e3343da6acd41ed6367ea73e871d",
+   "e040c8e0b1b43186691d6dc4ece4e8f1f199e3243da6add03ed61c7e893e973d",
+   "e040c8e0b1b43186691d6dc4ece4e8f1f199e3243da6add01ed6367ea73e871d"
+  ],
+  "seen": 8,
+  "actions": {
+   "wait": 8
+  }
+ },
+ {
+  "name": "开场漫画剧情",
+  "type": "story",
+  "aliases": [],
+  "hashes": [
+   "ecf08ca86c4e6470e4ce95aaf348b9e0b1a0ce48c80081809fb29836e2104202",
+   "0e37f1c7d4a38cc3e0c506cc0010b900b1e4ce28c80081809fb29836e2104202",
+   "ecf08ce86c4a6470f4ce85aad34cb9e1b580ce00c86081809fb29836e2106412",
+   "8e36f1cfd0a28cc3e0c506cc0010b900b5a4ce00c86081809fb29836e2106412"
+  ],
+  "seen": 4,
+  "actions": {
+   "click": 4
+  }
+ },
+ {
+  "name": "剧情对话",
+  "type": "story",
+  "aliases": [
+   "战斗中剧情对话",
+   "剧情对话（1階層战斗前）",
+   "剧情对话（1階層战斗中）"
+  ],
+  "hashes": [
+   "0821cc63ec71bed1f660c264454144053027c480c046c981c4c3c91223ecb33c",
+   "0821cc63fc61bef1ff60c26c6540c4453841c480e130c980c4c2c91229ceb33c",
+   "0821cc63fc61bef1ff60c26c6140c0653801c688e510c883c40ac842332eb28c",
+   "0821cc63fc61bef1ff60c26c5540c4453041c480e130c980c4c2c93229ceb32c",
+   "0ca1cc63fc61bef1ff60c2646101c6031b43c703e183c898c44ac922238eb24c",
+   "0821cc63fc61bef1ff60c26c6140c0653801c480c130c980c4c2c91221ceb22c",
+   "0ca1cc63fc61bef1ff60c2646141c6031b43c683e503c898c44ac922238eb2cc",
+   "0861cc63fc713ee1fe60c2ec6160c0613841c480e448c983c422c840232eb28c",
+   "0ca1cc63fc61bef1ff60c2646101c6031b43c783e0c3c998c40ac822238eb24c"
+  ],
+  "seen": 9,
+  "actions": {
+   "click": 3,
+   "repeat": 6
+  }
+ },
+ {
+  "name": "剧情对话(战斗中引导)",
+  "type": "story",
+  "aliases": [],
+  "hashes": [
+   "0821cc63ec71bed1f760c26c6141c0653823c680e15ac8a3c483c842332eb28c"
+  ],
+  "seen": 1,
+  "actions": {
+   "click": 1
+  }
+ },
+ {
+  "name": "战斗-攻击引导",
+  "type": "tutorial",
+  "aliases": [],
+  "hashes": [
+   "0c21cc63fd71bef1fe60c26c6543d0662ca532a4d3c64b0eb31169469b269b24"
+  ],
+  "seen": 1,
+  "actions": {
+   "press": 1
+  }
+ },
+ {
+  "name": "战斗-1階層",
+  "type": "battle",
+  "aliases": [],
+  "hashes": [
+   "0c21cc63fd71bef1fe60c26465890c2f0f9c76a493c6068eb689696e9a269b24",
+   "0c21cc63fd71bef1fe60c26c6589d82f28de348be78346639a70614ec3269b24",
+   "0c21cc63fd71bef1fe60d26c6599044f369e268be78346639a70614ec2269b26",
+   "0c21cc63fd71bef1fe60c26c6591c4630b0b37c2e58046619070784eb2269b24",
+   "0c21cc63fd71bef1fe60c26465892663368b27c3e68046619a70614edb269b24",
+   "0c21cc63fd71bef1fe60c26c6721d8632403378be78346661670694eca269b24",
+   "0c21cc63fd71bef1ff60d26c655bd967344336e0e6904c69967969669b269b3c",
+   "0c21cc63fd71bef1ff60d26c6599d80f341b340ee71c4ce1947969669b269b3c",
+   "0c21cc63fd71bef1ff60d26c6591d86336033683e6834c6694796b669926992c",
+   "0831cc63fd71bef1ff60d26c654b996724a336c0e6c04c69967969669a269b3c",
+   "0831cc63fd71bef1ff60d26c65db946732c33a80e6c04c69967969669a269b3c",
+   "0831cc63fd71bef1ff60d26c654bd16732a53c80e6c04c69967969669b269b3c"
+  ],
+  "seen": 14,
+  "actions": {
+   "press": 10,
+   "repeat": 4
+  }
+ },
+ {
+  "name": "剧情对话(战斗中)",
+  "type": "story",
+  "aliases": [],
+  "hashes": [
+   "0c21cc63ec71bed1f760426460c1c6031b43c783e003c8d8c4d8c822318cb36c"
+  ],
+  "seen": 1,
+  "actions": {
+   "click": 1
+  }
+ },
+ {
+  "name": "新手引导-战斗攻击",
+  "type": "tutorial",
+  "aliases": [],
+  "hashes": [
+   "0831cc63fd71bef1ff60d26c654bd9672ea1328493c64587b58969669b269b3c",
+   "0c21cc63fd71bef1ff60d26c6591d8632e033283d3c74506b58969669b269b3c"
+  ],
+  "seen": 2,
+  "actions": {
+   "press": 2
+  }
+ },
+ {
+  "name": "剧情对话-战斗中",
+  "type": "story",
+  "aliases": [],
+  "hashes": [
+   "0ca1cc63fc61bef1ff60426c6183c0633801c683e003c9d0c452c80229ceb33c"
+  ],
+  "seen": 1,
+  "actions": {
+   "click": 1
+  }
+ },
+ {
+  "name": "新手引导-点击仲間",
+  "type": "tutorial",
+  "aliases": [],
+  "hashes": [
+   "0c21cc63fd71bef1ff60d26c6591d86336033683e60b6c6696796166d8269a3c",
+   "0c21cc63fd71bef1ff60d26c65c126832683278366c34e639a797366bb269b3c",
+   "0c21cc63fd71bef1ff60d2646591d86336033683e6c36c679a797366fb269b3c",
+   "0c21cc63fd71bef1ff60d26c65d1d86336033683e6436c639a796366fb269b3c",
+   "0c21cc63fd71bef1ff60d26c6581d86336033683e6836c6798797366fb269b3c"
+  ],
+  "seen": 5,
+  "actions": {
+   "click": 5
+  }
+ },
+ {
+  "name": "新手引导-仲間レベルアップ",
+  "type": "tutorial",
+  "aliases": [
+   "新手引导-仲間升级",
+   "仲間-レベルアップ 新手引导"
+  ],
+  "hashes": [
+   "9ba3b394311688e1d0e890e0d8e0b8e898e098e498e0b8f088ee068f94e4992c",
+   "9b83b390313c88e1d0e090e0d8e0b8e898e098e498e0b8f088ee068fd4e4992c",
+   "9b83b390311688e0d0fc90e0d8e0b8e898e098e498e0b8f088ee068fd4e4992c",
+   "9b81b390313e88e8d0e490e0d8e0b8e898e098e498e0b8f088ee068f94e4992c",
+   "9b83b310331e88c4d0fc90e8d8e4b8e898e098e498e0b8f088ee068fd4e4992c"
+  ],
+  "seen": 6,
+  "actions": {
+   "click": 6
+  }
+ },
+ {
+  "name": "新手引导-仲間レベルアップ后",
+  "type": "tutorial",
+  "aliases": [
+   "新手引导-仲間升级后",
+   "新手引导-返回探検"
+  ],
+  "hashes": [
+   "9b81b390313888e3d0e090e0d8e0b8e898e098e498e0b8d088ee06af94f49924",
+   "9b81b390313888e3d0e090e0d8e0b8e898e098e498e0b8f088ee062f94a49b2c"
+  ],
+  "seen": 4,
+  "actions": {
+   "click": 4
+  }
+ },
+ {
+  "name": "加载中黑屏",
+  "type": "loading",
+  "aliases": [],
+  "hashes": [
+   "000000000000000000000000000000010001000000000000000c0000000d002c"
+  ],
+  "seen": 4,
+  "actions": {
+   "wait": 4
+  }
+ },
+ {
+  "name": "开场漫画",
+  "type": "story",
+  "aliases": [],
+  "hashes": [
+   "fffee6722bd46b3ce7f866da5b36f066aa62d84afc22fc52fceeef52fdcce46e",
+   "ecf08ce86c4a6470f4deedea724e795af9a6f0262cc8e3cce0002e1af182fdb4",
+   "fffee6f22bd46b3ce7d866da5bb6f066aa62d86afc22fc52fceeef52fdcce46e",
+   "fffee6722bd46b3ce7f866da5b36f066a262d84af830fc52feeeef52fdcce46e",
+   "8e36f1cfd0a28cc3e0c506cc0010b900b5a4ce00c86081809fb29836e2106412",
+   "fffee6f22bd46b3ce3b866da5b36f066aa62d84afc26fc52fceeef52fdcce46e",
+   "fffee6f22bd46b3ce7b866da5bb6f066a262d84af820fc52fceeef52fdcce46e",
+   "ecf08ca86c4a6470f4dee5ea724e7918f9b6f0a62cc8e3cce0002e1af192fd94"
+  ],
+  "seen": 10,
+  "actions": {
+   "repeat": 10
+  }
+ },
+ {
+  "name": "剧情对话（战斗场景）",
+  "type": "story",
+  "aliases": [],
+  "hashes": [
+   "0821cc63fc61bef1ff60d26c6540c4453841c480e130c980c4c2c922238eb24c"
+  ],
+  "seen": 1,
+  "actions": {
+   "repeat": 1
+  }
+ },
+ {
+  "name": "新手引导-点击攻击",
+  "type": "tutorial",
+  "aliases": [
+   "战斗-新手引导点击攻击"
+  ],
+  "hashes": [
+   "0831cc63fd71bef1ff60d26c654bd1672ea1328493464687b69969469a269b3c",
+   "0831cc63fd71bef1ff60d26c65dbd06738c1348493461687b68969669b269b3c",
+   "0831cc63fd61bef1ff60d26c45db746620c1308493460686b68869669b269b34",
+   "0831cc63fd71bef1ff60d26c6543d1672ea132c493461687b68969669a269b3c"
+  ],
+  "seen": 5,
+  "actions": {
+   "click": 4,
+   "press": 1
+  }
+ },
+ {
+  "name": "剧情对话（战斗中）",
+  "type": "story",
+  "aliases": [],
+  "hashes": [
+   "0ca1cc63fc61bef1fe60c26c659a04233a01c783e003c998c45ac822218eb26c"
+  ],
+  "seen": 1,
+  "actions": {
+   "repeat": 1
+  }
+ },
+ {
+  "name": "战斗-引导点击仲間",
+  "type": "tutorial",
+  "aliases": [],
+  "hashes": [
+   "0c21cc63fd71bef1ff60d6647589c40f0b1e378366c34e6696797366fa269b3c"
+  ],
+  "seen": 1,
+  "actions": {
+   "click": 1
+  }
+ },
+ {
+  "name": "仲間-レベルアップ 引导返回探検",
+  "type": "tutorial",
+  "aliases": [],
+  "hashes": [
+   "9b81b390313888e3d0e090e0d8e0b8e898e098e498e0b8d098e666b9d4f4d934"
+  ],
+  "seen": 1,
+  "actions": {
+   "click": 1
+  }
+ },
+ {
+  "name": "战斗场景剧情对话",
+  "type": "story",
+  "aliases": [],
+  "hashes": [
+   "0821cc63fc61bef1ff60c26c6140c0653801c680e430c980c4c2e862390eb2cc",
+   "0ca1cc63fc61bef1ff60c26c614185813f81c603c003c9d0c45ac82221ceb26c"
+  ],
+  "seen": 2,
+  "actions": {
+   "repeat": 2
+  }
+ },
+ {
+  "name": "新手引导-仲間升级后返回探検",
+  "type": "tutorial",
+  "aliases": [],
+  "hashes": [
+   "9b81b390313888e3d0e090e0d8e0b8e898e098e498e0b8f088ee067fd5249b24"
+  ],
+  "seen": 1,
+  "actions": {
+   "click": 1
+  }
+ },
+ {
+  "name": "战斗",
+  "type": "battle",
+  "aliases": [],
+  "hashes": [
+   "0c21cc63fd71bef1fe60d26c65dbd41e31452de0f7904c6986786b649b269b34"
+  ],
+  "seen": 1,
+  "actions": {
+   "repeat": 1
+  }
+ }
+]

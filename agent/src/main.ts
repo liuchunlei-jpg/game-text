@@ -1,26 +1,32 @@
 /**
- * 第 4 步：自动玩。截图 → Claude → 守卫 → 执行，循环直到升级 / 超步数 / 超预算 / 超时。
+ * 自动玩。截图 → Claude → 守卫 → 执行，循环直到达成目标 / 超步数 / 超预算 / 超时 / 卡死。
  *
  * 用法：
- *   npx tsx src/main.ts goals/arifure-mvp.yaml [--max-steps 15] [--max-cost 1] [--profile dir] [--keep]
+ *   npx tsx src/main.ts goals/arifure-mvp.yaml [--max-steps 15] [--max-cost 1] [--profile dir] [--keep] [--no-knowledge]
  *
  *   --max-steps / --max-cost  覆盖配置里的上限（测试时用小一点）
  *   --profile                 用持久化 profile 继续同一个账号；不加则每次都是新账号
  *   --keep                    结束后不关浏览器
+ *   --no-knowledge            不读也不写跨局知识（knowledge/<game>/），用来对比
  *
  * 按 Ctrl+C 会在当前这一步做完后停下，并照常写总结。
- * 产物在 sessions/<时间>-run/：NNNN.png（送给模型的图）、NNNN.mark.png（标注）、NNNN.json、run.json
+ * 产物在 sessions/<时间>-run/：NNNN.png（送给模型的图）、NNNN.mark.png（标注）、NNNN.json、run.json、memory.json
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { decide, makeBackend, toAction, type Decision } from "./brain.js";
-import { act, describeAction, openGame, type Action } from "./browser.js";
-import type { RepeatResult } from "./macro.js";
+import { decide, makeBackend, toAction, type Decision, type Situation } from "./brain.js";
+import { act, describeAction, openGame, scaleAction, type Action } from "./browser.js";
 import { loadConfig } from "./config.js";
-import { drawDecision, frameDiff, waitStable } from "./frames.js";
+import { drawDecision, frameDiff, waitStable, type Frame } from "./frames.js";
 import { checkAction, type Verdict } from "./guard.js";
+import { dhash } from "./hash.js";
+import type { RepeatResult } from "./macro.js";
+import { Knowledge, type Match } from "./memory/knowledge.js";
+import { RunMemory, type StepRecord } from "./memory/run.js";
+import type { Step } from "./schema.js";
 import { watchSignals } from "./signals.js";
+import { StuckDetector, type StuckSign } from "./stuck.js";
 
 const AGENT_DIR = resolve(import.meta.dirname, "..");
 try {
@@ -31,17 +37,20 @@ try {
 const RECENT_STEPS = 10;
 /** 动作执行后画面变化低于它，就提示"几乎没变" */
 const NO_CHANGE = 0.03;
-/** 前后两帧都在动时，变化超过它才算真的切换了画面（战斗动画实测 2%～12%，界面切换 70% 以上） */
-const ANIMATING_BIG_CHANGE = 0.3;
-/** 重复检测：最近 REPEAT_WINDOW 步里同一界面、同一操作、位置相近（视口像素）出现 REPEAT_LIMIT 次就提醒 */
-const REPEAT_WINDOW = 5;
-const REPEAT_LIMIT = 3;
-const REPEAT_NEAR_PX = 30;
+/** 变化超过它才算真的切换了画面（战斗动画实测 2%～12%，界面切换 70% 以上） */
+const BIG_CHANGE = 0.3;
+/** 已知加载画面：不问 AI，每次等这么久；连续最多跳过这么久，之后让 AI 看一眼 */
+const LOADING_WAIT_MS = 2000;
+const LOADING_SKIP_MAX_MS = 30_000;
+/** 每隔几步把跨局知识写盘一次（防止中途崩溃丢失） */
+const KNOWLEDGE_SAVE_EVERY = 10;
 
 function timestamp(d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
+
+const pctText = (d: number) => `${(d * 100).toFixed(1)}%`;
 
 async function main() {
   const { values, positionals } = parseArgs({
@@ -51,10 +60,11 @@ async function main() {
       "max-cost": { type: "string" },
       profile: { type: "string" },
       keep: { type: "boolean", default: false },
+      "no-knowledge": { type: "boolean", default: false },
     },
   });
   if (!positionals[0]) {
-    console.error("用法：npx tsx src/main.ts <goal.yaml> [--max-steps N] [--max-cost USD] [--profile dir] [--keep]");
+    console.error("用法：npx tsx src/main.ts <goal.yaml> [--max-steps N] [--max-cost USD] [--profile dir] [--keep] [--no-knowledge]");
     process.exit(1);
   }
   const config = await loadConfig(positionals[0]);
@@ -62,20 +72,44 @@ async function main() {
   if (values["max-cost"]) config.limits.maxCostUsd = Number(values["max-cost"]);
   const { maxSteps, maxCostUsd, maxMinutes } = config.limits;
   const target = config.success.levelGte;
+  const scale = config.browser.scale;
 
   const backend = makeBackend(config);
   const outDir = join(AGENT_DIR, "sessions", `${timestamp()}-run`);
   await mkdir(outDir, { recursive: true });
   const startedAt = Date.now();
 
+  const knowledge = values["no-knowledge"]
+    ? null
+    : await Knowledge.load(join(AGENT_DIR, "knowledge", config.game), {
+        width: config.browser.viewport.width * scale,
+        height: config.browser.viewport.height * scale,
+      });
+  const memory = new RunMemory(target);
+  const stuck = new StuckDetector(scale);
+
   console.log(`目标：升到 ${target} 级。上限：${maxSteps} 步 / $${maxCostUsd} / ${maxMinutes} 分钟。后端：${backend.name}`);
+  console.log(
+    knowledge
+      ? `跨局知识：${knowledge.screens.length} 个界面、${knowledge.transitions.length} 条跳转、${knowledge.facts.length} 条经验`
+      : "跨局知识：关闭",
+  );
   console.log(`产物：${outDir}\n`);
 
   const game = await openGame(config, values.profile);
   const { page, context } = game;
+  let reportProgress = false;
   const signals = watchSignals(context, (r) => {
-    if (r.level !== null) console.log(`    【上报】${r.type}：等级 ${r.level}`);
+    console.log(`    【上报】${r.type}${r.level !== null ? `：等级 ${r.level}` : ""}`);
+    if (memory.observeReport(r)) reportProgress = true;
   });
+  /** 已经归到某一步的上报条数 */
+  let reportsTaken = 0;
+  const takeEvents = () => {
+    const ev = signals.reports.slice(reportsTaken).map((r) => r.type);
+    reportsTaken = signals.reports.length;
+    return ev;
+  };
 
   // 页面守卫：新开的窗口直接关掉
   context.on("page", (p) => {
@@ -99,22 +133,94 @@ async function main() {
   });
   context.on("close", () => (closed = true));
 
-  const recent: string[] = [];
-  const history: { screen: string; type: string; x: number | null; y: number | null }[] = [];
   let notes: string[] = [];
   let cost = 0;
+  let llmCalls = 0;
+  let autoSteps = 0;
   let step = 0;
   let stopReason = "";
+  /** 连续跳过加载画面的累计等待 */
+  let loadingSkipMs = 0;
   let frame = await waitStable(page);
+  const nameOf = (n: number) => String(n).padStart(4, "0");
+
+  const writeStep = (n: number, data: object) => writeFile(join(outDir, `${nameOf(n)}.json`), JSON.stringify(data, null, 2));
+
+  /** 卡住自救。返回自救后的新画面（没有执行动作时返回 null） */
+  const recover = async (lvl: number, sign: StuckSign, st: Step | undefined, rec: StepRecord): Promise<Frame | null> => {
+    const tried = sign.tried.length ? `已经试过：${sign.tried.join("；")}。` : "";
+    if (lvl === 1) {
+      notes.push(
+        `【卡住】${sign.detail}。${tried}这些操作多半不对，请换一个完全不同的操作：` +
+          "仔细看整个画面有没有引导手指、波纹圈或高亮按钮（包括底部导航栏和四个角），或者关闭弹窗、返回上一级。",
+      );
+      rec.note = `卡住（${sign.kind}），已提醒 AI`;
+      console.log(`    【卡住】${sign.detail} → 1 级：提醒 AI 换操作`);
+      return null;
+    }
+    if (lvl >= 4) {
+      stopReason = `卡住且自救无效：${sign.detail}`;
+      console.log(`    【卡住】${sign.detail} → 4 级：停止`);
+      return null;
+    }
+
+    // 2 级点关闭 / Escape，3 级刷新页面；作为一个系统步记录
+    step += 1;
+    let what: string;
+    let action: Action;
+    if (lvl === 2) {
+      const blocked = (label: string) => config.safety.blockKeywords.some((k) => label.includes(k));
+      const close = st?.elements.find((e) => e.kind === "close" && !blocked(e.label));
+      if (close) {
+        action = { type: "click", x: Math.round(close.x / scale), y: Math.round(close.y / scale) };
+        what = `点关闭按钮「${close.label}」(${close.x},${close.y})`;
+      } else {
+        action = { type: "key", key: "Escape" };
+        what = "按 Escape";
+      }
+      await act(page, action).catch(() => {});
+    } else {
+      action = { type: "wait", ms: 0 };
+      what = "刷新页面";
+      await page.reload({ waitUntil: "domcontentloaded" }).catch(() => {});
+    }
+    const after = await waitStable(page);
+    const diff = await frameDiff(frame, after);
+    const result = `画面变化 ${pctText(diff)}`;
+    console.log(`    【卡住】${sign.detail} → ${lvl} 级：系统${what}，${result}`);
+    notes.push(`【卡住】${sign.detail}。${tried}系统为了脱困，刚才${what}。请重新观察画面，换一个思路。`);
+    const r: StepRecord = {
+      step,
+      auto: "recover",
+      screen: rec.screen,
+      screenType: rec.screenType,
+      actType: action.type,
+      x: null,
+      y: null,
+      action: what,
+      target: what,
+      expect: "",
+      result,
+      bigChange: diff >= BIG_CHANGE,
+      expectMet: "unknown",
+      events: takeEvents(),
+      note: `卡住（${sign.kind}），自救 ${lvl} 级：${what}`,
+    };
+    memory.add(r);
+    await writeStep(step, { step, auto: "recover", level: lvl, sign, record: r });
+    return after;
+  };
 
   for (;;) {
     const minutes = (Date.now() - startedAt) / 60000;
-    if (signals.level !== null && signals.level >= target) stopReason = `成功：等级 ${signals.level}`;
-    else if (closed) stopReason = "浏览器被关闭";
-    else if (stopRequested) stopReason = "手动停止";
-    else if (step >= maxSteps) stopReason = `达到步数上限 ${maxSteps}`;
-    else if (cost >= maxCostUsd) stopReason = `达到花费上限 $${maxCostUsd}`;
-    else if (minutes >= maxMinutes) stopReason = `达到时间上限 ${maxMinutes} 分钟`;
+    if (!stopReason) {
+      if (signals.level !== null && signals.level >= target) stopReason = `成功：等级 ${signals.level}`;
+      else if (closed) stopReason = "浏览器被关闭";
+      else if (stopRequested) stopReason = "手动停止";
+      else if (step >= maxSteps) stopReason = `达到步数上限 ${maxSteps}`;
+      else if (cost >= maxCostUsd) stopReason = `达到花费上限 $${maxCostUsd}`;
+      else if (minutes >= maxMinutes) stopReason = `达到时间上限 ${maxMinutes} 分钟`;
+    }
     if (stopReason) break;
 
     // 页面守卫：离开游戏地址就拉回来
@@ -127,33 +233,121 @@ async function main() {
     }
 
     step += 1;
-    const name = String(step).padStart(4, "0");
+    const name = nameOf(step);
     await writeFile(join(outDir, `${name}.png`), frame.png);
+    const hash = await dhash(frame.png);
+
+    // ── 已知的加载画面：不问 AI，直接等 ──
+    const loading = knowledge?.isKnownLoading(hash) ?? null;
+    if (loading && loadingSkipMs + LOADING_WAIT_MS <= LOADING_SKIP_MAX_MS) {
+      loadingSkipMs += LOADING_WAIT_MS;
+      autoSteps += 1;
+      await page.waitForTimeout(LOADING_WAIT_MS);
+      const after = await waitStable(page);
+      const diff = await frameDiff(frame, after);
+      const rec: StepRecord = {
+        step,
+        auto: "loading",
+        screen: loading.entry.name,
+        screenType: "loading",
+        actType: "wait",
+        x: null,
+        y: null,
+        action: `wait ${LOADING_WAIT_MS}ms`,
+        target: "加载",
+        expect: "",
+        result: `等待完成，画面变化 ${pctText(diff)}`,
+        bigChange: diff >= BIG_CHANGE,
+        expectMet: "unknown",
+        events: takeEvents(),
+      };
+      memory.add(rec);
+      console.log(`#${name} [loading] ${loading.entry.name}（已知，指纹差 ${loading.dist}）| 系统等待 ${LOADING_WAIT_MS}ms，不调用 AI | ${rec.result}`);
+      await writeStep(step, { step, auto: "loading", hash, match: { name: loading.entry.name, dist: loading.dist }, record: rec });
+      frame = after;
+      continue;
+    }
+    loadingSkipMs = 0;
+
+    // ── 组装记忆，问 AI ──
+    const cands: Match[] = knowledge?.candidates(hash) ?? [];
+    const match = cands[0] ?? null;
+    const screenHint: string[] = [];
+    if (knowledge && cands.length) {
+      const list = cands.map((m) => `「${m.entry.name}」（${m.entry.type}，指纹差 ${m.dist}/256）`).join("、");
+      screenHint.push(
+        cands.length === 1
+          ? `这一帧和以前见过的界面${list}${match.dist <= 8 ? "几乎一样" : "很像"}。`
+          : `这一帧像以前见过的这几个界面之一（越靠前越像）：${list}。`,
+        "指纹只看大致布局，分辨不出引导手指、小弹窗这类小变化，是哪个界面以你看到的画面为准。",
+      );
+      for (const m of cands) {
+        const tr = knowledge.transitionsFrom(m.entry.name, cands.length === 1 ? 6 : 3);
+        if (tr.length) screenHint.push(`以前在「${m.entry.name}」上做过的操作：`, ...tr.map((t) => `- ${t}`));
+      }
+    }
+    const situation: Situation = {
+      recent: memory.recentLines(RECENT_STEPS),
+      stable: frame.stable,
+      level: signals.level,
+      state: memory.stateLines(),
+      screenHint,
+      facts: knowledge?.relevantFacts(match?.entry.name ?? null) ?? [],
+      episodes: memory.episodes.slice(-4),
+      notes: [...notes],
+    };
+    notes = [];
 
     let decision: Decision | null = null;
     let error: string | null = null;
-    // 存进每步的 json，回放对比其他模型时用同样的上下文
-    const situation = { recent: [...recent], stable: frame.stable, level: signals.level, notes: [...notes] };
     try {
       decision = await decide(backend, config, frame.png, situation);
       cost += decision.usage.costUsd;
+      llmCalls += decision.attempts;
     } catch (err) {
       error = (err as Error).message;
+      llmCalls += 2;
     }
-    notes = [];
+    const st = decision?.step;
 
+    // ── 记账：上一步的预期、界面库、跳转图、AI 写的记忆 ──
+    let screen = st ? st.screen.name : "（AI 调用失败）";
+    let progress = reportProgress;
+    reportProgress = false;
+    if (st) {
+      const prev = memory.setPrevExpect(st.prevExpectMet);
+      if (knowledge) screen = knowledge.learnScreen(hash, st.screen.name, st.screen.type, st.action.type);
+      const lastRec = memory.records[memory.records.length - 1];
+      // 新界面：本局没见过，而且是画面大变化后到达的
+      if (!memory.seenScreens.has(screen) && (lastRec?.bigChange ?? true)) progress = true;
+      if (prev?.expectMet === "yes") {
+        const before = memory.records.filter((r) => !r.auto && r.step < prev.step).pop();
+        if (before?.expectMet === "yes") progress = true;
+      }
+      if (knowledge && prev && prev.step === lastRec?.step) {
+        const ok = prev.expectMet === "yes" || (prev.expectMet === "unknown" && prev.bigChange);
+        knowledge.recordTransition(prev.screen, { type: prev.actType, x: prev.x, y: prev.y, target: prev.target }, screen, ok);
+      }
+      for (const m of st.memoryWrites) {
+        if (m.scope === "subgoal") memory.addSubgoal(m.key, m.text);
+        else knowledge?.addFact(m.scope, m.scope === "fact" ? m.key : null, m.text, screen);
+      }
+    }
+    if (progress) stuck.progress(step);
+
+    // ── 动作：换算、守卫、执行 ──
     let action: Action | null = null;
     let verdict: Verdict = { ok: true };
-    if (!decision) {
+    if (!st) {
       action = { type: "wait", ms: 2000 };
       notes.push("上一步 AI 调用失败，系统等待了 2 秒。");
     } else {
-      action = toAction(decision.step, config);
-      verdict = action ? checkAction(decision.step, action, config) : { ok: false, reason: "动作缺少坐标" };
-      const marked = await drawDecision(frame.png, frame.width, frame.height, decision.step.elements, decision.step.action);
+      action = toAction(st, config);
+      verdict = action ? checkAction(st, action, config) : { ok: false, reason: "动作缺少坐标" };
+      const marked = await drawDecision(frame.png, frame.width, frame.height, st.elements, st.action);
       await writeFile(join(outDir, `${name}.mark.png`), marked);
       if (!verdict.ok) {
-        notes.push(`上一步想 ${decision.step.action.type}「${decision.step.action.target}」，被系统拦截：${verdict.reason}。请换一个操作。`);
+        notes.push(`上一步想 ${st.action.type}「${st.action.target}」，被系统拦截：${verdict.reason}。请换一个操作。`);
       }
     }
 
@@ -169,9 +363,9 @@ async function main() {
     }
     const after = await waitStable(page);
     const diff = verdict.ok ? await frameDiff(frame, after) : 0;
-    const pct = (diff * 100).toFixed(1);
+    const pct = pctText(diff);
     // 前后两帧都没稳定时，小幅变化多半只是动画（战斗、引导波纹），不能说明动作起了作用
-    const animating = !frame.stable && !after.stable && diff < ANIMATING_BIG_CHANGE;
+    const animating = !frame.stable && !after.stable && diff < BIG_CHANGE;
     const macroText = macro
       ? {
           big_change: `连续点了 ${macro.taps} 次后画面大幅变化（${(macro.diff * 100).toFixed(0)}%），已停下`,
@@ -185,69 +379,64 @@ async function main() {
       : macro
         ? macroText
         : action?.type === "wait"
-        ? `等待完成，画面变化 ${pct}%`
-        : animating
-          ? `画面一直在动，没法从画面判断这一步有没有效果（变化 ${pct}%，多半只是动画）`
-          : diff < NO_CHANGE
-            ? `画面几乎没变（${pct}%），可能没点中或者这里不能点`
-            : `画面有变化（${pct}%）`;
+          ? `等待完成，画面变化 ${pct}`
+          : animating
+            ? `画面一直在动，没法从画面判断这一步有没有效果（变化 ${pct}，多半只是动画）`
+            : diff < NO_CHANGE
+              ? `画面几乎没变（${pct}），可能没点中或者这里不能点`
+              : `画面有变化（${pct}）`;
 
-    // 重复检测：最近几步在同一界面反复做同一个操作，提醒换一个
-    let repeatMsg = "";
-    if (decision && action && verdict.ok) {
-      const a = decision.step.action;
-      history.push({ screen: decision.step.screen.name, type: a.type, x: a.x, y: a.y });
-      if (history.length > REPEAT_WINDOW) history.shift();
-      const near = REPEAT_NEAR_PX * config.browser.scale;
-      const same = history.filter(
-        (h) =>
-          h.screen === decision.step.screen.name &&
-          h.type === a.type &&
-          (h.x === null || a.x === null || Math.hypot(h.x - a.x, (h.y ?? 0) - (a.y ?? 0)) <= near),
-      ).length;
-      if (same >= REPEAT_LIMIT && a.type !== "wait") {
-        notes.push(
-          `你最近 ${REPEAT_WINDOW} 步里已经 ${same} 次在「${decision.step.screen.name}」做同样的操作（${a.type} ${a.target}），没有明显进展。` +
-            "这个操作多半不对：仔细看整个画面有没有引导手指、波纹圈或高亮按钮（包括底部导航栏和四个角），换一个操作。",
-        );
-        repeatMsg = `    【重复】同一操作 ${same} 次，已提醒 AI 下一步换操作`;
-      }
-    }
-
-    const st = decision?.step;
-    const line = st
-      ? `#${step} ${st.screen.name} | ${describeAction(action)} ${st.action.target} | 预期：${st.action.expect} | 结果：${result}`
-      : `#${step} AI 调用失败 | wait 2000ms | 结果：${result}`;
-    recent.push(line);
-    if (recent.length > RECENT_STEPS) recent.shift();
+    // 记忆里的动作用截图坐标描述，和 AI 看到的坐标一致
+    const shown = action ? describeAction(scaleAction(action, scale)) : describeAction(null);
+    const rec: StepRecord = {
+      step,
+      screen,
+      screenType: st?.screen.type ?? "error",
+      actType: !st ? "wait" : verdict.ok ? (action?.type ?? "wait") : "blocked",
+      x: st?.action.x ?? null,
+      y: st?.action.y ?? null,
+      action: st ? `${shown} ${st.action.target}` : `${shown}（AI 调用失败）`,
+      target: st?.action.target ?? "",
+      expect: st?.action.expect ?? "",
+      result,
+      bigChange: diff >= BIG_CHANGE || macro?.stopReason === "big_change",
+      expectMet: "unknown",
+      events: takeEvents(),
+      note: verdict.ok ? undefined : `被拦截：${verdict.reason}`,
+    };
+    memory.add(rec);
 
     const secs = decision ? (decision.ms / 1000).toFixed(1) : "-";
+    const met = st ? { yes: "✓", no: "✗", unknown: "?" }[st.prevExpectMet] : "";
     console.log(
-      `#${name} [${st?.screen.type ?? "error"}] ${st?.screen.name ?? error} | ${describeAction(action)} ${st?.action.target ?? ""} | ${result} | Lv${signals.level ?? "?"} | ${secs}s | 累计 $${cost.toFixed(3)}`,
+      `#${name} [${st?.screen.type ?? "error"}] ${screen}${st && screen !== st.screen.name ? `（AI 叫它「${st.screen.name}」）` : ""}` +
+        ` | 上步预期${met} | ${describeAction(action)} ${st?.action.target ?? error ?? ""} | ${result} | Lv${signals.level ?? "?"} | ${secs}s | 累计 $${cost.toFixed(3)}`,
     );
     if (st?.action.reason) console.log(`        理由：${st.action.reason}`);
-    if (repeatMsg) console.log(repeatMsg);
 
-    await writeFile(
-      join(outDir, `${name}.json`),
-      JSON.stringify(
-        {
-          step,
-          level: signals.level,
-          frame: { stable: frame.stable, ms: frame.ms },
-          situation,
-          decision,
-          error,
-          action,
-          verdict,
-          diff,
-          result,
-        },
-        null,
-        2,
-      ),
-    );
-    frame = after;
+    // ── 卡住检测与自救 ──
+    let recovered: Frame | null = null;
+    const sign = stuck.check(memory.records);
+    if (sign) recovered = await recover(stuck.escalate(step), sign, st, rec);
+
+    await writeStep(step, {
+      step,
+      level: signals.level,
+      frame: { stable: frame.stable, ms: frame.ms },
+      hash,
+      match: match ? { name: match.entry.name, dist: match.dist } : null,
+      situation,
+      decision,
+      error,
+      action,
+      verdict,
+      diff,
+      result,
+      record: rec,
+      stuck: sign ? { ...sign, level: stuck.level } : null,
+    });
+    if (knowledge && step % KNOWLEDGE_SAVE_EVERY === 0) await knowledge.save();
+    frame = recovered ?? after;
   }
 
   const minutes = (Date.now() - startedAt) / 60000;
@@ -257,13 +446,22 @@ async function main() {
     startedAt: new Date(startedAt).toISOString(),
     minutes: Math.round(minutes * 10) / 10,
     steps: step,
+    llmCalls,
+    autoSteps,
     costUsd: Math.round(cost * 10000) / 10000,
     level: signals.level,
     stopReason,
+    knowledge: knowledge
+      ? { screens: knowledge.screens.length, transitions: knowledge.transitions.length, facts: knowledge.facts.length }
+      : null,
     reports: signals.reports,
   };
   await writeFile(join(outDir, "run.json"), JSON.stringify(summary, null, 2));
-  console.log(`\n结束：${stopReason}。${step} 步，${summary.minutes} 分钟，等价 $${summary.costUsd}，等级 ${signals.level ?? "?"}`);
+  await writeFile(join(outDir, "memory.json"), JSON.stringify(memory, null, 2));
+  if (knowledge) await knowledge.save();
+  console.log(
+    `\n结束：${stopReason}。${step} 步（AI ${llmCalls} 次、系统自动 ${autoSteps} 步），${summary.minutes} 分钟，等价 $${summary.costUsd}，等级 ${signals.level ?? "?"}`,
+  );
   console.log(`产物：${outDir}`);
 
   if (!values.keep && !closed) await game.close();
