@@ -186,7 +186,7 @@ const StepSchema = z.object({
 - 状态快照完全来自平台上报（等级、金币、钻石、出现过的上报类型），加上 AI 用 `memoryWrites`（scope = subgoal）写的子目标，最多 5 条。
 - 跨局知识在 `src/memory/knowledge.ts`，按 **appId** 存在 `knowledge/<appId>/`：`manifest.json`（版本、来源局、是否经 AI 整理）、`screens.json`、`transitions.json`、`facts.json`、`routes.json`（通关路线）。
 - **跑局时只读，不写回**（2026-12-09 改）。原因：线上多实例并发会互相覆盖；失败的局会把错误经验写进去；知识每局都变，出问题没法复现。AI 每步写的 fact / screen 记忆只留在存档里。
-- **生成知识只有一条命令**（2026-12-09 定）：`npm run knowledge` 用当前知识跑 3 局（`main.ts --for-knowledge`，临时存在 `knowledge/<appId>/runs/`，不提交）→ 用成功的局生成 → 写入 → 删掉这 3 局。每次只用这次跑的局，不累加；3 局都失败就不生成、保留这几局供排查。正式运行（`npm start`）的局存在 `sessions/<appId>/`，不用于生成知识。代价：改了生成逻辑想重新生成，只能重跑。
+- **生成知识**（2026-12-09 定）：`npm run knowledge` 清空 `knowledge/<appId>/runs/`，用当前知识跑 3 局（`main.ts --for-knowledge`）存进去，再用其中成功的局生成；只用最近这一批，不累加。`runs/` 在本机保留、不提交，`--no-play` 直接用这批局重新生成，方便调整生成逻辑。都失败就不生成。正式运行（`npm start`）的局存在 `sessions/<appId>/`，不用于生成知识。
 - **生成步骤**：程序汇总（不调用 AI）→ AI 整理（一次纯文字调用：合并同义界面、合并重复经验、总结通关路线，程序校验后才采用）→ 打印和当前版本的差异 → 写入。提交到 git 即发布，git 回退即回滚。`run.json` 记录用的知识版本。
 - 指纹：裁掉左右各 6% 后做 16×16 dHash（256 位）。实测同一界面跨局 0～15、加载画面和其他界面 ≥ 98；但"战斗"和"战斗 + 引导点仲間"只差 5～15，所以**给 AI 最多 3 个相近的候选界面**，并明说指纹分辨不出引导手指，以画面为准。
 - 学习时按名字归并；名字新但指纹 ≤ 8 且类型相同，记为别名（把"剧情对话 / 战斗中剧情对话 / …"合并）。提示 AI 沿用已知名字，让名字跨局对得上。
@@ -292,7 +292,7 @@ agent/
   .env                  stg 的 Basic 认证（不提交；模板见 .env.example）
   goals/arifure-mvp.yaml
   knowledge/<appId>/    跨局知识，跑局时只读，由 build-knowledge.ts 生成，提交进仓库即发布
-    runs/               生成知识时临时跑的局（不提交，生成完就删）
+    runs/               生成知识用的最近一批局（本机保留，不提交）
   sessions/<appId>/     正式运行的局（不提交，不用于生成知识）
   src/
     main.ts             主循环：截图 → 记忆 → Claude → 守卫 → 执行 → 记录 → 卡住检测

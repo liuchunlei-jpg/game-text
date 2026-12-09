@@ -1,0 +1,127 @@
+{
+  "step": 11,
+  "level": 1,
+  "frame": {
+    "stable": true,
+    "ms": 655
+  },
+  "hash": "0831cc63fd71bef1ff60d26c654bd1672ea1328493460687b68969669b269b3c",
+  "match": {
+    "name": "新手引导-点击攻击",
+    "dist": 3
+  },
+  "situation": {
+    "recent": [
+      "#1～#4 已知的加载画面「G123加载画面」，系统自动等待（4 次）| 结果：等待完成，画面变化 82.5%",
+      "#5～#7 已知的加载画面「游戏加载画面」，系统自动等待（3 次）| 结果：等待完成，画面变化 77.2%",
+      "#8 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一格漫画出现或进入下一界面 | 结果：等待完成，画面变化 80.7%｜你判断：预期达成｜上报：misc_auxin_clicks",
+      "#9 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一页漫画或进入加载/剧情界面 | 结果：等待完成，画面变化 63.2%｜你判断：预期达成｜上报：misc_auxin_clicks",
+      "#10 开场漫画 | repeat(376,650) 漫画画面中间 | 预期：漫画结束，进入加载或剧情对话界面 | 结果：连续点了 3 次后画面大幅变化（84%），已停下｜上报：g_createrole、misc_gtm_createrole"
+    ],
+    "stable": true,
+    "level": 1,
+    "state": [
+      "等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。",
+      "本局已出现的平台上报：p_init、misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole"
+    ],
+    "screenHint": [
+      "这一帧和以前见过的界面「新手引导-点击攻击」（tutorial，指纹差 3/256）几乎一样。",
+      "指纹只看大致布局，分辨不出引导手指、小弹窗这类小变化，是哪个界面以你看到的画面为准。",
+      "以前在「新手引导-点击攻击」上做过的操作：",
+      "- press(378,990)「引导波纹圈」→ 「战斗-1階層」×3（成功 3/3）"
+    ],
+    "routes": [
+      "推进主线剧情和新手引导，把角色升到 2 级：G123加载画面 → 游戏加载画面：等待加载完成 → 开场漫画：持续点击漫画画面中间翻页，直到漫画结束 → 游戏加载画面：等待加载完成 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击攻击：点击引导波纹圈 → 战斗-1階層：持续点击战场中间空地，直到战斗结束 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击仲間：点击引导手指所指的底部「仲間」按钮 → 新手引导-仲間レベルアップ：点击「1レベルアップ」按钮 → 新手引导-仲間レベルアップ后：点击底部「探検」按钮（引导手指所指）"
+    ],
+    "facts": [],
+    "episodes": [],
+    "notes": []
+  },
+  "decision": {
+    "step": {
+      "screen": {
+        "name": "新手引导-点击攻击",
+        "type": "tutorial"
+      },
+      "summary": "1階層战斗中出现了新手引导，提示「タップまたは長押しで攻撃」（点击或长按进行攻击），引导手指和波纹圈在(378,990)。",
+      "prevExpectMet": "yes",
+      "dialogText": "タップまたは長押しで攻撃",
+      "elements": [
+        {
+          "label": "引导波纹圈",
+          "kind": "tutorial_arrow",
+          "x": 378,
+          "y": 990,
+          "state": "highlighted"
+        }
+      ],
+      "stats": {
+        "level": null,
+        "stamina": null,
+        "other": [
+          {
+            "name": "金币",
+            "value": "10"
+          },
+          {
+            "name": "钻石",
+            "value": "0"
+          }
+        ]
+      },
+      "progress": "开场漫画已结束，现在进入第一场战斗的攻击引导。",
+      "action": {
+        "type": "press",
+        "x": 378,
+        "y": 990,
+        "toX": null,
+        "toY": null,
+        "ms": 1200,
+        "key": null,
+        "target": "引导波纹圈",
+        "reason": "引导要求点击或长按来攻击；以前在这里长按 3 次都成功了",
+        "expect": "引导消失，角色开始攻击敌人"
+      },
+      "memoryWrites": []
+    },
+    "usage": {
+      "inputTokens": 2,
+      "cacheWriteTokens": 3545,
+      "cacheReadTokens": 3373,
+      "outputTokens": 571,
+      "costUsd": 0.0408633
+    },
+    "ms": 6577,
+    "attempts": 1
+  },
+  "error": null,
+  "action": {
+    "type": "press",
+    "x": 189,
+    "y": 495,
+    "ms": 1200
+  },
+  "verdict": {
+    "ok": true
+  },
+  "diff": 0.08007389476366417,
+  "result": "画面有变化（8.0%）",
+  "record": {
+    "step": 11,
+    "screen": "新手引导-点击攻击",
+    "screenType": "tutorial",
+    "actType": "press",
+    "x": 378,
+    "y": 990,
+    "action": "press(378,990,1200ms) 引导波纹圈",
+    "target": "引导波纹圈",
+    "expect": "引导消失，角色开始攻击敌人",
+    "result": "画面有变化（8.0%）",
+    "bigChange": false,
+    "expectMet": "unknown",
+    "events": [
+      "misc_auxin_clicks"
+    ]
+  },
+  "stuck": null
+}

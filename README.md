@@ -22,8 +22,9 @@ npm install
 
 ```bash
 cd agent
-npm run knowledge    # 本地：跑 3 局 → 生成跨局知识 → 删掉这 3 局
-npm start            # 线上：自动玩，跨局知识只读
+npm run knowledge                 # 本地：清空 runs/ → 跑 3 局 → 生成跨局知识
+npm run knowledge -- --no-play    # 本地：不跑局，用 runs/ 里现有的局重新生成（调整生成逻辑时用）
+npm start                         # 线上：自动玩，跨局知识只读
 ```
 
 两个命令目前都用 `goals/arifure-mvp.yaml`；其他游戏用 `npx tsx src/build-knowledge.ts goals/<配置>.yaml` 和 `npx tsx src/main.ts goals/<配置>.yaml`。
@@ -51,16 +52,14 @@ npm start            # 线上：自动玩，跨局知识只读
 
 ### npm run knowledge：生成跨局知识
 
-没有参数，一条命令做完：
-
-1. 用当前知识跑 3 局（每局新账号，逐局跑），临时存在 `knowledge/<appId>/runs/`
-2. 用其中成功的局汇总（不调用 AI）：画面指纹、AI 当时的决策和经验 → 界面库、跳转图、经验
+1. 清空 `knowledge/<appId>/runs/`，用当前知识跑 3 局（每局新账号，逐局跑）存进去
+2. 用 `runs/` 里成功的局汇总（不调用 AI）：画面指纹、AI 当时的决策和经验 → 界面库、跳转图、经验
 3. AI 整理（一次纯文字调用，约 15 秒）：合并同义界面、合并重复经验、总结通关路线；程序校验后才采用
 4. 打印和当前版本的差异，写入 `knowledge/<appId>/`，`manifest.json` 记版本号
-5. 删掉这 3 局
 
-每次只用这次跑的局，不和以前的局累加。3 局都失败时不生成知识，现有知识不变，这 3 局留在 `runs/` 方便查看原因。
-耗时约 7 分钟，约 $1.3（跑局 3 × $0.4 + 整理）。写入后提交到 git 就是发布，不满意用 git 撤销。
+`runs/` 里始终是最近一批的局，只在本机保留、不提交，不和更早的局累加。加 `--no-play` 跳过第 1 步，
+直接用这批局重新生成，调整生成逻辑时不用重跑。都失败时不生成知识，现有知识不变。
+跑局约 7 分钟、$1.3；`--no-play` 约 20 秒、$0.03。写入后提交到 git 就是发布，不满意用 git 撤销。
 
 ## 其他
 
@@ -76,7 +75,7 @@ AGENT_PLAN.md            方案、实测记录、里程碑
 agent/
   goals/*.yaml           每个游戏 / 目标一份配置：网址、目标、上限、模型、视口、付费关键词、提示
   knowledge/<appId>/     跨局知识（版本、界面库、跳转图、经验、通关路线），跑局时只读
-    runs/                生成知识时临时跑的局（不提交，生成完就删）
+    runs/                生成知识用的最近一批局（本机保留，不提交）
   sessions/<appId>/      正式运行的局（不提交）
   src/
     main.ts              主循环

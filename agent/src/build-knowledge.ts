@@ -2,20 +2,20 @@
  * 生成跨局知识（本地运行，npm run knowledge）。跑局时知识只读，新知识只由这个脚本生成。
  *
  * 一条命令做完：
- *   1. 用当前知识跑 3 局（每局新账号，逐局跑），存到 knowledge/<appId>/runs/（临时目录，不提交）
- *   2. 用其中成功的局汇总（不调用 AI）：画面指纹、AI 当时的决策和经验 → 界面库、跳转图、经验
+ *   1. 清空 knowledge/<appId>/runs/，用当前知识跑 3 局（每局新账号，逐局跑）存进去（本机保留，不提交）
+ *   2. 用 runs/ 里成功的局汇总（不调用 AI）：画面指纹、AI 当时的决策和经验 → 界面库、跳转图、经验
  *   3. AI 整理（只发文字，一次调用）：合并同义界面、合并重复经验、总结通关路线；程序校验后才采用
  *   4. 打印和当前版本的差异，写到 knowledge/<appId>/，manifest.json 记版本
- *   5. 删掉这 3 局
  *
- * 每次只用这次跑的局，不和以前的局累加。3 局都失败时不生成知识（现有知识不变），这几局留着方便查看原因。
- * 写入后不提交就不算发布；不满意用 git 撤销。
+ * runs/ 里始终是最近一批的局，不和更早的局累加。加 --no-play 跳过第 1 步，直接用 runs/ 里现有的局重新生成，
+ * 调整生成逻辑时用。都失败时不生成知识（现有知识不变）。写入后不提交就不算发布；不满意用 git 撤销。
  *
- * 用法：npx tsx src/build-knowledge.ts goals/arifure-mvp.yaml
+ * 用法：npx tsx src/build-knowledge.ts goals/arifure-mvp.yaml [--no-play]
  */
 import { spawn } from "node:child_process";
 import { readdir, readFile, rm } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { z } from "zod";
 import { makeBackend } from "./brain.js";
 import { loadConfig, type Config } from "./config.js";
@@ -96,13 +96,15 @@ async function aggregate(k: Knowledge, runs: RunInfo[]): Promise<string[]> {
       const st = parsed.data;
       const screen = k.learnScreen(j.hash, st.screen.name, st.screen.type, st.action.type);
       if (prev) {
-        const ok = st.prevExpectMet === "yes" || (st.prevExpectMet === "unknown" && prev.big);
+        // 有效 = AI 判断预期达成，或画面大变化。不能只看 AI 的判断：它常把预期写成最终结果
+        // （"漫画结束，进入剧情"），漫画翻了一页还在漫画里就判"没达成"，下一批局就不敢点漫画了
+        const ok = st.prevExpectMet === "yes" || prev.big;
         k.recordTransition(prev.screen, prev, screen, ok);
       }
       for (const m of st.memoryWrites) {
         if (m.scope !== "subgoal") k.addFact(m.scope, m.scope === "fact" ? m.key : null, m.text, screen, run.startedAt);
       }
-      const big = (j.diff ?? 0) >= BIG_CHANGE || String(j.result ?? "").includes("大幅变化");
+      const big = j.record?.bigChange ?? ((j.diff ?? 0) >= BIG_CHANGE || String(j.result ?? "").includes("大幅变化"));
       prev = { screen, type: st.action.type, x: st.action.x, y: st.action.y, target: st.action.target, big };
       path.push(`${screen}（${st.action.type} ${st.action.target}）`);
       n += 1;
@@ -248,9 +250,13 @@ function printDiff(old: Knowledge, next: Knowledge): void {
 // ───────────────────────────── 主流程 ─────────────────────────────
 
 async function main() {
-  const configPath = process.argv[2];
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: { "no-play": { type: "boolean", default: false } },
+  });
+  const configPath = positionals[0];
   if (!configPath) {
-    console.error("用法：npx tsx src/build-knowledge.ts <goal.yaml>");
+    console.error("用法：npx tsx src/build-knowledge.ts <goal.yaml> [--no-play]");
     process.exit(1);
   }
   const config = await loadConfig(configPath);
@@ -261,16 +267,22 @@ async function main() {
   const listRuns = async () =>
     (await readdir(runsDir).catch(() => [] as string[])).filter((d) => d.endsWith("-run")).sort();
 
-  // 1. 跑 3 局（只用这次跑的，runs/ 里以前留下的局不管）
-  const before = new Set(await listRuns());
-  await playRuns(configPath, RUNS);
-  const played = await Promise.all(
-    (await listRuns()).filter((d) => !before.has(d)).map((d) => runInfo(join(runsDir, d))),
-  );
-  const ok = played.filter((r) => r.success);
-  console.log(`\n━━ 跑了 ${played.length} 局，成功 ${ok.length} 局 ━━`);
+  // 1. 清空 runs/，跑 3 局（--no-play 跳过，直接用 runs/ 里现有的局）
+  if (!values["no-play"]) {
+    const old = await listRuns();
+    for (const d of old) await rm(join(runsDir, d), { recursive: true, force: true });
+    if (old.length) console.log(`清掉上一批的 ${old.length} 局`);
+    await playRuns(configPath, RUNS);
+  }
+  const all = await Promise.all((await listRuns()).map((d) => runInfo(join(runsDir, d))));
+  const ok = all.filter((r) => r.success);
+  console.log(`\n━━ runs/ 里有 ${all.length} 局，成功 ${ok.length} 局 ━━`);
   if (!ok.length) {
-    console.error(`都没有成功：不生成知识，现有知识不变。这几局留在 ${runsDir}，可以查看失败原因`);
+    console.error(
+      all.length
+        ? `都没有成功：不生成知识，现有知识不变。这几局在 ${runsDir}，可以查看失败原因`
+        : `${runsDir} 里没有局：先不加 --no-play 跑一次`,
+    );
     process.exit(1);
   }
 
@@ -310,11 +322,8 @@ async function main() {
     curatedBy,
     counts: { screens: k.screens.length, transitions: k.transitions.length, facts: k.facts.length, routes: k.routes.length },
   });
-
-  // 5. 删掉这次跑的局（只删这次新建的目录）
-  for (const r of played) await rm(r.dir, { recursive: true, force: true });
   console.log(
-    `\n已写入 ${dir}（版本 ${version}），这次跑的 ${played.length} 局已删除。确认无误后提交到 git 即发布；不满意用 git 撤销。`,
+    `\n已写入 ${dir}（版本 ${version}）。runs/ 保留，可以用 --no-play 重新生成。确认无误后提交到 git 即发布；不满意用 git 撤销。`,
   );
 }
 

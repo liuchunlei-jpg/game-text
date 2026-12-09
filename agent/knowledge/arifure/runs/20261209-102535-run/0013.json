@@ -1,0 +1,126 @@
+{
+  "step": 13,
+  "level": 1,
+  "frame": {
+    "stable": true,
+    "ms": 3130
+  },
+  "hash": "0ca1cc63fc61bef1ff60c26c614144813e81c783e003c9d0c452c80229ceb33c",
+  "match": {
+    "name": "剧情对话",
+    "dist": 14
+  },
+  "situation": {
+    "recent": [
+      "#1～#4 已知的加载画面「G123加载画面」，系统自动等待（4 次）| 结果：等待完成，画面变化 82.5%",
+      "#5～#7 已知的加载画面「游戏加载画面」，系统自动等待（3 次）| 结果：等待完成，画面变化 77.2%",
+      "#8 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一格漫画出现或进入下一界面 | 结果：等待完成，画面变化 80.7%｜你判断：预期达成｜上报：misc_auxin_clicks",
+      "#9 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一页漫画或进入加载/剧情界面 | 结果：等待完成，画面变化 63.2%｜你判断：预期达成｜上报：misc_auxin_clicks",
+      "#10 开场漫画 | repeat(376,650) 漫画画面中间 | 预期：漫画结束，进入加载或剧情对话界面 | 结果：连续点了 3 次后画面大幅变化（84%），已停下｜你判断：预期达成｜上报：g_createrole、misc_gtm_createrole",
+      "#11 新手引导-点击攻击 | press(378,990,1200ms) 引导波纹圈 | 预期：引导消失，角色开始攻击敌人 | 结果：画面有变化（8.0%）｜你判断：预期达成｜上报：misc_auxin_clicks",
+      "#12 战斗-1階層 | repeat(376,850) 战场中间空地 | 预期：战斗推进，进入剧情对话或下一波 | 结果：连续点满 10 次，画面没有大变化（9%），请看看是不是该换操作｜上报：g_milestone、g_milestone、g_heartbeat、g_active、g_milestone、misc_auxin_clicks"
+    ],
+    "stable": true,
+    "level": 1,
+    "state": [
+      "等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。",
+      "本局已出现的平台上报：p_init、misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_milestone、g_heartbeat、g_active"
+    ],
+    "screenHint": [
+      "这一帧和以前见过的界面「剧情对话」（story，指纹差 14/256）很像。",
+      "指纹只看大致布局，分辨不出引导手指、小弹窗这类小变化，是哪个界面以你看到的画面为准。",
+      "以前在「剧情对话」上做过的操作：",
+      "- repeat(480,1005)「剧情对话框」→ 「新手引导-点击攻击」×3、「新手引导-点击仲間」×3（成功 6/6）"
+    ],
+    "routes": [
+      "推进主线剧情和新手引导，把角色升到 2 级：G123加载画面 → 游戏加载画面：等待加载完成 → 开场漫画：持续点击漫画画面中间翻页，直到漫画结束 → 游戏加载画面：等待加载完成 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击攻击：点击引导波纹圈 → 战斗-1階層：持续点击战场中间空地，直到战斗结束 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击仲間：点击引导手指所指的底部「仲間」按钮 → 新手引导-仲間レベルアップ：点击「1レベルアップ」按钮 → 新手引导-仲間レベルアップ后：点击底部「探検」按钮（引导手指所指）"
+    ],
+    "facts": [],
+    "episodes": [],
+    "notes": []
+  },
+  "decision": {
+    "step": {
+      "screen": {
+        "name": "剧情对话",
+        "type": "story"
+      },
+      "summary": "战斗中出现剧情对话，主角说魔物不断涌来，需要提升战力。",
+      "prevExpectMet": "yes",
+      "dialogText": "くそっ！魔物がどんどん湧いてきやがるな。戦力を上げるしかねぇか…。",
+      "elements": [
+        {
+          "label": "剧情对话框",
+          "kind": "dialog",
+          "x": 480,
+          "y": 1005,
+          "state": "enabled"
+        }
+      ],
+      "stats": {
+        "level": null,
+        "stamina": null,
+        "other": [
+          {
+            "name": "金币",
+            "value": "10"
+          },
+          {
+            "name": "宝石",
+            "value": "0"
+          }
+        ]
+      },
+      "progress": "战斗后剧情，接下来应引导去仲間升级",
+      "action": {
+        "type": "repeat",
+        "x": 480,
+        "y": 1005,
+        "toX": null,
+        "toY": null,
+        "ms": null,
+        "key": null,
+        "target": "剧情对话框",
+        "reason": "推进剧情对话",
+        "expect": "对话结束，出现点击仲間的引导手指"
+      },
+      "memoryWrites": []
+    },
+    "usage": {
+      "inputTokens": 2,
+      "cacheWriteTokens": 3807,
+      "cacheReadTokens": 3373,
+      "outputTokens": 535,
+      "costUsd": 0.042221
+    },
+    "ms": 6172,
+    "attempts": 1
+  },
+  "error": null,
+  "action": {
+    "type": "repeat",
+    "x": 240,
+    "y": 503
+  },
+  "verdict": {
+    "ok": true
+  },
+  "diff": 0.8411899605045229,
+  "result": "连续点了 1 次后画面大幅变化（85%），已停下",
+  "record": {
+    "step": 13,
+    "screen": "剧情对话",
+    "screenType": "story",
+    "actType": "repeat",
+    "x": 480,
+    "y": 1005,
+    "action": "repeat(480,1006) 剧情对话框",
+    "target": "剧情对话框",
+    "expect": "对话结束，出现点击仲間的引导手指",
+    "result": "连续点了 1 次后画面大幅变化（85%），已停下",
+    "bigChange": true,
+    "expectMet": "unknown",
+    "events": []
+  },
+  "stuck": null
+}

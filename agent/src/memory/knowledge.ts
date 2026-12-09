@@ -194,7 +194,7 @@ export class Knowledge {
           .sort((a, b) => b[1] - a[1])
           .map(([n, c]) => (n === from ? `留在原界面×${c}` : `「${n}」×${c}`))
           .join("、");
-        return `${t.type}${where}「${t.target}」→ ${to}（成功 ${t.ok}/${t.ok + t.fail}）`;
+        return `${t.type}${where}「${t.target}」→ ${to}（有效 ${t.ok}/${t.ok + t.fail}）`;
       });
   }
 
@@ -245,7 +245,7 @@ export class Knowledge {
     return `@${c},${r}`;
   }
 
-  /** from、to 用规范名。ok：画面按预期变化了 */
+  /** from、to 用规范名。ok：这一步有效（AI 判断预期达成，或画面大变化） */
   recordTransition(
     from: string,
     a: { type: string; x: number | null; y: number | null; target: string },

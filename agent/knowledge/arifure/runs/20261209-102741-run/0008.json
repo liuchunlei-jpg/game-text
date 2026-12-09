@@ -1,0 +1,147 @@
+{
+  "step": 8,
+  "level": 1,
+  "frame": {
+    "stable": true,
+    "ms": 567
+  },
+  "hash": "e99b6f1b8d010000000000000000000100010000000000009094000093269b34",
+  "match": null,
+  "situation": {
+    "recent": [
+      "#1～#3 已知的加载画面「G123加载画面」，系统自动等待（3 次）| 结果：等待完成，画面变化 2.5%",
+      "#4 G123加载画面 | wait 3000ms 加载画面 | 预期：出现游戏加载画面或开场漫画 | 结果：等待完成，画面变化 85.7%｜你判断：预期达成｜上报：g_register、misc_auxin_clicks",
+      "#5 开场漫画 | wait 4000ms 漫画自动播放 | 预期：漫画翻页，或者进入加载画面/剧情对话 | 结果：等待完成，画面变化 81.0%｜你判断：预期达成",
+      "#6 开场漫画 | wait 4000ms 漫画自动播放 | 预期：漫画继续播放，或者进入加载画面/剧情对话 | 结果：等待完成，画面变化 73.8%｜上报：misc_auxin_clicks",
+      "#7 已知的加载画面「游戏加载画面」，系统自动等待（1 次）| 结果：等待完成，画面变化 83.2%"
+    ],
+    "stable": true,
+    "level": 1,
+    "state": [
+      "等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。",
+      "本局已出现的平台上报：misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register、misc_auxin_clicks"
+    ],
+    "screenHint": [],
+    "routes": [
+      "推进主线剧情和新手引导，把角色升到 2 级：G123加载画面 → 游戏加载画面：等待加载完成 → 开场漫画：持续点击漫画画面中间翻页，直到漫画结束 → 游戏加载画面：等待加载完成 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击攻击：点击引导波纹圈 → 战斗-1階層：持续点击战场中间空地，直到战斗结束 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击仲間：点击引导手指所指的底部「仲間」按钮 → 新手引导-仲間レベルアップ：点击「1レベルアップ」按钮 → 新手引导-仲間レベルアップ后：点击底部「探検」按钮（引导手指所指）"
+    ],
+    "facts": [],
+    "episodes": [],
+    "notes": []
+  },
+  "decision": {
+    "step": {
+      "screen": {
+        "name": "探検主界面-黑屏加载中",
+        "type": "loading"
+      },
+      "summary": "已经进入探検主界面（1階層），战场区域还是黑的，应该还在加载场景。",
+      "prevExpectMet": "yes",
+      "dialogText": null,
+      "elements": [
+        {
+          "label": "仲間",
+          "kind": "nav",
+          "x": 112,
+          "y": 1270,
+          "state": "enabled"
+        },
+        {
+          "label": "装備",
+          "kind": "nav",
+          "x": 247,
+          "y": 1270,
+          "state": "enabled"
+        },
+        {
+          "label": "探検",
+          "kind": "nav",
+          "x": 375,
+          "y": 1265,
+          "state": "highlighted"
+        },
+        {
+          "label": "ガチャ",
+          "kind": "nav",
+          "x": 502,
+          "y": 1270,
+          "state": "enabled"
+        },
+        {
+          "label": "メニュー",
+          "kind": "nav",
+          "x": 97,
+          "y": 205,
+          "state": "enabled"
+        }
+      ],
+      "stats": {
+        "level": null,
+        "stamina": null,
+        "other": [
+          {
+            "name": "金币",
+            "value": "10"
+          },
+          {
+            "name": "钻石",
+            "value": "0"
+          },
+          {
+            "name": "階層",
+            "value": "1"
+          }
+        ]
+      },
+      "progress": "加载完成，进入了主界面，接下来等剧情或引导出现",
+      "action": {
+        "type": "wait",
+        "x": null,
+        "y": null,
+        "toX": null,
+        "toY": null,
+        "ms": 3000,
+        "key": null,
+        "target": "黑屏战场",
+        "reason": "战场还没渲染出来，等加载",
+        "expect": "出现剧情对话或战场画面"
+      },
+      "memoryWrites": []
+    },
+    "usage": {
+      "inputTokens": 2,
+      "cacheWriteTokens": 3335,
+      "cacheReadTokens": 3373,
+      "outputTokens": 668,
+      "costUsd": 0.0411363
+    },
+    "ms": 7427,
+    "attempts": 1
+  },
+  "error": null,
+  "action": {
+    "type": "wait",
+    "ms": 3000
+  },
+  "verdict": {
+    "ok": true
+  },
+  "diff": 0.6980507070964455,
+  "result": "等待完成，画面变化 69.8%",
+  "record": {
+    "step": 8,
+    "screen": "探検主界面-黑屏加载中",
+    "screenType": "loading",
+    "actType": "wait",
+    "x": null,
+    "y": null,
+    "action": "wait 3000ms 黑屏战场",
+    "target": "黑屏战场",
+    "expect": "出现剧情对话或战场画面",
+    "result": "等待完成，画面变化 69.8%",
+    "bigChange": true,
+    "expectMet": "unknown",
+    "events": []
+  },
+  "stuck": null
+}

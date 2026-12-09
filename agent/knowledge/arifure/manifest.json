@@ -1,17 +1,17 @@
 {
  "appId": "arifure",
- "version": "20261209-101637",
- "builtAt": "2026-12-09T02:16:37.108Z",
+ "version": "20261209-103339",
+ "builtAt": "2026-12-09T02:33:39.990Z",
  "sources": [
-  "20261209-101011-run",
-  "20261209-101223-run",
-  "20261209-101427-run"
+  "20261209-102535-run",
+  "20261209-102741-run",
+  "20261209-103024-run"
  ],
  "curatedBy": "claude-opus-5-5",
  "counts": {
-  "screens": 9,
-  "transitions": 8,
-  "facts": 0,
+  "screens": 10,
+  "transitions": 11,
+  "facts": 1,
   "routes": 1
  }
 }

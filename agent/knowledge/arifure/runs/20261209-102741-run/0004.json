@@ -1,0 +1,97 @@
+{
+  "step": 4,
+  "level": 1,
+  "frame": {
+    "stable": true,
+    "ms": 1051
+  },
+  "hash": "000000000000000000000000000000010001000000000000000c0000000d002c",
+  "match": null,
+  "situation": {
+    "recent": [
+      "#1～#3 已知的加载画面「G123加载画面」，系统自动等待（3 次）| 结果：等待完成，画面变化 2.5%"
+    ],
+    "stable": true,
+    "level": null,
+    "state": [
+      "等级 未知（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。",
+      "本局已出现的平台上报：misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init"
+    ],
+    "screenHint": [],
+    "routes": [
+      "推进主线剧情和新手引导，把角色升到 2 级：G123加载画面 → 游戏加载画面：等待加载完成 → 开场漫画：持续点击漫画画面中间翻页，直到漫画结束 → 游戏加载画面：等待加载完成 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击攻击：点击引导波纹圈 → 战斗-1階層：持续点击战场中间空地，直到战斗结束 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击仲間：点击引导手指所指的底部「仲間」按钮 → 新手引导-仲間レベルアップ：点击「1レベルアップ」按钮 → 新手引导-仲間レベルアップ后：点击底部「探検」按钮（引导手指所指）"
+    ],
+    "facts": [],
+    "episodes": [],
+    "notes": []
+  },
+  "decision": {
+    "step": {
+      "screen": {
+        "name": "G123加载画面",
+        "type": "loading"
+      },
+      "summary": "画面全黑，只有平台浮层，游戏还在加载。",
+      "prevExpectMet": "unknown",
+      "dialogText": null,
+      "elements": [],
+      "stats": {
+        "level": null,
+        "stamina": null,
+        "other": []
+      },
+      "progress": "游戏还在加载，没有进入游戏",
+      "action": {
+        "type": "wait",
+        "x": null,
+        "y": null,
+        "toX": null,
+        "toY": null,
+        "ms": 3000,
+        "key": null,
+        "target": "加载画面",
+        "reason": "画面黑屏，还在加载",
+        "expect": "出现游戏加载画面或开场漫画"
+      },
+      "memoryWrites": []
+    },
+    "usage": {
+      "inputTokens": 2,
+      "cacheWriteTokens": 3004,
+      "cacheReadTokens": 3373,
+      "outputTokens": 415,
+      "costUsd": 0.0333562
+    },
+    "ms": 5301,
+    "attempts": 1
+  },
+  "error": null,
+  "action": {
+    "type": "wait",
+    "ms": 3000
+  },
+  "verdict": {
+    "ok": true
+  },
+  "diff": 0.8573066632692062,
+  "result": "等待完成，画面变化 85.7%",
+  "record": {
+    "step": 4,
+    "screen": "G123加载画面",
+    "screenType": "loading",
+    "actType": "wait",
+    "x": null,
+    "y": null,
+    "action": "wait 3000ms 加载画面",
+    "target": "加载画面",
+    "expect": "出现游戏加载画面或开场漫画",
+    "result": "等待完成，画面变化 85.7%",
+    "bigChange": true,
+    "expectMet": "unknown",
+    "events": [
+      "g_register",
+      "misc_auxin_clicks"
+    ]
+  },
+  "stuck": null
+}

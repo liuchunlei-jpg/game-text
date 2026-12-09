@@ -1,0 +1,25 @@
+{
+  "step": 2,
+  "auto": "loading",
+  "hash": "00000000000000000000090001501da91d2901d002200000800c2000d00d902c",
+  "match": {
+    "name": "G123加载画面",
+    "dist": 3
+  },
+  "record": {
+    "step": 2,
+    "auto": "loading",
+    "screen": "G123加载画面",
+    "screenType": "loading",
+    "actType": "wait",
+    "x": null,
+    "y": null,
+    "action": "wait 2000ms",
+    "target": "加载",
+    "expect": "",
+    "result": "等待完成，画面变化 0.9%",
+    "bigChange": false,
+    "expectMet": "unknown",
+    "events": []
+  }
+}

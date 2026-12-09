@@ -1,0 +1,143 @@
+{
+  "step": 15,
+  "level": 1,
+  "frame": {
+    "stable": true,
+    "ms": 1882
+  },
+  "hash": "9b81b394313c88e1d0e090e0d8e0b8e898e098e498e0b8f088ee068fd4e4992c",
+  "match": {
+    "name": "新手引导-仲間レベルアップ",
+    "dist": 3
+  },
+  "situation": {
+    "recent": [
+      "#5 开场漫画 | wait 4000ms 漫画自动播放 | 预期：漫画翻页，或者进入加载画面/剧情对话 | 结果：等待完成，画面变化 81.0%｜你判断：预期达成",
+      "#6 开场漫画 | wait 4000ms 漫画自动播放 | 预期：漫画继续播放，或者进入加载画面/剧情对话 | 结果：等待完成，画面变化 73.8%｜你判断：预期达成｜上报：misc_auxin_clicks",
+      "#7 已知的加载画面「游戏加载画面」，系统自动等待（1 次）| 结果：等待完成，画面变化 83.2%",
+      "#8 探検主界面-黑屏加载中 | wait 3000ms 黑屏战场 | 预期：出现剧情对话或战场画面 | 结果：等待完成，画面变化 69.8%｜你判断：预期达成",
+      "#9 剧情对话 | repeat(484,1004) 剧情对话框 | 预期：对话结束，出现攻击引导或战斗 | 结果：连续点了 3 次后画面大幅变化（84%），已停下｜你判断：预期达成｜上报：misc_auxin_clicks、g_createrole、misc_gtm_createrole",
+      "#10 新手引导-点击攻击 | press(378,990,1200ms) 引导波纹圈 | 预期：引导消失，进入战斗-1階層，角色攻击敌人 | 结果：画面有变化（8.0%）｜你判断：预期达成｜上报：g_heartbeat、g_active",
+      "#11 战斗-1階層 | repeat(376,850) 战场中间空地 | 预期：敌人被击倒，战斗结束或出现剧情对话 | 结果：连续点满 10 次，画面没有大变化（8%），请看看是不是该换操作｜你判断：预期达成｜上报：g_milestone、misc_auxin_clicks、g_milestone、g_milestone",
+      "#12 剧情对话 | repeat(484,1004) 剧情对话框 | 预期：对话结束，出现点击仲間的引导手指 | 结果：连续点了 1 次后画面大幅变化（85%），已停下｜你判断：预期达成｜上报：misc_auxin_clicks",
+      "#13 新手引导-点击仲間 | click(108,1286) 底部「仲間」按钮（引导手指所指） | 预期：进入仲間界面，出现レベルアップ引导 | 结果：画面有变化（6.9%）｜你判断：预期没达成",
+      "#14 战斗-1階層 | click(108,1286) 底部「仲間」按钮 | 预期：进入仲間界面，出现レベルアップ引导 | 结果：画面有变化（72.9%）｜上报：misc_auxin_clicks"
+    ],
+    "stable": true,
+    "level": 1,
+    "state": [
+      "等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。",
+      "本局已出现的平台上报：misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_heartbeat、g_active、g_milestone"
+    ],
+    "screenHint": [
+      "这一帧像以前见过的这几个界面之一（越靠前越像）：「新手引导-仲間レベルアップ」（tutorial，指纹差 3/256）、「新手引导-仲間レベルアップ后」（tutorial，指纹差 11/256）。",
+      "指纹只看大致布局，分辨不出引导手指、小弹窗这类小变化，是哪个界面以你看到的画面为准。",
+      "以前在「新手引导-仲間レベルアップ」上做过的操作：",
+      "- click(584,157)「1レベルアップ按钮」→ 「新手引导-仲間レベルアップ后」×3（成功 3/3）"
+    ],
+    "routes": [
+      "推进主线剧情和新手引导，把角色升到 2 级：G123加载画面 → 游戏加载画面：等待加载完成 → 开场漫画：持续点击漫画画面中间翻页，直到漫画结束 → 游戏加载画面：等待加载完成 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击攻击：点击引导波纹圈 → 战斗-1階層：持续点击战场中间空地，直到战斗结束 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击仲間：点击引导手指所指的底部「仲間」按钮 → 新手引导-仲間レベルアップ：点击「1レベルアップ」按钮 → 新手引导-仲間レベルアップ后：点击底部「探検」按钮（引导手指所指）"
+    ],
+    "facts": [],
+    "episodes": [],
+    "notes": []
+  },
+  "decision": {
+    "step": {
+      "screen": {
+        "name": "新手引导-仲間レベルアップ",
+        "type": "tutorial"
+      },
+      "summary": "仲間レベルアップ界面，南雲ハジメ Lv.1，引导手指指向「1レベルアップ」按钮。",
+      "prevExpectMet": "yes",
+      "dialogText": null,
+      "elements": [
+        {
+          "label": "1レベルアップ（升1级）",
+          "kind": "tutorial_arrow",
+          "x": 584,
+          "y": 157,
+          "state": "highlighted"
+        },
+        {
+          "label": "仲間",
+          "kind": "nav",
+          "x": 108,
+          "y": 1286,
+          "state": "enabled"
+        },
+        {
+          "label": "探検",
+          "kind": "nav",
+          "x": 375,
+          "y": 1286,
+          "state": "enabled"
+        }
+      ],
+      "stats": {
+        "level": null,
+        "stamina": null,
+        "other": [
+          {
+            "name": "金币",
+            "value": "10"
+          },
+          {
+            "name": "宝石",
+            "value": "0"
+          }
+        ]
+      },
+      "progress": "已进入仲間界面，准备升级",
+      "action": {
+        "type": "click",
+        "x": 584,
+        "y": 157,
+        "toX": null,
+        "toY": null,
+        "ms": null,
+        "key": null,
+        "target": "1レベルアップ按钮",
+        "reason": "引导手指指向",
+        "expect": "角色升到Lv.2，出现指向探検的引导"
+      },
+      "memoryWrites": []
+    },
+    "usage": {
+      "inputTokens": 2,
+      "cacheWriteTokens": 4185,
+      "cacheReadTokens": 3373,
+      "outputTokens": 580,
+      "costUsd": 0.0462338
+    },
+    "ms": 6464,
+    "attempts": 1
+  },
+  "error": null,
+  "action": {
+    "type": "click",
+    "x": 292,
+    "y": 79
+  },
+  "verdict": {
+    "ok": true
+  },
+  "diff": 0.02694610778443114,
+  "result": "画面几乎没变（2.7%），可能没点中或者这里不能点",
+  "record": {
+    "step": 15,
+    "screen": "新手引导-仲間レベルアップ",
+    "screenType": "tutorial",
+    "actType": "click",
+    "x": 584,
+    "y": 157,
+    "action": "click(584,158) 1レベルアップ按钮",
+    "target": "1レベルアップ按钮",
+    "expect": "角色升到Lv.2，出现指向探検的引导",
+    "result": "画面几乎没变（2.7%），可能没点中或者这里不能点",
+    "bigChange": false,
+    "expectMet": "unknown",
+    "events": []
+  },
+  "stuck": null
+}
