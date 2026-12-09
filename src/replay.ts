@@ -14,7 +14,7 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Action } from "./browser.js";
-import { hamming } from "./hash.js";
+import { dhashFile, hamming } from "./hash.js";
 
 /** 对齐时两步的指纹差不超过它才算同一步（实测同一步跨局 2～27，相邻不同步 34 以上） */
 const ALIGN_DIST = 40;
@@ -75,6 +75,8 @@ async function runSteps(dir: string): Promise<RunStep[]> {
     if (j.auto || !j.hash || !j.action || j.verdict?.ok === false) continue;
     const a = j.action as Action;
     if (a.type === "wait") continue;
+    // 指纹从截图重新算（存档里的 hash 可能是旧算法算的）
+    j.hash = await dhashFile(join(dir, f.replace(".json", ".png"))).catch(() => j.hash);
     const last = out.at(-1);
     if (last && last.action.type === a.type && nearPos(last.action, a)) {
       last.hashes.push(j.hash);

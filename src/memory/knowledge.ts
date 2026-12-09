@@ -24,8 +24,8 @@ export const MATCH_DIST = 20;
 const CANDIDATE_SPREAD = 10;
 /** 不超过它、且界面类型相同，就当作同一个界面（名字记为别名） */
 const MERGE_DIST = 8;
-/** 跳过加载画面要求更严：实测加载画面之间 0～15，和其他界面都在 98 以上 */
-const LOADING_DIST = 12;
+/** 跳过加载画面要求更严：实测同一个加载画面跨局最近 ≤ 12，和其他界面都在 91 以上（2026-12-09，不裁边） */
+const LOADING_DIST = 16;
 /** 每个界面最多存几个指纹；新指纹和已有的都很接近（≤3）就不存 */
 const MAX_HASHES = 16;
 const MAX_ALIASES = 20;

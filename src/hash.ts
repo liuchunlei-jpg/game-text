@@ -1,21 +1,17 @@
+import { readFile } from "node:fs/promises";
 import sharp from "sharp";
 
 /** 指纹边长：16×16 = 256 位 */
 const SIDE = 16;
-/** 左右各裁掉的比例：去掉窄边和贴边的平台浮层（Q 版小人），只看游戏内容 */
-const CROP_X = 0.06;
 export const HASH_BITS = SIDE * SIDE;
 
 /**
- * 画面指纹（dHash）：缩成 17×16 灰度图，每行相邻像素比较亮暗，得到 256 位，十六进制存。
+ * 画面指纹（dHash）：整张截图缩成 17×16 灰度图，每行相邻像素比较亮暗，得到 256 位，十六进制存。
  * 同一界面的不同帧（动画、数字变化）指纹很接近；不同界面差得远。和画面内容无关，不依赖引擎。
+ * 以前左右各裁掉 6%（去掉贴边的平台浮层），2026-12-09 实测裁不裁区分能力一样，去掉了。
  */
 export async function dhash(png: Buffer): Promise<string> {
-  const img = sharp(png);
-  const { width = 0, height = 0 } = await img.metadata();
-  const left = Math.round(width * CROP_X);
-  const px = await img
-    .extract({ left, top: 0, width: Math.max(1, width - 2 * left), height })
+  const px = await sharp(png)
     .greyscale()
     .resize(SIDE + 1, SIDE, { fit: "fill" })
     .raw()
@@ -34,6 +30,14 @@ export async function dhash(png: Buffer): Promise<string> {
     }
   }
   return hex;
+}
+
+/**
+ * 存档里某一步截图的指纹。生成知识时用它重新算，不用存档 json 里记的 hash：
+ * 指纹算法改了以后，用旧的局重新生成一次就行，不用改存档。
+ */
+export async function dhashFile(png: string): Promise<string> {
+  return dhash(await readFile(png));
 }
 
 const POP = [0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4];

@@ -24,6 +24,7 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import { makeBackend } from "./brain.js";
 import { goalConfig, loadGame, type Config, type Game } from "./config.js";
+import { dhashFile } from "./hash.js";
 import { Knowledge, type Fact } from "./memory/knowledge.js";
 import { buildReplay, saveReplay } from "./replay.js";
 import { StepSchema } from "./schema.js";
@@ -87,6 +88,8 @@ async function aggregate(k: Knowledge, runs: RunInfo[]): Promise<string[]> {
     let n = 0;
     for (const f of files) {
       const j = JSON.parse(await readFile(join(run.dir, f), "utf8"));
+      // 指纹从截图重新算（存档里的 hash 可能是旧算法算的）
+      if (j.hash) j.hash = await dhashFile(join(run.dir, f.replace(".json", ".png"))).catch(() => j.hash);
       // 系统跳过的已知加载画面：仍然记一次"在加载画面上等待"，否则加载画面会从知识里丢掉
       if (j.auto === "loading" && j.hash && j.match?.name) {
         const name = k.learnScreen(j.hash, j.match.name, "loading", "wait");
