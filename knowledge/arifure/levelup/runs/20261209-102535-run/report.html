@@ -1,0 +1,1526 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>回放 arifure 20261209-102535-run</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1d2129;--dim:#86909c;--line:#e5e6eb;--ok:#16a34a;--bad:#dc2626;--sel:#2563eb;
+--ai:#2563eb;--error:#dc2626;--blocked:#ea580c;--replay:#16a34a;--replay-wait:#86efac;--loading:#c9cdd4;--recover:#a855f7}
+@media (prefers-color-scheme:dark){:root{--bg:#17181a;--card:#222326;--fg:#e5e6eb;--dim:#8a8f98;--line:#33353a;--loading:#4b4f57;--replay-wait:#2f6f45}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans",sans-serif}
+.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 20px}
+h1{font-size:16px;margin:0 0 6px}h1 .dim{font-weight:normal;font-size:13px}
+.summary{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:0 20px;margin-bottom:8px}
+.timeline{display:flex;flex-wrap:wrap;gap:3px;margin:6px 0 4px}
+.cell{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--c)}
+.cell.up{outline:2px solid #f59e0b;outline-offset:1px}
+.cell.cur{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--sel)}
+.legend{margin-right:14px;font-size:12px;color:var(--dim);white-space:nowrap}.legend .cell{width:10px;height:10px;vertical-align:-1px;margin-right:4px}
+.hint{font-size:12px;color:var(--dim)}
+main{padding:16px 20px 60vh;max-width:1200px}
+.step{display:flex;gap:16px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:8px;padding:12px;margin-bottom:12px;scroll-margin-top:var(--top,160px)}
+.step.cur{box-shadow:0 0 0 2px var(--sel)}
+.shot{position:relative;flex:0 0 260px;align-self:flex-start;border-radius:4px;overflow:hidden;background:#000;line-height:0}
+.shot img{width:100%;display:block}
+.shot.has-mark{cursor:pointer}.shot.has-mark .orig{display:none}.shot.has-mark.show-orig .orig{display:block}.shot.has-mark.show-orig .mark{display:none}
+.shot.none{line-height:1.5;color:var(--dim);background:var(--bg);padding:40px 0;text-align:center}
+.tap{position:absolute;width:28px;height:28px;margin:-14px 0 0 -14px;border:3px solid #ff2020;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.5)}
+.info{flex:1;min-width:0}
+header{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.no{font-family:Menlo,monospace;color:var(--dim)}
+.badge{font-size:12px;color:#fff;background:var(--c);border-radius:3px;padding:0 6px}
+.badge.k-loading,.badge.k-replay-wait{color:var(--fg)}
+.title{font-weight:600}.meta{margin-left:auto;font-size:12px;color:var(--dim)}
+.kv{display:flex;gap:10px;padding:2px 0}.kv .k{flex:0 0 64px;color:var(--dim)}.kv .v{flex:1;min-width:0;overflow-wrap:anywhere}
+.kv.act .v{font-family:Menlo,monospace;font-size:13px}.kv.bad .v{color:var(--bad)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.dim{color:var(--dim)}
+.tag{font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:3px;padding:0 4px}
+.ev{font-size:12px;font-family:Menlo,monospace;background:var(--bg);border-radius:3px;padding:0 4px}.ev.up{background:#f59e0b;color:#000}
+.more{margin-top:6px}details{margin-top:4px}summary{cursor:pointer;color:var(--dim);font-size:13px}
+pre{margin:4px 0;white-space:pre-wrap;font:12px/1.5 Menlo,monospace;background:var(--bg);padding:8px;border-radius:4px}
+pre.raw{max-height:480px;overflow:auto}.els{margin:4px 0;padding-left:20px;font-size:13px}.els li{list-style:none;margin-left:-20px}
+.sit{margin-top:6px}
+.k-ai{--c:var(--ai)}.k-error{--c:var(--error)}.k-blocked{--c:var(--blocked)}.k-replay{--c:var(--replay)}.k-replay-wait{--c:var(--replay-wait)}.k-loading{--c:var(--loading)}.k-recover{--c:var(--recover)}
+@media (max-width:700px){.step{flex-direction:column}.shot{flex-basis:auto;width:100%;max-width:320px}}
+</style>
+</head>
+<body>
+<div class="top">
+<h1>arifure <span class="dim">20261209-102535-run</span></h1>
+<div class="summary"><div class="kv "><span class="k">结果</span><span class="v"><b class="ok">成功：等级 2</b></span></div><div class="kv "><span class="k">等级</span><span class="v">2</span></div><div class="kv "><span class="k">步数</span><span class="v">16（AI 9 次，自动 7 步）</span></div><div class="kv "><span class="k">耗时</span><span class="v">2.1 分钟</span></div><div class="kv "><span class="k">花费</span><span class="v">$0.3815</span></div><div class="kv "><span class="k">开始</span><span class="v">2026-12-09 10:25:35</span></div><div class="kv "><span class="k">用途</span><span class="v">生成知识</span></div><div class="kv "><span class="k">模型</span><span class="v">claude-opus-5-5 · cli</span></div><div class="kv "><span class="k">知识</span><span class="v">20261209-101637</span></div></div>
+<div class="timeline"><a href="#s1" class="cell k-loading" title="#1 加载跳过 G123加载画面 | wait 2000ms"></a><a href="#s2" class="cell k-loading" title="#2 加载跳过 G123加载画面 | wait 2000ms"></a><a href="#s3" class="cell k-loading" title="#3 加载跳过 G123加载画面 | wait 2000ms"></a><a href="#s4" class="cell k-loading" title="#4 加载跳过 G123加载画面 | wait 2000ms"></a><a href="#s5" class="cell k-loading" title="#5 加载跳过 游戏加载画面 | wait 2000ms"></a><a href="#s6" class="cell k-loading" title="#6 加载跳过 游戏加载画面 | wait 2000ms"></a><a href="#s7" class="cell k-loading" title="#7 加载跳过 游戏加载画面 | wait 2000ms"></a><a href="#s8" class="cell k-ai" title="#8 AI 开场漫画 | wait 3000ms 漫画自动播放"></a><a href="#s9" class="cell k-ai" title="#9 AI 开场漫画 | wait 3000ms 漫画自动播放"></a><a href="#s10" class="cell k-ai" title="#10 AI 开场漫画 | repeat(376,650) 漫画画面中间"></a><a href="#s11" class="cell k-ai" title="#11 AI 新手引导-点击攻击 | press(378,990,1200ms) 引导波纹圈"></a><a href="#s12" class="cell k-ai" title="#12 AI 战斗-1階層 | repeat(376,850) 战场中间空地"></a><a href="#s13" class="cell k-ai" title="#13 AI 剧情对话 | repeat(480,1006) 剧情对话框"></a><a href="#s14" class="cell k-ai" title="#14 AI 新手引导-点击仲間 | click(112,1270) 底部「仲間」按钮"></a><a href="#s15" class="cell k-ai" title="#15 AI 新手引导-仲間レベルアップ | click(584,158) 1レベルアップ按钮"></a><a href="#s16" class="cell k-ai up" title="#16 AI 新手引导-仲間レベルアップ后 | click(376,1270) 底部「探検」按钮（引导手指）"></a></div>
+<div><span class="legend"><i class="cell k-ai"></i>AI 9</span><span class="legend"><i class="cell k-loading"></i>加载跳过 7</span><span class="hint">← → 或 J K 翻步，点截图切换标注图 / 原图，M 全部切换</span></div>
+</div>
+<main><section class="step k-loading" id="s1" data-step="1"><div class="shot" title=""><img loading="lazy" src="0001.png" class="orig" alt=""></div><div class="info"><header><span class="no">#1</span><span class="badge k-loading">加载跳过</span><span class="title">G123加载画面</span><span class="meta"></span></header><div class="kv "><span class="k">界面</span><span class="v">G123加载画面 <span class="tag">loading</span></span></div><div class="kv "><span class="k">识别</span><span class="v">G123加载画面 <span class="dim">指纹差 0</span></span></div><div class="kv act"><span class="k">动作</span><span class="v"><b>wait 2000ms</b></span></div><div class="kv "><span class="k">结果</span><span class="v">等待完成，画面变化 0.9%</span></div><div class="kv "><span class="k">上报</span><span class="v"><span class="ev">p_init</span> <span class="ev">misc_flashlaunch_cloud_game_speedtest</span> <span class="ev">p_register</span> <span class="ev">p_game_loaded</span></span></div><div class="more"><details><summary>原始 JSON</summary><pre class="raw">{
+  &quot;step&quot;: 1,
+  &quot;auto&quot;: &quot;loading&quot;,
+  &quot;hash&quot;: &quot;00000000000000000000090001501da81d2801d002200000000c0000000d002c&quot;,
+  &quot;match&quot;: {
+    &quot;name&quot;: &quot;G123加载画面&quot;,
+    &quot;dist&quot;: 0
+  },
+  &quot;record&quot;: {
+    &quot;step&quot;: 1,
+    &quot;auto&quot;: &quot;loading&quot;,
+    &quot;screen&quot;: &quot;G123加载画面&quot;,
+    &quot;screenType&quot;: &quot;loading&quot;,
+    &quot;actType&quot;: &quot;wait&quot;,
+    &quot;x&quot;: null,
+    &quot;y&quot;: null,
+    &quot;action&quot;: &quot;wait 2000ms&quot;,
+    &quot;target&quot;: &quot;加载&quot;,
+    &quot;expect&quot;: &quot;&quot;,
+    &quot;result&quot;: &quot;等待完成，画面变化 0.9%&quot;,
+    &quot;bigChange&quot;: false,
+    &quot;expectMet&quot;: &quot;unknown&quot;,
+    &quot;events&quot;: [
+      &quot;p_init&quot;,
+      &quot;misc_flashlaunch_cloud_game_speedtest&quot;,
+      &quot;p_register&quot;,
+      &quot;p_game_loaded&quot;
+    ]
+  }
+}</pre></details></div></div></section>
+<section class="step k-loading" id="s2" data-step="2"><div class="shot" title=""><img loading="lazy" src="0002.png" class="orig" alt=""></div><div class="info"><header><span class="no">#2</span><span class="badge k-loading">加载跳过</span><span class="title">G123加载画面</span><span class="meta"></span></header><div class="kv "><span class="k">界面</span><span class="v">G123加载画面 <span class="tag">loading</span></span></div><div class="kv "><span class="k">识别</span><span class="v">G123加载画面 <span class="dim">指纹差 3</span></span></div><div class="kv act"><span class="k">动作</span><span class="v"><b>wait 2000ms</b></span></div><div class="kv "><span class="k">结果</span><span class="v">等待完成，画面变化 0.9%</span></div><div class="more"><details><summary>原始 JSON</summary><pre class="raw">{
+  &quot;step&quot;: 2,
+  &quot;auto&quot;: &quot;loading&quot;,
+  &quot;hash&quot;: &quot;00000000000000000000090001501da91d2901d002200000800c2000d00d902c&quot;,
+  &quot;match&quot;: {
+    &quot;name&quot;: &quot;G123加载画面&quot;,
+    &quot;dist&quot;: 3
+  },
+  &quot;record&quot;: {
+    &quot;step&quot;: 2,
+    &quot;auto&quot;: &quot;loading&quot;,
+    &quot;screen&quot;: &quot;G123加载画面&quot;,
+    &quot;screenType&quot;: &quot;loading&quot;,
+    &quot;actType&quot;: &quot;wait&quot;,
+    &quot;x&quot;: null,
+    &quot;y&quot;: null,
+    &quot;action&quot;: &quot;wait 2000ms&quot;,
+    &quot;target&quot;: &quot;加载&quot;,
+    &quot;expect&quot;: &quot;&quot;,
+    &quot;result&quot;: &quot;等待完成，画面变化 0.9%&quot;,
+    &quot;bigChange&quot;: false,
+    &quot;expectMet&quot;: &quot;unknown&quot;,
+    &quot;events&quot;: []
+  }
+}</pre></details></div></div></section>
+<section class="step k-loading" id="s3" data-step="3"><div class="shot" title=""><img loading="lazy" src="0003.png" class="orig" alt=""></div><div class="info"><header><span class="no">#3</span><span class="badge k-loading">加载跳过</span><span class="title">G123加载画面</span><span class="meta"></span></header><div class="kv "><span class="k">界面</span><span class="v">G123加载画面 <span class="tag">loading</span></span></div><div class="kv "><span class="k">识别</span><span class="v">G123加载画面 <span class="dim">指纹差 5</span></span></div><div class="kv act"><span class="k">动作</span><span class="v"><b>wait 2000ms</b></span></div><div class="kv "><span class="k">结果</span><span class="v">等待完成，画面变化 0.9%</span></div><div class="more"><details><summary>原始 JSON</summary><pre class="raw">{
+  &quot;step&quot;: 3,
+  &quot;auto&quot;: &quot;loading&quot;,
+  &quot;hash&quot;: &quot;00000000000000000000090001501da91d2901d002200000100c0800b00d242c&quot;,
+  &quot;match&quot;: {
+    &quot;name&quot;: &quot;G123加载画面&quot;,
+    &quot;dist&quot;: 5
+  },
+  &quot;record&quot;: {
+    &quot;step&quot;: 3,
+    &quot;auto&quot;: &quot;loading&quot;,
+    &quot;screen&quot;: &quot;G123加载画面&quot;,
+    &quot;screenType&quot;: &quot;loading&quot;,
+    &quot;actType&quot;: &quot;wait&quot;,
+    &quot;x&quot;: null,
+    &quot;y&quot;: null,
+    &quot;action&quot;: &quot;wait 2000ms&quot;,
+    &quot;target&quot;: &quot;加载&quot;,
+    &quot;expect&quot;: &quot;&quot;,
+    &quot;result&quot;: &quot;等待完成，画面变化 0.9%&quot;,
+    &quot;bigChange&quot;: false,
+    &quot;expectMet&quot;: &quot;unknown&quot;,
+    &quot;events&quot;: []
+  }
+}</pre></details></div></div></section>
+<section class="step k-loading" id="s4" data-step="4"><div class="shot" title=""><img loading="lazy" src="0004.png" class="orig" alt=""></div><div class="info"><header><span class="no">#4</span><span class="badge k-loading">加载跳过</span><span class="title">G123加载画面</span><span class="meta"></span></header><div class="kv "><span class="k">界面</span><span class="v">G123加载画面 <span class="tag">loading</span></span></div><div class="kv "><span class="k">识别</span><span class="v">G123加载画面 <span class="dim">指纹差 0</span></span></div><div class="kv act"><span class="k">动作</span><span class="v"><b>wait 2000ms</b></span></div><div class="kv "><span class="k">结果</span><span class="v">等待完成，画面变化 82.5%</span></div><div class="kv "><span class="k">上报</span><span class="v"><span class="ev">g_init</span></span></div><div class="more"><details><summary>原始 JSON</summary><pre class="raw">{
+  &quot;step&quot;: 4,
+  &quot;auto&quot;: &quot;loading&quot;,
+  &quot;hash&quot;: &quot;00000000000000000000090001501da91d2901d002200000040c12002d0d092c&quot;,
+  &quot;match&quot;: {
+    &quot;name&quot;: &quot;G123加载画面&quot;,
+    &quot;dist&quot;: 0
+  },
+  &quot;record&quot;: {
+    &quot;step&quot;: 4,
+    &quot;auto&quot;: &quot;loading&quot;,
+    &quot;screen&quot;: &quot;G123加载画面&quot;,
+    &quot;screenType&quot;: &quot;loading&quot;,
+    &quot;actType&quot;: &quot;wait&quot;,
+    &quot;x&quot;: null,
+    &quot;y&quot;: null,
+    &quot;action&quot;: &quot;wait 2000ms&quot;,
+    &quot;target&quot;: &quot;加载&quot;,
+    &quot;expect&quot;: &quot;&quot;,
+    &quot;result&quot;: &quot;等待完成，画面变化 82.5%&quot;,
+    &quot;bigChange&quot;: true,
+    &quot;expectMet&quot;: &quot;unknown&quot;,
+    &quot;events&quot;: [
+      &quot;g_init&quot;
+    ]
+  }
+}</pre></details></div></div></section>
+<section class="step k-loading" id="s5" data-step="5"><div class="shot" title=""><img loading="lazy" src="0005.png" class="orig" alt=""></div><div class="info"><header><span class="no">#5</span><span class="badge k-loading">加载跳过</span><span class="title">游戏加载画面</span><span class="meta"></span></header><div class="kv "><span class="k">界面</span><span class="v">游戏加载画面 <span class="tag">loading</span></span></div><div class="kv "><span class="k">识别</span><span class="v">游戏加载画面 <span class="dim">指纹差 0</span></span></div><div class="kv act"><span class="k">动作</span><span class="v"><b>wait 2000ms</b></span></div><div class="kv "><span class="k">结果</span><span class="v">等待完成，画面变化 1.8%</span></div><div class="more"><details><summary>原始 JSON</summary><pre class="raw">{
+  &quot;step&quot;: 5,
+  &quot;auto&quot;: &quot;loading&quot;,
+  &quot;hash&quot;: &quot;e040c8e0b1b43186691d6dc4ece4e8f1f199e3243da6add03ed6127e973e873d&quot;,
+  &quot;match&quot;: {
+    &quot;name&quot;: &quot;游戏加载画面&quot;,
+    &quot;dist&quot;: 0
+  },
+  &quot;record&quot;: {
+    &quot;step&quot;: 5,
+    &quot;auto&quot;: &quot;loading&quot;,
+    &quot;screen&quot;: &quot;游戏加载画面&quot;,
+    &quot;screenType&quot;: &quot;loading&quot;,
+    &quot;actType&quot;: &quot;wait&quot;,
+    &quot;x&quot;: null,
+    &quot;y&quot;: null,
+    &quot;action&quot;: &quot;wait 2000ms&quot;,
+    &quot;target&quot;: &quot;加载&quot;,
+    &quot;expect&quot;: &quot;&quot;,
+    &quot;result&quot;: &quot;等待完成，画面变化 1.8%&quot;,
+    &quot;bigChange&quot;: false,
+    &quot;expectMet&quot;: &quot;unknown&quot;,
+    &quot;events&quot;: []
+  }
+}</pre></details></div></div></section>
+<section class="step k-loading" id="s6" data-step="6"><div class="shot" title=""><img loading="lazy" src="0006.png" class="orig" alt=""></div><div class="info"><header><span class="no">#6</span><span class="badge k-loading">加载跳过</span><span class="title">游戏加载画面</span><span class="meta"></span></header><div class="kv "><span class="k">界面</span><span class="v">游戏加载画面 <span class="tag">loading</span></span></div><div class="kv "><span class="k">识别</span><span class="v">游戏加载画面 <span class="dim">指纹差 2</span></span></div><div class="kv act"><span class="k">动作</span><span class="v"><b>wait 2000ms</b></span></div><div class="kv "><span class="k">结果</span><span class="v">等待完成，画面变化 0.1%</span></div><div class="more"><details><summary>原始 JSON</summary><pre class="raw">{
+  &quot;step&quot;: 6,
+  &quot;auto&quot;: &quot;loading&quot;,
+  &quot;hash&quot;: &quot;e060c8e0b1b43186691d6dc4ece4e8f1f199e3243da6add03ed61e7e9f38863d&quot;,
+  &quot;match&quot;: {
+    &quot;name&quot;: &quot;游戏加载画面&quot;,
+    &quot;dist&quot;: 2
+  },
+  &quot;record&quot;: {
+    &quot;step&quot;: 6,
+    &quot;auto&quot;: &quot;loading&quot;,
+    &quot;screen&quot;: &quot;游戏加载画面&quot;,
+    &quot;screenType&quot;: &quot;loading&quot;,
+    &quot;actType&quot;: &quot;wait&quot;,
+    &quot;x&quot;: null,
+    &quot;y&quot;: null,
+    &quot;action&quot;: &quot;wait 2000ms&quot;,
+    &quot;target&quot;: &quot;加载&quot;,
+    &quot;expect&quot;: &quot;&quot;,
+    &quot;result&quot;: &quot;等待完成，画面变化 0.1%&quot;,
+    &quot;bigChange&quot;: false,
+    &quot;expectMet&quot;: &quot;unknown&quot;,
+    &quot;events&quot;: []
+  }
+}</pre></details></div></div></section>
+<section class="step k-loading" id="s7" data-step="7"><div class="shot" title=""><img loading="lazy" src="0007.png" class="orig" alt=""></div><div class="info"><header><span class="no">#7</span><span class="badge k-loading">加载跳过</span><span class="title">游戏加载画面</span><span class="meta"></span></header><div class="kv "><span class="k">界面</span><span class="v">游戏加载画面 <span class="tag">loading</span></span></div><div class="kv "><span class="k">识别</span><span class="v">游戏加载画面 <span class="dim">指纹差 2</span></span></div><div class="kv act"><span class="k">动作</span><span class="v"><b>wait 2000ms</b></span></div><div class="kv "><span class="k">结果</span><span class="v">等待完成，画面变化 77.2%</span></div><div class="kv "><span class="k">上报</span><span class="v"><span class="ev">g_register</span></span></div><div class="more"><details><summary>原始 JSON</summary><pre class="raw">{
+  &quot;step&quot;: 7,
+  &quot;auto&quot;: &quot;loading&quot;,
+  &quot;hash&quot;: &quot;e040c8e0b1b43186691d6dc4ece4e8f1f199e3243da6add03ed61e7e9f38971d&quot;,
+  &quot;match&quot;: {
+    &quot;name&quot;: &quot;游戏加载画面&quot;,
+    &quot;dist&quot;: 2
+  },
+  &quot;record&quot;: {
+    &quot;step&quot;: 7,
+    &quot;auto&quot;: &quot;loading&quot;,
+    &quot;screen&quot;: &quot;游戏加载画面&quot;,
+    &quot;screenType&quot;: &quot;loading&quot;,
+    &quot;actType&quot;: &quot;wait&quot;,
+    &quot;x&quot;: null,
+    &quot;y&quot;: null,
+    &quot;action&quot;: &quot;wait 2000ms&quot;,
+    &quot;target&quot;: &quot;加载&quot;,
+    &quot;expect&quot;: &quot;&quot;,
+    &quot;result&quot;: &quot;等待完成，画面变化 77.2%&quot;,
+    &quot;bigChange&quot;: true,
+    &quot;expectMet&quot;: &quot;unknown&quot;,
+    &quot;events&quot;: [
+      &quot;g_register&quot;
+    ]
+  }
+}</pre></details></div></div></section>
+<section class="step k-ai" id="s8" data-step="8"><div class="shot has-mark" title="点击切换标注图 / 原图"><img loading="lazy" src="0008.png" class="orig" alt=""><img loading="lazy" src="0008.mark.png" class="mark" alt=""></div><div class="info"><header><span class="no">#8</span><span class="badge k-ai">AI</span><span class="title">开场漫画</span><span class="meta">7.7s · $0.0396 · 累计 $0.040 · Lv1</span></header><div class="kv "><span class="k">界面</span><span class="v">开场漫画 <span class="tag">story</span></span></div><div class="kv "><span class="k">上步预期</span><span class="v"><b class="ok">✓ 达成</b></span></div><div class="kv "><span class="k">看到</span><span class="v">开场漫画第一格已显示，下半部分仍是灰色占位，漫画似乎还在逐格播放。</span></div><div class="kv "><span class="k">对话</span><span class="v">魔族との戦争に勝利し、人間族滅亡を避けるために高校生の僕らは、突然、異世界「トータス」に召喚される。</span></div><div class="kv "><span class="k">进度</span><span class="v">开场漫画播放中</span></div><div class="kv act"><span class="k">动作</span><span class="v"><b>wait</b> 3000ms 「漫画自动播放」</span></div><div class="kv "><span class="k">理由</span><span class="v">以往点击中间均无效，漫画可能自动逐格播放</span></div><div class="kv "><span class="k">预期</span><span class="v">下一格漫画出现或进入下一界面</span></div><div class="kv "><span class="k">结果</span><span class="v">等待完成，画面变化 80.7%</span></div><div class="kv "><span class="k">上报</span><span class="v"><span class="ev">misc_auxin_clicks</span></span></div><div class="more"><details><summary>画面元素（1，编号对应标注图的蓝点）</summary><ol class="els"><li><b>0</b> 漫画画面 <span class="dim">other (375, 300) enabled</span></li></ol></details><details><summary>AI 收到的记忆</summary><div class="sit"><div class="dim">界面提示</div><pre>这一帧和以前见过的界面「开场漫画」（story，指纹差 0/256）几乎一样。
+指纹只看大致布局，分辨不出引导手指、小弹窗这类小变化，是哪个界面以你看到的画面为准。
+以前在「开场漫画」上做过的操作：
+- repeat(375,600)「漫画页中间」→ 留在原界面×2（成功 0/2）
+- repeat(375,900)「漫画画面」→ 留在原界面×1（成功 0/1）
+- repeat(376,700)「漫画画面」→ 留在原界面×1（成功 0/1）</pre></div><div class="sit"><div class="dim">状态</div><pre>等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。
+本局已出现的平台上报：p_init、misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register</pre></div><div class="sit"><div class="dim">最近几步</div><pre>#1～#4 已知的加载画面「G123加载画面」，系统自动等待（4 次）| 结果：等待完成，画面变化 82.5%
+#5～#7 已知的加载画面「游戏加载画面」，系统自动等待（3 次）| 结果：等待完成，画面变化 77.2%</pre></div></details><details><summary>原始 JSON</summary><pre class="raw">{
+  &quot;step&quot;: 8,
+  &quot;level&quot;: 1,
+  &quot;frame&quot;: {
+    &quot;stable&quot;: true,
+    &quot;ms&quot;: 596
+  },
+  &quot;hash&quot;: &quot;fffee6f22bd46b3ce7b866da5b36b148bda4ee00c86081809fb29836e2106412&quot;,
+  &quot;match&quot;: {
+    &quot;name&quot;: &quot;开场漫画&quot;,
+    &quot;dist&quot;: 0
+  },
+  &quot;situation&quot;: {
+    &quot;recent&quot;: [
+      &quot;#1～#4 已知的加载画面「G123加载画面」，系统自动等待（4 次）| 结果：等待完成，画面变化 82.5%&quot;,
+      &quot;#5～#7 已知的加载画面「游戏加载画面」，系统自动等待（3 次）| 结果：等待完成，画面变化 77.2%&quot;
+    ],
+    &quot;stable&quot;: true,
+    &quot;level&quot;: 1,
+    &quot;state&quot;: [
+      &quot;等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。&quot;,
+      &quot;本局已出现的平台上报：p_init、misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register&quot;
+    ],
+    &quot;screenHint&quot;: [
+      &quot;这一帧和以前见过的界面「开场漫画」（story，指纹差 0/256）几乎一样。&quot;,
+      &quot;指纹只看大致布局，分辨不出引导手指、小弹窗这类小变化，是哪个界面以你看到的画面为准。&quot;,
+      &quot;以前在「开场漫画」上做过的操作：&quot;,
+      &quot;- repeat(375,600)「漫画页中间」→ 留在原界面×2（成功 0/2）&quot;,
+      &quot;- repeat(375,900)「漫画画面」→ 留在原界面×1（成功 0/1）&quot;,
+      &quot;- repeat(376,700)「漫画画面」→ 留在原界面×1（成功 0/1）&quot;
+    ],
+    &quot;routes&quot;: [
+      &quot;推进主线剧情和新手引导，把角色升到 2 级：G123加载画面 → 游戏加载画面：等待加载完成 → 开场漫画：持续点击漫画画面中间翻页，直到漫画结束 → 游戏加载画面：等待加载完成 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击攻击：点击引导波纹圈 → 战斗-1階層：持续点击战场中间空地，直到战斗结束 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击仲間：点击引导手指所指的底部「仲間」按钮 → 新手引导-仲間レベルアップ：点击「1レベルアップ」按钮 → 新手引导-仲間レベルアップ后：点击底部「探検」按钮（引导手指所指）&quot;
+    ],
+    &quot;facts&quot;: [],
+    &quot;episodes&quot;: [],
+    &quot;notes&quot;: []
+  },
+  &quot;decision&quot;: {
+    &quot;step&quot;: {
+      &quot;screen&quot;: {
+        &quot;name&quot;: &quot;开场漫画&quot;,
+        &quot;type&quot;: &quot;story&quot;
+      },
+      &quot;summary&quot;: &quot;开场漫画第一格已显示，下半部分仍是灰色占位，漫画似乎还在逐格播放。&quot;,
+      &quot;prevExpectMet&quot;: &quot;yes&quot;,
+      &quot;dialogText&quot;: &quot;魔族との戦争に勝利し、人間族滅亡を避けるために高校生の僕らは、突然、異世界「トータス」に召喚される。&quot;,
+      &quot;elements&quot;: [
+        {
+          &quot;label&quot;: &quot;漫画画面&quot;,
+          &quot;kind&quot;: &quot;other&quot;,
+          &quot;x&quot;: 375,
+          &quot;y&quot;: 300,
+          &quot;state&quot;: &quot;enabled&quot;
+        }
+      ],
+      &quot;stats&quot;: {
+        &quot;level&quot;: null,
+        &quot;stamina&quot;: null,
+        &quot;other&quot;: []
+      },
+      &quot;progress&quot;: &quot;开场漫画播放中&quot;,
+      &quot;action&quot;: {
+        &quot;type&quot;: &quot;wait&quot;,
+        &quot;x&quot;: null,
+        &quot;y&quot;: null,
+        &quot;toX&quot;: null,
+        &quot;toY&quot;: null,
+        &quot;ms&quot;: 3000,
+        &quot;key&quot;: null,
+        &quot;target&quot;: &quot;漫画自动播放&quot;,
+        &quot;reason&quot;: &quot;以往点击中间均无效，漫画可能自动逐格播放&quot;,
+        &quot;expect&quot;: &quot;下一格漫画出现或进入下一界面&quot;
+      },
+      &quot;memoryWrites&quot;: [
+        {
+          &quot;scope&quot;: &quot;screen&quot;,
+          &quot;key&quot;: null,
+          &quot;text&quot;: &quot;点击中间无效时，尝试等待漫画自动播放&quot;
+        }
+      ]
+    },
+    &quot;usage&quot;: {
+      &quot;inputTokens&quot;: 2,
+      &quot;cacheWriteTokens&quot;: 3284,
+      &quot;cacheReadTokens&quot;: 3373,
+      &quot;outputTokens&quot;: 614,
+      &quot;costUsd&quot;: 0.0396377
+    },
+    &quot;ms&quot;: 7717,
+    &quot;attempts&quot;: 1
+  },
+  &quot;error&quot;: null,
+  &quot;action&quot;: {
+    &quot;type&quot;: &quot;wait&quot;,
+    &quot;ms&quot;: 3000
+  },
+  &quot;verdict&quot;: {
+    &quot;ok&quot;: true
+  },
+  &quot;diff&quot;: 0.8073639954134285,
+  &quot;result&quot;: &quot;等待完成，画面变化 80.7%&quot;,
+  &quot;record&quot;: {
+    &quot;step&quot;: 8,
+    &quot;screen&quot;: &quot;开场漫画&quot;,
+    &quot;screenType&quot;: &quot;story&quot;,
+    &quot;actType&quot;: &quot;wait&quot;,
+    &quot;x&quot;: null,
+    &quot;y&quot;: null,
+    &quot;action&quot;: &quot;wait 3000ms 漫画自动播放&quot;,
+    &quot;target&quot;: &quot;漫画自动播放&quot;,
+    &quot;expect&quot;: &quot;下一格漫画出现或进入下一界面&quot;,
+    &quot;result&quot;: &quot;等待完成，画面变化 80.7%&quot;,
+    &quot;bigChange&quot;: true,
+    &quot;expectMet&quot;: &quot;unknown&quot;,
+    &quot;events&quot;: [
+      &quot;misc_auxin_clicks&quot;
+    ]
+  },
+  &quot;stuck&quot;: null
+}</pre></details></div></div></section>
+<section class="step k-ai" id="s9" data-step="9"><div class="shot has-mark" title="点击切换标注图 / 原图"><img loading="lazy" src="0009.png" class="orig" alt=""><img loading="lazy" src="0009.mark.png" class="mark" alt=""></div><div class="info"><header><span class="no">#9</span><span class="badge k-ai">AI</span><span class="title">开场漫画</span><span class="meta">6.8s · $0.0397 · 累计 $0.079 · Lv1 · 画面未稳定</span></header><div class="kv "><span class="k">界面</span><span class="v">开场漫画 <span class="tag">story</span></span></div><div class="kv "><span class="k">上步预期</span><span class="v"><b class="ok">✓ 达成</b></span></div><div class="kv "><span class="k">看到</span><span class="v">开场漫画正在自动播放，讲述主角被转送到迷宫深处并被同伴背叛坠落。</span></div><div class="kv "><span class="k">对话</span><span class="v">大迷宮の罠により、僕らは深部へ転送され、恐ろしい魔物と遭遇する。／そして戦闘中、僕は仲間に裏切られ、奈落の底へ落とされたんだ。</span></div><div class="kv "><span class="k">进度</span><span class="v">开场漫画播放中</span></div><div class="kv act"><span class="k">动作</span><span class="v"><b>wait</b> 3000ms 「漫画自动播放」</span></div><div class="kv "><span class="k">理由</span><span class="v">之前点击漫画无效，等待自动播放有效</span></div><div class="kv "><span class="k">预期</span><span class="v">下一页漫画或进入加载/剧情界面</span></div><div class="kv "><span class="k">结果</span><span class="v">等待完成，画面变化 63.2%</span></div><div class="kv "><span class="k">上报</span><span class="v"><span class="ev">misc_auxin_clicks</span></span></div><div class="more"><details><summary>AI 收到的记忆</summary><div class="sit"><div class="dim">界面提示</div><pre>这一帧和以前见过的界面「开场漫画」（story，指纹差 11/256）很像。
+指纹只看大致布局，分辨不出引导手指、小弹窗这类小变化，是哪个界面以你看到的画面为准。
+以前在「开场漫画」上做过的操作：
+- repeat(375,600)「漫画页中间」→ 留在原界面×2（成功 0/2）
+- repeat(375,900)「漫画画面」→ 留在原界面×1（成功 0/1）
+- repeat(376,700)「漫画画面」→ 留在原界面×1（成功 0/1）</pre></div><div class="sit"><div class="dim">状态</div><pre>等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。
+本局已出现的平台上报：p_init、misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register、misc_auxin_clicks</pre></div><div class="sit"><div class="dim">最近几步</div><pre>#1～#4 已知的加载画面「G123加载画面」，系统自动等待（4 次）| 结果：等待完成，画面变化 82.5%
+#5～#7 已知的加载画面「游戏加载画面」，系统自动等待（3 次）| 结果：等待完成，画面变化 77.2%
+#8 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一格漫画出现或进入下一界面 | 结果：等待完成，画面变化 80.7%｜上报：misc_auxin_clicks</pre></div></details><details><summary>原始 JSON</summary><pre class="raw">{
+  &quot;step&quot;: 9,
+  &quot;level&quot;: 1,
+  &quot;frame&quot;: {
+    &quot;stable&quot;: false,
+    &quot;ms&quot;: 3138
+  },
+  &quot;hash&quot;: &quot;ecf08ce86c4a6470f4dee5ea724e781af9a6e1266cc8e3cce0182e1be180fdb0&quot;,
+  &quot;match&quot;: {
+    &quot;name&quot;: &quot;开场漫画&quot;,
+    &quot;dist&quot;: 11
+  },
+  &quot;situation&quot;: {
+    &quot;recent&quot;: [
+      &quot;#1～#4 已知的加载画面「G123加载画面」，系统自动等待（4 次）| 结果：等待完成，画面变化 82.5%&quot;,
+      &quot;#5～#7 已知的加载画面「游戏加载画面」，系统自动等待（3 次）| 结果：等待完成，画面变化 77.2%&quot;,
+      &quot;#8 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一格漫画出现或进入下一界面 | 结果：等待完成，画面变化 80.7%｜上报：misc_auxin_clicks&quot;
+    ],
+    &quot;stable&quot;: false,
+    &quot;level&quot;: 1,
+    &quot;state&quot;: [
+      &quot;等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。&quot;,
+      &quot;本局已出现的平台上报：p_init、misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register、misc_auxin_clicks&quot;
+    ],
+    &quot;screenHint&quot;: [
+      &quot;这一帧和以前见过的界面「开场漫画」（story，指纹差 11/256）很像。&quot;,
+      &quot;指纹只看大致布局，分辨不出引导手指、小弹窗这类小变化，是哪个界面以你看到的画面为准。&quot;,
+      &quot;以前在「开场漫画」上做过的操作：&quot;,
+      &quot;- repeat(375,600)「漫画页中间」→ 留在原界面×2（成功 0/2）&quot;,
+      &quot;- repeat(375,900)「漫画画面」→ 留在原界面×1（成功 0/1）&quot;,
+      &quot;- repeat(376,700)「漫画画面」→ 留在原界面×1（成功 0/1）&quot;
+    ],
+    &quot;routes&quot;: [
+      &quot;推进主线剧情和新手引导，把角色升到 2 级：G123加载画面 → 游戏加载画面：等待加载完成 → 开场漫画：持续点击漫画画面中间翻页，直到漫画结束 → 游戏加载画面：等待加载完成 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击攻击：点击引导波纹圈 → 战斗-1階層：持续点击战场中间空地，直到战斗结束 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击仲間：点击引导手指所指的底部「仲間」按钮 → 新手引导-仲間レベルアップ：点击「1レベルアップ」按钮 → 新手引导-仲間レベルアップ后：点击底部「探検」按钮（引导手指所指）&quot;
+    ],
+    &quot;facts&quot;: [],
+    &quot;episodes&quot;: [],
+    &quot;notes&quot;: []
+  },
+  &quot;decision&quot;: {
+    &quot;step&quot;: {
+      &quot;screen&quot;: {
+        &quot;name&quot;: &quot;开场漫画&quot;,
+        &quot;type&quot;: &quot;story&quot;
+      },
+      &quot;summary&quot;: &quot;开场漫画正在自动播放，讲述主角被转送到迷宫深处并被同伴背叛坠落。&quot;,
+      &quot;prevExpectMet&quot;: &quot;yes&quot;,
+      &quot;dialogText&quot;: &quot;大迷宮の罠により、僕らは深部へ転送され、恐ろしい魔物と遭遇する。／そして戦闘中、僕は仲間に裏切られ、奈落の底へ落とされたんだ。&quot;,
+      &quot;elements&quot;: [],
+      &quot;stats&quot;: {
+        &quot;level&quot;: null,
+        &quot;stamina&quot;: null,
+        &quot;other&quot;: []
+      },
+      &quot;progress&quot;: &quot;开场漫画播放中&quot;,
+      &quot;action&quot;: {
+        &quot;type&quot;: &quot;wait&quot;,
+        &quot;x&quot;: null,
+        &quot;y&quot;: null,
+        &quot;toX&quot;: null,
+        &quot;toY&quot;: null,
+        &quot;ms&quot;: 3000,
+        &quot;key&quot;: null,
+        &quot;target&quot;: &quot;漫画自动播放&quot;,
+        &quot;reason&quot;: &quot;之前点击漫画无效，等待自动播放有效&quot;,
+        &quot;expect&quot;: &quot;下一页漫画或进入加载/剧情界面&quot;
+      },
+      &quot;memoryWrites&quot;: [
+        {
+          &quot;scope&quot;: &quot;screen&quot;,
+          &quot;key&quot;: null,
+          &quot;text&quot;: &quot;开场漫画点击无效，用 wait 让其自动播放&quot;
+        }
+      ]
+    },
+    &quot;usage&quot;: {
+      &quot;inputTokens&quot;: 2,
+      &quot;cacheWriteTokens&quot;: 3420,
+      &quot;cacheReadTokens&quot;: 3373,
+      &quot;outputTokens&quot;: 563,
+      &quot;costUsd&quot;: 0.0396728
+    },
+    &quot;ms&quot;: 6753,
+    &quot;attempts&quot;: 1
+  },
+  &quot;error&quot;: null,
+  &quot;action&quot;: {
+    &quot;type&quot;: &quot;wait&quot;,
+    &quot;ms&quot;: 3000
+  },
+  &quot;verdict&quot;: {
+    &quot;ok&quot;: true
+  },
+  &quot;diff&quot;: 0.631863931711046,
+  &quot;result&quot;: &quot;等待完成，画面变化 63.2%&quot;,
+  &quot;record&quot;: {
+    &quot;step&quot;: 9,
+    &quot;screen&quot;: &quot;开场漫画&quot;,
+    &quot;screenType&quot;: &quot;story&quot;,
+    &quot;actType&quot;: &quot;wait&quot;,
+    &quot;x&quot;: null,
+    &quot;y&quot;: null,
+    &quot;action&quot;: &quot;wait 3000ms 漫画自动播放&quot;,
+    &quot;target&quot;: &quot;漫画自动播放&quot;,
+    &quot;expect&quot;: &quot;下一页漫画或进入加载/剧情界面&quot;,
+    &quot;result&quot;: &quot;等待完成，画面变化 63.2%&quot;,
+    &quot;bigChange&quot;: true,
+    &quot;expectMet&quot;: &quot;unknown&quot;,
+    &quot;events&quot;: [
+      &quot;misc_auxin_clicks&quot;
+    ]
+  },
+  &quot;stuck&quot;: null
+}</pre></details></div></div></section>
+<section class="step k-ai" id="s10" data-step="10"><div class="shot has-mark" title="点击切换标注图 / 原图"><img loading="lazy" src="0010.png" class="orig" alt=""><img loading="lazy" src="0010.mark.png" class="mark" alt=""></div><div class="info"><header><span class="no">#10</span><span class="badge k-ai">AI</span><span class="title">开场漫画</span><span class="meta">7.0s · $0.0380 · 累计 $0.117 · Lv1</span></header><div class="kv "><span class="k">界面</span><span class="v">开场漫画 <span class="tag">story</span></span></div><div class="kv "><span class="k">上步预期</span><span class="v"><b class="ok">✓ 达成</b></span></div><div class="kv "><span class="k">看到</span><span class="v">开场漫画显示到最后一页，主角宣称要回到原来的世界。</span></div><div class="kv "><span class="k">对话</span><span class="v">奈落の底に落ち、恐ろしい魔物に襲われ、一度は絶望したが／俺は魔物を喰らうことで強力な力を手に入れた。この力で必ず元の世界に戻ってやる！！</span></div><div class="kv "><span class="k">进度</span><span class="v">开场漫画阶段，快要进入剧情</span></div><div class="kv act"><span class="k">动作</span><span class="v"><b>repeat</b> (375, 650)  「漫画画面中间」</span></div><div class="kv "><span class="k">理由</span><span class="v">按通关路线持续点击翻页结束漫画</span></div><div class="kv "><span class="k">预期</span><span class="v">漫画结束，进入加载或剧情对话界面</span></div><div class="kv "><span class="k">结果</span><span class="v">连续点了 3 次后画面大幅变化（84%），已停下</span></div><div class="kv "><span class="k">上报</span><span class="v"><span class="ev">g_createrole</span> <span class="ev">misc_gtm_createrole</span></span></div><div class="more"><details><summary>画面元素（1，编号对应标注图的蓝点）</summary><ol class="els"><li><b>0</b> 漫画画面 <span class="dim">other (375, 650) enabled</span></li></ol></details><details><summary>AI 收到的记忆</summary><div class="sit"><div class="dim">状态</div><pre>等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。
+本局已出现的平台上报：p_init、misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register、misc_auxin_clicks</pre></div><div class="sit"><div class="dim">最近几步</div><pre>#1～#4 已知的加载画面「G123加载画面」，系统自动等待（4 次）| 结果：等待完成，画面变化 82.5%
+#5～#7 已知的加载画面「游戏加载画面」，系统自动等待（3 次）| 结果：等待完成，画面变化 77.2%
+#8 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一格漫画出现或进入下一界面 | 结果：等待完成，画面变化 80.7%｜你判断：预期达成｜上报：misc_auxin_clicks
+#9 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一页漫画或进入加载/剧情界面 | 结果：等待完成，画面变化 63.2%｜上报：misc_auxin_clicks</pre></div></details><details><summary>原始 JSON</summary><pre class="raw">{
+  &quot;step&quot;: 10,
+  &quot;level&quot;: 1,
+  &quot;frame&quot;: {
+    &quot;stable&quot;: true,
+    &quot;ms&quot;: 599
+  },
+  &quot;hash&quot;: &quot;8e36f1cfd0a28cc3e0c503ccdc10790079d2f8f0ba40fb88ba7cae76f6d71fdd&quot;,
+  &quot;match&quot;: null,
+  &quot;situation&quot;: {
+    &quot;recent&quot;: [
+      &quot;#1～#4 已知的加载画面「G123加载画面」，系统自动等待（4 次）| 结果：等待完成，画面变化 82.5%&quot;,
+      &quot;#5～#7 已知的加载画面「游戏加载画面」，系统自动等待（3 次）| 结果：等待完成，画面变化 77.2%&quot;,
+      &quot;#8 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一格漫画出现或进入下一界面 | 结果：等待完成，画面变化 80.7%｜你判断：预期达成｜上报：misc_auxin_clicks&quot;,
+      &quot;#9 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一页漫画或进入加载/剧情界面 | 结果：等待完成，画面变化 63.2%｜上报：misc_auxin_clicks&quot;
+    ],
+    &quot;stable&quot;: true,
+    &quot;level&quot;: 1,
+    &quot;state&quot;: [
+      &quot;等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。&quot;,
+      &quot;本局已出现的平台上报：p_init、misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register、misc_auxin_clicks&quot;
+    ],
+    &quot;screenHint&quot;: [],
+    &quot;routes&quot;: [
+      &quot;推进主线剧情和新手引导，把角色升到 2 级：G123加载画面 → 游戏加载画面：等待加载完成 → 开场漫画：持续点击漫画画面中间翻页，直到漫画结束 → 游戏加载画面：等待加载完成 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击攻击：点击引导波纹圈 → 战斗-1階層：持续点击战场中间空地，直到战斗结束 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击仲間：点击引导手指所指的底部「仲間」按钮 → 新手引导-仲間レベルアップ：点击「1レベルアップ」按钮 → 新手引导-仲間レベルアップ后：点击底部「探検」按钮（引导手指所指）&quot;
+    ],
+    &quot;facts&quot;: [],
+    &quot;episodes&quot;: [],
+    &quot;notes&quot;: []
+  },
+  &quot;decision&quot;: {
+    &quot;step&quot;: {
+      &quot;screen&quot;: {
+        &quot;name&quot;: &quot;开场漫画&quot;,
+        &quot;type&quot;: &quot;story&quot;
+      },
+      &quot;summary&quot;: &quot;开场漫画显示到最后一页，主角宣称要回到原来的世界。&quot;,
+      &quot;prevExpectMet&quot;: &quot;yes&quot;,
+      &quot;dialogText&quot;: &quot;奈落の底に落ち、恐ろしい魔物に襲われ、一度は絶望したが／俺は魔物を喰らうことで強力な力を手に入れた。この力で必ず元の世界に戻ってやる！！&quot;,
+      &quot;elements&quot;: [
+        {
+          &quot;label&quot;: &quot;漫画画面&quot;,
+          &quot;kind&quot;: &quot;other&quot;,
+          &quot;x&quot;: 375,
+          &quot;y&quot;: 650,
+          &quot;state&quot;: &quot;enabled&quot;
+        }
+      ],
+      &quot;stats&quot;: {
+        &quot;level&quot;: null,
+        &quot;stamina&quot;: null,
+        &quot;other&quot;: []
+      },
+      &quot;progress&quot;: &quot;开场漫画阶段，快要进入剧情&quot;,
+      &quot;action&quot;: {
+        &quot;type&quot;: &quot;repeat&quot;,
+        &quot;x&quot;: 375,
+        &quot;y&quot;: 650,
+        &quot;toX&quot;: null,
+        &quot;toY&quot;: null,
+        &quot;ms&quot;: null,
+        &quot;key&quot;: null,
+        &quot;target&quot;: &quot;漫画画面中间&quot;,
+        &quot;reason&quot;: &quot;按通关路线持续点击翻页结束漫画&quot;,
+        &quot;expect&quot;: &quot;漫画结束，进入加载或剧情对话界面&quot;
+      },
+      &quot;memoryWrites&quot;: []
+    },
+    &quot;usage&quot;: {
+      &quot;inputTokens&quot;: 2,
+      &quot;cacheWriteTokens&quot;: 3252,
+      &quot;cacheReadTokens&quot;: 3373,
+      &quot;outputTokens&quot;: 547,
+      &quot;costUsd&quot;: 0.03799199999999999
+    },
+    &quot;ms&quot;: 6995,
+    &quot;attempts&quot;: 1
+  },
+  &quot;error&quot;: null,
+  &quot;action&quot;: {
+    &quot;type&quot;: &quot;repeat&quot;,
+    &quot;x&quot;: 188,
+    &quot;y&quot;: 325
+  },
+  &quot;verdict&quot;: {
+    &quot;ok&quot;: true
+  },
+  &quot;diff&quot;: 0.7987641737800993,
+  &quot;result&quot;: &quot;连续点了 3 次后画面大幅变化（84%），已停下&quot;,
+  &quot;record&quot;: {
+    &quot;step&quot;: 10,
+    &quot;screen&quot;: &quot;开场漫画&quot;,
+    &quot;screenType&quot;: &quot;story&quot;,
+    &quot;actType&quot;: &quot;repeat&quot;,
+    &quot;x&quot;: 375,
+    &quot;y&quot;: 650,
+    &quot;action&quot;: &quot;repeat(376,650) 漫画画面中间&quot;,
+    &quot;target&quot;: &quot;漫画画面中间&quot;,
+    &quot;expect&quot;: &quot;漫画结束，进入加载或剧情对话界面&quot;,
+    &quot;result&quot;: &quot;连续点了 3 次后画面大幅变化（84%），已停下&quot;,
+    &quot;bigChange&quot;: true,
+    &quot;expectMet&quot;: &quot;unknown&quot;,
+    &quot;events&quot;: [
+      &quot;g_createrole&quot;,
+      &quot;misc_gtm_createrole&quot;
+    ]
+  },
+  &quot;stuck&quot;: null
+}</pre></details></div></div></section>
+<section class="step k-ai" id="s11" data-step="11"><div class="shot has-mark" title="点击切换标注图 / 原图"><img loading="lazy" src="0011.png" class="orig" alt=""><img loading="lazy" src="0011.mark.png" class="mark" alt=""></div><div class="info"><header><span class="no">#11</span><span class="badge k-ai">AI</span><span class="title">新手引导-点击攻击</span><span class="meta">6.6s · $0.0409 · 累计 $0.158 · Lv1</span></header><div class="kv "><span class="k">界面</span><span class="v">新手引导-点击攻击 <span class="tag">tutorial</span></span></div><div class="kv "><span class="k">上步预期</span><span class="v"><b class="ok">✓ 达成</b></span></div><div class="kv "><span class="k">看到</span><span class="v">1階層战斗中出现了新手引导，提示「タップまたは長押しで攻撃」（点击或长按进行攻击），引导手指和波纹圈在(378,990)。</span></div><div class="kv "><span class="k">对话</span><span class="v">タップまたは長押しで攻撃</span></div><div class="kv "><span class="k">进度</span><span class="v">开场漫画已结束，现在进入第一场战斗的攻击引导。</span></div><div class="kv act"><span class="k">动作</span><span class="v"><b>press</b> (378, 990) 1200ms 「引导波纹圈」</span></div><div class="kv "><span class="k">理由</span><span class="v">引导要求点击或长按来攻击；以前在这里长按 3 次都成功了</span></div><div class="kv "><span class="k">预期</span><span class="v">引导消失，角色开始攻击敌人</span></div><div class="kv "><span class="k">结果</span><span class="v">画面有变化（8.0%）</span></div><div class="kv "><span class="k">上报</span><span class="v"><span class="ev">misc_auxin_clicks</span></span></div><div class="more"><details><summary>画面元素（1，编号对应标注图的蓝点）</summary><ol class="els"><li><b>0</b> 引导波纹圈 <span class="dim">tutorial_arrow (378, 990) highlighted</span></li></ol></details><details><summary>AI 收到的记忆</summary><div class="sit"><div class="dim">界面提示</div><pre>这一帧和以前见过的界面「新手引导-点击攻击」（tutorial，指纹差 3/256）几乎一样。
+指纹只看大致布局，分辨不出引导手指、小弹窗这类小变化，是哪个界面以你看到的画面为准。
+以前在「新手引导-点击攻击」上做过的操作：
+- press(378,990)「引导波纹圈」→ 「战斗-1階層」×3（成功 3/3）</pre></div><div class="sit"><div class="dim">状态</div><pre>等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。
+本局已出现的平台上报：p_init、misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole</pre></div><div class="sit"><div class="dim">最近几步</div><pre>#1～#4 已知的加载画面「G123加载画面」，系统自动等待（4 次）| 结果：等待完成，画面变化 82.5%
+#5～#7 已知的加载画面「游戏加载画面」，系统自动等待（3 次）| 结果：等待完成，画面变化 77.2%
+#8 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一格漫画出现或进入下一界面 | 结果：等待完成，画面变化 80.7%｜你判断：预期达成｜上报：misc_auxin_clicks
+#9 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一页漫画或进入加载/剧情界面 | 结果：等待完成，画面变化 63.2%｜你判断：预期达成｜上报：misc_auxin_clicks
+#10 开场漫画 | repeat(376,650) 漫画画面中间 | 预期：漫画结束，进入加载或剧情对话界面 | 结果：连续点了 3 次后画面大幅变化（84%），已停下｜上报：g_createrole、misc_gtm_createrole</pre></div></details><details><summary>原始 JSON</summary><pre class="raw">{
+  &quot;step&quot;: 11,
+  &quot;level&quot;: 1,
+  &quot;frame&quot;: {
+    &quot;stable&quot;: true,
+    &quot;ms&quot;: 655
+  },
+  &quot;hash&quot;: &quot;0831cc63fd71bef1ff60d26c654bd1672ea1328493460687b68969669b269b3c&quot;,
+  &quot;match&quot;: {
+    &quot;name&quot;: &quot;新手引导-点击攻击&quot;,
+    &quot;dist&quot;: 3
+  },
+  &quot;situation&quot;: {
+    &quot;recent&quot;: [
+      &quot;#1～#4 已知的加载画面「G123加载画面」，系统自动等待（4 次）| 结果：等待完成，画面变化 82.5%&quot;,
+      &quot;#5～#7 已知的加载画面「游戏加载画面」，系统自动等待（3 次）| 结果：等待完成，画面变化 77.2%&quot;,
+      &quot;#8 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一格漫画出现或进入下一界面 | 结果：等待完成，画面变化 80.7%｜你判断：预期达成｜上报：misc_auxin_clicks&quot;,
+      &quot;#9 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一页漫画或进入加载/剧情界面 | 结果：等待完成，画面变化 63.2%｜你判断：预期达成｜上报：misc_auxin_clicks&quot;,
+      &quot;#10 开场漫画 | repeat(376,650) 漫画画面中间 | 预期：漫画结束，进入加载或剧情对话界面 | 结果：连续点了 3 次后画面大幅变化（84%），已停下｜上报：g_createrole、misc_gtm_createrole&quot;
+    ],
+    &quot;stable&quot;: true,
+    &quot;level&quot;: 1,
+    &quot;state&quot;: [
+      &quot;等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。&quot;,
+      &quot;本局已出现的平台上报：p_init、misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole&quot;
+    ],
+    &quot;screenHint&quot;: [
+      &quot;这一帧和以前见过的界面「新手引导-点击攻击」（tutorial，指纹差 3/256）几乎一样。&quot;,
+      &quot;指纹只看大致布局，分辨不出引导手指、小弹窗这类小变化，是哪个界面以你看到的画面为准。&quot;,
+      &quot;以前在「新手引导-点击攻击」上做过的操作：&quot;,
+      &quot;- press(378,990)「引导波纹圈」→ 「战斗-1階層」×3（成功 3/3）&quot;
+    ],
+    &quot;routes&quot;: [
+      &quot;推进主线剧情和新手引导，把角色升到 2 级：G123加载画面 → 游戏加载画面：等待加载完成 → 开场漫画：持续点击漫画画面中间翻页，直到漫画结束 → 游戏加载画面：等待加载完成 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击攻击：点击引导波纹圈 → 战斗-1階層：持续点击战场中间空地，直到战斗结束 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击仲間：点击引导手指所指的底部「仲間」按钮 → 新手引导-仲間レベルアップ：点击「1レベルアップ」按钮 → 新手引导-仲間レベルアップ后：点击底部「探検」按钮（引导手指所指）&quot;
+    ],
+    &quot;facts&quot;: [],
+    &quot;episodes&quot;: [],
+    &quot;notes&quot;: []
+  },
+  &quot;decision&quot;: {
+    &quot;step&quot;: {
+      &quot;screen&quot;: {
+        &quot;name&quot;: &quot;新手引导-点击攻击&quot;,
+        &quot;type&quot;: &quot;tutorial&quot;
+      },
+      &quot;summary&quot;: &quot;1階層战斗中出现了新手引导，提示「タップまたは長押しで攻撃」（点击或长按进行攻击），引导手指和波纹圈在(378,990)。&quot;,
+      &quot;prevExpectMet&quot;: &quot;yes&quot;,
+      &quot;dialogText&quot;: &quot;タップまたは長押しで攻撃&quot;,
+      &quot;elements&quot;: [
+        {
+          &quot;label&quot;: &quot;引导波纹圈&quot;,
+          &quot;kind&quot;: &quot;tutorial_arrow&quot;,
+          &quot;x&quot;: 378,
+          &quot;y&quot;: 990,
+          &quot;state&quot;: &quot;highlighted&quot;
+        }
+      ],
+      &quot;stats&quot;: {
+        &quot;level&quot;: null,
+        &quot;stamina&quot;: null,
+        &quot;other&quot;: [
+          {
+            &quot;name&quot;: &quot;金币&quot;,
+            &quot;value&quot;: &quot;10&quot;
+          },
+          {
+            &quot;name&quot;: &quot;钻石&quot;,
+            &quot;value&quot;: &quot;0&quot;
+          }
+        ]
+      },
+      &quot;progress&quot;: &quot;开场漫画已结束，现在进入第一场战斗的攻击引导。&quot;,
+      &quot;action&quot;: {
+        &quot;type&quot;: &quot;press&quot;,
+        &quot;x&quot;: 378,
+        &quot;y&quot;: 990,
+        &quot;toX&quot;: null,
+        &quot;toY&quot;: null,
+        &quot;ms&quot;: 1200,
+        &quot;key&quot;: null,
+        &quot;target&quot;: &quot;引导波纹圈&quot;,
+        &quot;reason&quot;: &quot;引导要求点击或长按来攻击；以前在这里长按 3 次都成功了&quot;,
+        &quot;expect&quot;: &quot;引导消失，角色开始攻击敌人&quot;
+      },
+      &quot;memoryWrites&quot;: []
+    },
+    &quot;usage&quot;: {
+      &quot;inputTokens&quot;: 2,
+      &quot;cacheWriteTokens&quot;: 3545,
+      &quot;cacheReadTokens&quot;: 3373,
+      &quot;outputTokens&quot;: 571,
+      &quot;costUsd&quot;: 0.0408633
+    },
+    &quot;ms&quot;: 6577,
+    &quot;attempts&quot;: 1
+  },
+  &quot;error&quot;: null,
+  &quot;action&quot;: {
+    &quot;type&quot;: &quot;press&quot;,
+    &quot;x&quot;: 189,
+    &quot;y&quot;: 495,
+    &quot;ms&quot;: 1200
+  },
+  &quot;verdict&quot;: {
+    &quot;ok&quot;: true
+  },
+  &quot;diff&quot;: 0.08007389476366417,
+  &quot;result&quot;: &quot;画面有变化（8.0%）&quot;,
+  &quot;record&quot;: {
+    &quot;step&quot;: 11,
+    &quot;screen&quot;: &quot;新手引导-点击攻击&quot;,
+    &quot;screenType&quot;: &quot;tutorial&quot;,
+    &quot;actType&quot;: &quot;press&quot;,
+    &quot;x&quot;: 378,
+    &quot;y&quot;: 990,
+    &quot;action&quot;: &quot;press(378,990,1200ms) 引导波纹圈&quot;,
+    &quot;target&quot;: &quot;引导波纹圈&quot;,
+    &quot;expect&quot;: &quot;引导消失，角色开始攻击敌人&quot;,
+    &quot;result&quot;: &quot;画面有变化（8.0%）&quot;,
+    &quot;bigChange&quot;: false,
+    &quot;expectMet&quot;: &quot;unknown&quot;,
+    &quot;events&quot;: [
+      &quot;misc_auxin_clicks&quot;
+    ]
+  },
+  &quot;stuck&quot;: null
+}</pre></details></div></div></section>
+<section class="step k-ai" id="s12" data-step="12"><div class="shot has-mark" title="点击切换标注图 / 原图"><img loading="lazy" src="0012.png" class="orig" alt=""><img loading="lazy" src="0012.mark.png" class="mark" alt=""></div><div class="info"><header><span class="no">#12</span><span class="badge k-ai">AI</span><span class="title">战斗-1階層</span><span class="meta">8.1s · $0.0442 · 累计 $0.202 · Lv1</span></header><div class="kv "><span class="k">界面</span><span class="v">战斗-1階層 <span class="tag">battle</span></span></div><div class="kv "><span class="k">上步预期</span><span class="v"><b class="ok">✓ 达成</b></span></div><div class="kv "><span class="k">看到</span><span class="v">1階層战斗界面，角色在左侧，地上有掉落金币，进度1/4，看不到引导手指。</span></div><div class="kv "><span class="k">进度</span><span class="v">引导攻击已完成，正在1階層战斗中</span></div><div class="kv act"><span class="k">动作</span><span class="v"><b>repeat</b> (375, 850)  「战场中间空地」</span></div><div class="kv "><span class="k">理由</span><span class="v">无引导时需连续点击战场攻击</span></div><div class="kv "><span class="k">预期</span><span class="v">战斗推进，进入剧情对话或下一波</span></div><div class="kv "><span class="k">结果</span><span class="v">连续点满 10 次，画面没有大变化（9%），请看看是不是该换操作</span></div><div class="kv "><span class="k">上报</span><span class="v"><span class="ev">g_milestone</span> <span class="ev">g_milestone</span> <span class="ev">g_heartbeat</span> <span class="ev">g_active</span> <span class="ev">g_milestone</span> <span class="ev">misc_auxin_clicks</span></span></div><div class="more"><details><summary>画面元素（5，编号对应标注图的蓝点）</summary><ol class="els"><li><b>0</b> 仲間（伙伴） <span class="dim">nav (112, 1270) enabled</span></li><li><b>1</b> 装備（装备） <span class="dim">nav (245, 1270) enabled</span></li><li><b>2</b> 探検（探险） <span class="dim">nav (375, 1270) highlighted</span></li><li><b>3</b> ガチャ（抽卡） <span class="dim">nav (500, 1270) enabled</span></li><li><b>4</b> 菜单 <span class="dim">nav (98, 205) enabled</span></li></ol></details><details><summary>AI 收到的记忆</summary><div class="sit"><div class="dim">界面提示</div><pre>这一帧和以前见过的界面「战斗-1階層」（battle，指纹差 8/256）几乎一样。
+指纹只看大致布局，分辨不出引导手指、小弹窗这类小变化，是哪个界面以你看到的画面为准。
+以前在「战斗-1階層」上做过的操作：
+- repeat(375,850)「战场中间空地」→ 「剧情对话」×3（成功 3/3）</pre></div><div class="sit"><div class="dim">状态</div><pre>等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。
+本局已出现的平台上报：p_init、misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole</pre></div><div class="sit"><div class="dim">最近几步</div><pre>#1～#4 已知的加载画面「G123加载画面」，系统自动等待（4 次）| 结果：等待完成，画面变化 82.5%
+#5～#7 已知的加载画面「游戏加载画面」，系统自动等待（3 次）| 结果：等待完成，画面变化 77.2%
+#8 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一格漫画出现或进入下一界面 | 结果：等待完成，画面变化 80.7%｜你判断：预期达成｜上报：misc_auxin_clicks
+#9 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一页漫画或进入加载/剧情界面 | 结果：等待完成，画面变化 63.2%｜你判断：预期达成｜上报：misc_auxin_clicks
+#10 开场漫画 | repeat(376,650) 漫画画面中间 | 预期：漫画结束，进入加载或剧情对话界面 | 结果：连续点了 3 次后画面大幅变化（84%），已停下｜你判断：预期达成｜上报：g_createrole、misc_gtm_createrole
+#11 新手引导-点击攻击 | press(378,990,1200ms) 引导波纹圈 | 预期：引导消失，角色开始攻击敌人 | 结果：画面有变化（8.0%）｜上报：misc_auxin_clicks</pre></div></details><details><summary>原始 JSON</summary><pre class="raw">{
+  &quot;step&quot;: 12,
+  &quot;level&quot;: 1,
+  &quot;frame&quot;: {
+    &quot;stable&quot;: true,
+    &quot;ms&quot;: 653
+  },
+  &quot;hash&quot;: &quot;0cb1cc63fd71bef1ff60d26c65cbd94f34833680e6c04c69967969669a269b3c&quot;,
+  &quot;match&quot;: {
+    &quot;name&quot;: &quot;战斗-1階層&quot;,
+    &quot;dist&quot;: 8
+  },
+  &quot;situation&quot;: {
+    &quot;recent&quot;: [
+      &quot;#1～#4 已知的加载画面「G123加载画面」，系统自动等待（4 次）| 结果：等待完成，画面变化 82.5%&quot;,
+      &quot;#5～#7 已知的加载画面「游戏加载画面」，系统自动等待（3 次）| 结果：等待完成，画面变化 77.2%&quot;,
+      &quot;#8 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一格漫画出现或进入下一界面 | 结果：等待完成，画面变化 80.7%｜你判断：预期达成｜上报：misc_auxin_clicks&quot;,
+      &quot;#9 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一页漫画或进入加载/剧情界面 | 结果：等待完成，画面变化 63.2%｜你判断：预期达成｜上报：misc_auxin_clicks&quot;,
+      &quot;#10 开场漫画 | repeat(376,650) 漫画画面中间 | 预期：漫画结束，进入加载或剧情对话界面 | 结果：连续点了 3 次后画面大幅变化（84%），已停下｜你判断：预期达成｜上报：g_createrole、misc_gtm_createrole&quot;,
+      &quot;#11 新手引导-点击攻击 | press(378,990,1200ms) 引导波纹圈 | 预期：引导消失，角色开始攻击敌人 | 结果：画面有变化（8.0%）｜上报：misc_auxin_clicks&quot;
+    ],
+    &quot;stable&quot;: true,
+    &quot;level&quot;: 1,
+    &quot;state&quot;: [
+      &quot;等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。&quot;,
+      &quot;本局已出现的平台上报：p_init、misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole&quot;
+    ],
+    &quot;screenHint&quot;: [
+      &quot;这一帧和以前见过的界面「战斗-1階層」（battle，指纹差 8/256）几乎一样。&quot;,
+      &quot;指纹只看大致布局，分辨不出引导手指、小弹窗这类小变化，是哪个界面以你看到的画面为准。&quot;,
+      &quot;以前在「战斗-1階層」上做过的操作：&quot;,
+      &quot;- repeat(375,850)「战场中间空地」→ 「剧情对话」×3（成功 3/3）&quot;
+    ],
+    &quot;routes&quot;: [
+      &quot;推进主线剧情和新手引导，把角色升到 2 级：G123加载画面 → 游戏加载画面：等待加载完成 → 开场漫画：持续点击漫画画面中间翻页，直到漫画结束 → 游戏加载画面：等待加载完成 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击攻击：点击引导波纹圈 → 战斗-1階層：持续点击战场中间空地，直到战斗结束 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击仲間：点击引导手指所指的底部「仲間」按钮 → 新手引导-仲間レベルアップ：点击「1レベルアップ」按钮 → 新手引导-仲間レベルアップ后：点击底部「探検」按钮（引导手指所指）&quot;
+    ],
+    &quot;facts&quot;: [],
+    &quot;episodes&quot;: [],
+    &quot;notes&quot;: []
+  },
+  &quot;decision&quot;: {
+    &quot;step&quot;: {
+      &quot;screen&quot;: {
+        &quot;name&quot;: &quot;战斗-1階層&quot;,
+        &quot;type&quot;: &quot;battle&quot;
+      },
+      &quot;summary&quot;: &quot;1階層战斗界面，角色在左侧，地上有掉落金币，进度1/4，看不到引导手指。&quot;,
+      &quot;prevExpectMet&quot;: &quot;yes&quot;,
+      &quot;dialogText&quot;: null,
+      &quot;elements&quot;: [
+        {
+          &quot;label&quot;: &quot;仲間（伙伴）&quot;,
+          &quot;kind&quot;: &quot;nav&quot;,
+          &quot;x&quot;: 112,
+          &quot;y&quot;: 1270,
+          &quot;state&quot;: &quot;enabled&quot;
+        },
+        {
+          &quot;label&quot;: &quot;装備（装备）&quot;,
+          &quot;kind&quot;: &quot;nav&quot;,
+          &quot;x&quot;: 245,
+          &quot;y&quot;: 1270,
+          &quot;state&quot;: &quot;enabled&quot;
+        },
+        {
+          &quot;label&quot;: &quot;探検（探险）&quot;,
+          &quot;kind&quot;: &quot;nav&quot;,
+          &quot;x&quot;: 375,
+          &quot;y&quot;: 1270,
+          &quot;state&quot;: &quot;highlighted&quot;
+        },
+        {
+          &quot;label&quot;: &quot;ガチャ（抽卡）&quot;,
+          &quot;kind&quot;: &quot;nav&quot;,
+          &quot;x&quot;: 500,
+          &quot;y&quot;: 1270,
+          &quot;state&quot;: &quot;enabled&quot;
+        },
+        {
+          &quot;label&quot;: &quot;菜单&quot;,
+          &quot;kind&quot;: &quot;nav&quot;,
+          &quot;x&quot;: 98,
+          &quot;y&quot;: 205,
+          &quot;state&quot;: &quot;enabled&quot;
+        }
+      ],
+      &quot;stats&quot;: {
+        &quot;level&quot;: null,
+        &quot;stamina&quot;: null,
+        &quot;other&quot;: [
+          {
+            &quot;name&quot;: &quot;金币&quot;,
+            &quot;value&quot;: &quot;10&quot;
+          },
+          {
+            &quot;name&quot;: &quot;钻石&quot;,
+            &quot;value&quot;: &quot;0&quot;
+          },
+          {
+            &quot;name&quot;: &quot;阶层进度&quot;,
+            &quot;value&quot;: &quot;1/4&quot;
+          }
+        ]
+      },
+      &quot;progress&quot;: &quot;引导攻击已完成，正在1階層战斗中&quot;,
+      &quot;action&quot;: {
+        &quot;type&quot;: &quot;repeat&quot;,
+        &quot;x&quot;: 375,
+        &quot;y&quot;: 850,
+        &quot;toX&quot;: null,
+        &quot;toY&quot;: null,
+        &quot;ms&quot;: null,
+        &quot;key&quot;: null,
+        &quot;target&quot;: &quot;战场中间空地&quot;,
+        &quot;reason&quot;: &quot;无引导时需连续点击战场攻击&quot;,
+        &quot;expect&quot;: &quot;战斗推进，进入剧情对话或下一波&quot;
+      },
+      &quot;memoryWrites&quot;: []
+    },
+    &quot;usage&quot;: {
+      &quot;inputTokens&quot;: 2,
+      &quot;cacheWriteTokens&quot;: 3634,
+      &quot;cacheReadTokens&quot;: 3373,
+      &quot;outputTokens&quot;: 701,
+      &quot;costUsd&quot;: 0.0441887
+    },
+    &quot;ms&quot;: 8072,
+    &quot;attempts&quot;: 1
+  },
+  &quot;error&quot;: null,
+  &quot;action&quot;: {
+    &quot;type&quot;: &quot;repeat&quot;,
+    &quot;x&quot;: 188,
+    &quot;y&quot;: 425
+  },
+  &quot;verdict&quot;: {
+    &quot;ok&quot;: true
+  },
+  &quot;diff&quot;: 0.8355204484647726,
+  &quot;result&quot;: &quot;连续点满 10 次，画面没有大变化（9%），请看看是不是该换操作&quot;,
+  &quot;record&quot;: {
+    &quot;step&quot;: 12,
+    &quot;screen&quot;: &quot;战斗-1階層&quot;,
+    &quot;screenType&quot;: &quot;battle&quot;,
+    &quot;actType&quot;: &quot;repeat&quot;,
+    &quot;x&quot;: 375,
+    &quot;y&quot;: 850,
+    &quot;action&quot;: &quot;repeat(376,850) 战场中间空地&quot;,
+    &quot;target&quot;: &quot;战场中间空地&quot;,
+    &quot;expect&quot;: &quot;战斗推进，进入剧情对话或下一波&quot;,
+    &quot;result&quot;: &quot;连续点满 10 次，画面没有大变化（9%），请看看是不是该换操作&quot;,
+    &quot;bigChange&quot;: true,
+    &quot;expectMet&quot;: &quot;unknown&quot;,
+    &quot;events&quot;: [
+      &quot;g_milestone&quot;,
+      &quot;g_milestone&quot;,
+      &quot;g_heartbeat&quot;,
+      &quot;g_active&quot;,
+      &quot;g_milestone&quot;,
+      &quot;misc_auxin_clicks&quot;
+    ]
+  },
+  &quot;stuck&quot;: null
+}</pre></details></div></div></section>
+<section class="step k-ai" id="s13" data-step="13"><div class="shot has-mark" title="点击切换标注图 / 原图"><img loading="lazy" src="0013.png" class="orig" alt=""><img loading="lazy" src="0013.mark.png" class="mark" alt=""></div><div class="info"><header><span class="no">#13</span><span class="badge k-ai">AI</span><span class="title">剧情对话</span><span class="meta">6.2s · $0.0422 · 累计 $0.245 · Lv1</span></header><div class="kv "><span class="k">界面</span><span class="v">剧情对话 <span class="tag">story</span></span></div><div class="kv "><span class="k">上步预期</span><span class="v"><b class="ok">✓ 达成</b></span></div><div class="kv "><span class="k">看到</span><span class="v">战斗中出现剧情对话，主角说魔物不断涌来，需要提升战力。</span></div><div class="kv "><span class="k">对话</span><span class="v">くそっ！魔物がどんどん湧いてきやがるな。戦力を上げるしかねぇか…。</span></div><div class="kv "><span class="k">进度</span><span class="v">战斗后剧情，接下来应引导去仲間升级</span></div><div class="kv act"><span class="k">动作</span><span class="v"><b>repeat</b> (480, 1005)  「剧情对话框」</span></div><div class="kv "><span class="k">理由</span><span class="v">推进剧情对话</span></div><div class="kv "><span class="k">预期</span><span class="v">对话结束，出现点击仲間的引导手指</span></div><div class="kv "><span class="k">结果</span><span class="v">连续点了 1 次后画面大幅变化（85%），已停下</span></div><div class="more"><details><summary>画面元素（1，编号对应标注图的蓝点）</summary><ol class="els"><li><b>0</b> 剧情对话框 <span class="dim">dialog (480, 1005) enabled</span></li></ol></details><details><summary>AI 收到的记忆</summary><div class="sit"><div class="dim">界面提示</div><pre>这一帧和以前见过的界面「剧情对话」（story，指纹差 14/256）很像。
+指纹只看大致布局，分辨不出引导手指、小弹窗这类小变化，是哪个界面以你看到的画面为准。
+以前在「剧情对话」上做过的操作：
+- repeat(480,1005)「剧情对话框」→ 「新手引导-点击攻击」×3、「新手引导-点击仲間」×3（成功 6/6）</pre></div><div class="sit"><div class="dim">状态</div><pre>等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。
+本局已出现的平台上报：p_init、misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_milestone、g_heartbeat、g_active</pre></div><div class="sit"><div class="dim">最近几步</div><pre>#1～#4 已知的加载画面「G123加载画面」，系统自动等待（4 次）| 结果：等待完成，画面变化 82.5%
+#5～#7 已知的加载画面「游戏加载画面」，系统自动等待（3 次）| 结果：等待完成，画面变化 77.2%
+#8 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一格漫画出现或进入下一界面 | 结果：等待完成，画面变化 80.7%｜你判断：预期达成｜上报：misc_auxin_clicks
+#9 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一页漫画或进入加载/剧情界面 | 结果：等待完成，画面变化 63.2%｜你判断：预期达成｜上报：misc_auxin_clicks
+#10 开场漫画 | repeat(376,650) 漫画画面中间 | 预期：漫画结束，进入加载或剧情对话界面 | 结果：连续点了 3 次后画面大幅变化（84%），已停下｜你判断：预期达成｜上报：g_createrole、misc_gtm_createrole
+#11 新手引导-点击攻击 | press(378,990,1200ms) 引导波纹圈 | 预期：引导消失，角色开始攻击敌人 | 结果：画面有变化（8.0%）｜你判断：预期达成｜上报：misc_auxin_clicks
+#12 战斗-1階層 | repeat(376,850) 战场中间空地 | 预期：战斗推进，进入剧情对话或下一波 | 结果：连续点满 10 次，画面没有大变化（9%），请看看是不是该换操作｜上报：g_milestone、g_milestone、g_heartbeat、g_active、g_milestone、misc_auxin_clicks</pre></div></details><details><summary>原始 JSON</summary><pre class="raw">{
+  &quot;step&quot;: 13,
+  &quot;level&quot;: 1,
+  &quot;frame&quot;: {
+    &quot;stable&quot;: true,
+    &quot;ms&quot;: 3130
+  },
+  &quot;hash&quot;: &quot;0ca1cc63fc61bef1ff60c26c614144813e81c783e003c9d0c452c80229ceb33c&quot;,
+  &quot;match&quot;: {
+    &quot;name&quot;: &quot;剧情对话&quot;,
+    &quot;dist&quot;: 14
+  },
+  &quot;situation&quot;: {
+    &quot;recent&quot;: [
+      &quot;#1～#4 已知的加载画面「G123加载画面」，系统自动等待（4 次）| 结果：等待完成，画面变化 82.5%&quot;,
+      &quot;#5～#7 已知的加载画面「游戏加载画面」，系统自动等待（3 次）| 结果：等待完成，画面变化 77.2%&quot;,
+      &quot;#8 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一格漫画出现或进入下一界面 | 结果：等待完成，画面变化 80.7%｜你判断：预期达成｜上报：misc_auxin_clicks&quot;,
+      &quot;#9 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一页漫画或进入加载/剧情界面 | 结果：等待完成，画面变化 63.2%｜你判断：预期达成｜上报：misc_auxin_clicks&quot;,
+      &quot;#10 开场漫画 | repeat(376,650) 漫画画面中间 | 预期：漫画结束，进入加载或剧情对话界面 | 结果：连续点了 3 次后画面大幅变化（84%），已停下｜你判断：预期达成｜上报：g_createrole、misc_gtm_createrole&quot;,
+      &quot;#11 新手引导-点击攻击 | press(378,990,1200ms) 引导波纹圈 | 预期：引导消失，角色开始攻击敌人 | 结果：画面有变化（8.0%）｜你判断：预期达成｜上报：misc_auxin_clicks&quot;,
+      &quot;#12 战斗-1階層 | repeat(376,850) 战场中间空地 | 预期：战斗推进，进入剧情对话或下一波 | 结果：连续点满 10 次，画面没有大变化（9%），请看看是不是该换操作｜上报：g_milestone、g_milestone、g_heartbeat、g_active、g_milestone、misc_auxin_clicks&quot;
+    ],
+    &quot;stable&quot;: true,
+    &quot;level&quot;: 1,
+    &quot;state&quot;: [
+      &quot;等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。&quot;,
+      &quot;本局已出现的平台上报：p_init、misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_milestone、g_heartbeat、g_active&quot;
+    ],
+    &quot;screenHint&quot;: [
+      &quot;这一帧和以前见过的界面「剧情对话」（story，指纹差 14/256）很像。&quot;,
+      &quot;指纹只看大致布局，分辨不出引导手指、小弹窗这类小变化，是哪个界面以你看到的画面为准。&quot;,
+      &quot;以前在「剧情对话」上做过的操作：&quot;,
+      &quot;- repeat(480,1005)「剧情对话框」→ 「新手引导-点击攻击」×3、「新手引导-点击仲間」×3（成功 6/6）&quot;
+    ],
+    &quot;routes&quot;: [
+      &quot;推进主线剧情和新手引导，把角色升到 2 级：G123加载画面 → 游戏加载画面：等待加载完成 → 开场漫画：持续点击漫画画面中间翻页，直到漫画结束 → 游戏加载画面：等待加载完成 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击攻击：点击引导波纹圈 → 战斗-1階層：持续点击战场中间空地，直到战斗结束 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击仲間：点击引导手指所指的底部「仲間」按钮 → 新手引导-仲間レベルアップ：点击「1レベルアップ」按钮 → 新手引导-仲間レベルアップ后：点击底部「探検」按钮（引导手指所指）&quot;
+    ],
+    &quot;facts&quot;: [],
+    &quot;episodes&quot;: [],
+    &quot;notes&quot;: []
+  },
+  &quot;decision&quot;: {
+    &quot;step&quot;: {
+      &quot;screen&quot;: {
+        &quot;name&quot;: &quot;剧情对话&quot;,
+        &quot;type&quot;: &quot;story&quot;
+      },
+      &quot;summary&quot;: &quot;战斗中出现剧情对话，主角说魔物不断涌来，需要提升战力。&quot;,
+      &quot;prevExpectMet&quot;: &quot;yes&quot;,
+      &quot;dialogText&quot;: &quot;くそっ！魔物がどんどん湧いてきやがるな。戦力を上げるしかねぇか…。&quot;,
+      &quot;elements&quot;: [
+        {
+          &quot;label&quot;: &quot;剧情对话框&quot;,
+          &quot;kind&quot;: &quot;dialog&quot;,
+          &quot;x&quot;: 480,
+          &quot;y&quot;: 1005,
+          &quot;state&quot;: &quot;enabled&quot;
+        }
+      ],
+      &quot;stats&quot;: {
+        &quot;level&quot;: null,
+        &quot;stamina&quot;: null,
+        &quot;other&quot;: [
+          {
+            &quot;name&quot;: &quot;金币&quot;,
+            &quot;value&quot;: &quot;10&quot;
+          },
+          {
+            &quot;name&quot;: &quot;宝石&quot;,
+            &quot;value&quot;: &quot;0&quot;
+          }
+        ]
+      },
+      &quot;progress&quot;: &quot;战斗后剧情，接下来应引导去仲間升级&quot;,
+      &quot;action&quot;: {
+        &quot;type&quot;: &quot;repeat&quot;,
+        &quot;x&quot;: 480,
+        &quot;y&quot;: 1005,
+        &quot;toX&quot;: null,
+        &quot;toY&quot;: null,
+        &quot;ms&quot;: null,
+        &quot;key&quot;: null,
+        &quot;target&quot;: &quot;剧情对话框&quot;,
+        &quot;reason&quot;: &quot;推进剧情对话&quot;,
+        &quot;expect&quot;: &quot;对话结束，出现点击仲間的引导手指&quot;
+      },
+      &quot;memoryWrites&quot;: []
+    },
+    &quot;usage&quot;: {
+      &quot;inputTokens&quot;: 2,
+      &quot;cacheWriteTokens&quot;: 3807,
+      &quot;cacheReadTokens&quot;: 3373,
+      &quot;outputTokens&quot;: 535,
+      &quot;costUsd&quot;: 0.042221
+    },
+    &quot;ms&quot;: 6172,
+    &quot;attempts&quot;: 1
+  },
+  &quot;error&quot;: null,
+  &quot;action&quot;: {
+    &quot;type&quot;: &quot;repeat&quot;,
+    &quot;x&quot;: 240,
+    &quot;y&quot;: 503
+  },
+  &quot;verdict&quot;: {
+    &quot;ok&quot;: true
+  },
+  &quot;diff&quot;: 0.8411899605045229,
+  &quot;result&quot;: &quot;连续点了 1 次后画面大幅变化（85%），已停下&quot;,
+  &quot;record&quot;: {
+    &quot;step&quot;: 13,
+    &quot;screen&quot;: &quot;剧情对话&quot;,
+    &quot;screenType&quot;: &quot;story&quot;,
+    &quot;actType&quot;: &quot;repeat&quot;,
+    &quot;x&quot;: 480,
+    &quot;y&quot;: 1005,
+    &quot;action&quot;: &quot;repeat(480,1006) 剧情对话框&quot;,
+    &quot;target&quot;: &quot;剧情对话框&quot;,
+    &quot;expect&quot;: &quot;对话结束，出现点击仲間的引导手指&quot;,
+    &quot;result&quot;: &quot;连续点了 1 次后画面大幅变化（85%），已停下&quot;,
+    &quot;bigChange&quot;: true,
+    &quot;expectMet&quot;: &quot;unknown&quot;,
+    &quot;events&quot;: []
+  },
+  &quot;stuck&quot;: null
+}</pre></details></div></div></section>
+<section class="step k-ai" id="s14" data-step="14"><div class="shot has-mark" title="点击切换标注图 / 原图"><img loading="lazy" src="0014.png" class="orig" alt=""><img loading="lazy" src="0014.mark.png" class="mark" alt=""></div><div class="info"><header><span class="no">#14</span><span class="badge k-ai">AI</span><span class="title">新手引导-点击仲間</span><span class="meta">7.8s · $0.0449 · 累计 $0.290 · Lv1 · 画面未稳定</span></header><div class="kv "><span class="k">界面</span><span class="v">新手引导-点击仲間 <span class="tag">tutorial</span></span></div><div class="kv "><span class="k">上步预期</span><span class="v"><b class="ok">✓ 达成</b></span></div><div class="kv "><span class="k">看到</span><span class="v">战斗画面（1階層），半透明的引导手指指向底部左边的「仲間」按钮。</span></div><div class="kv "><span class="k">进度</span><span class="v">战斗后的剧情已结束，现在按引导进入仲間</span></div><div class="kv act"><span class="k">动作</span><span class="v"><b>click</b> (112, 1270)  「底部「仲間」按钮」</span></div><div class="kv "><span class="k">理由</span><span class="v">引导手指指向这里</span></div><div class="kv "><span class="k">预期</span><span class="v">打开仲間界面，出现「1レベルアップ」引导</span></div><div class="kv "><span class="k">结果</span><span class="v">画面有变化（73.5%）</span></div><div class="kv "><span class="k">上报</span><span class="v"><span class="ev">misc_auxin_clicks</span></span></div><div class="more"><details><summary>画面元素（4，编号对应标注图的蓝点）</summary><ol class="els"><li><b>0</b> 仲間（伙伴） <span class="dim">tutorial_arrow (112, 1270) highlighted</span></li><li><b>1</b> 装備（装备） <span class="dim">nav (245, 1270) enabled</span></li><li><b>2</b> 探検（探险） <span class="dim">nav (375, 1270) enabled</span></li><li><b>3</b> ガチャ（扭蛋） <span class="dim">nav (500, 1270) enabled</span></li></ol></details><details><summary>AI 收到的记忆</summary><div class="sit"><div class="dim">状态</div><pre>等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。
+本局已出现的平台上报：p_init、misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_milestone、g_heartbeat、g_active</pre></div><div class="sit"><div class="dim">最近几步</div><pre>#1～#4 已知的加载画面「G123加载画面」，系统自动等待（4 次）| 结果：等待完成，画面变化 82.5%
+#5～#7 已知的加载画面「游戏加载画面」，系统自动等待（3 次）| 结果：等待完成，画面变化 77.2%
+#8 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一格漫画出现或进入下一界面 | 结果：等待完成，画面变化 80.7%｜你判断：预期达成｜上报：misc_auxin_clicks
+#9 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一页漫画或进入加载/剧情界面 | 结果：等待完成，画面变化 63.2%｜你判断：预期达成｜上报：misc_auxin_clicks
+#10 开场漫画 | repeat(376,650) 漫画画面中间 | 预期：漫画结束，进入加载或剧情对话界面 | 结果：连续点了 3 次后画面大幅变化（84%），已停下｜你判断：预期达成｜上报：g_createrole、misc_gtm_createrole
+#11 新手引导-点击攻击 | press(378,990,1200ms) 引导波纹圈 | 预期：引导消失，角色开始攻击敌人 | 结果：画面有变化（8.0%）｜你判断：预期达成｜上报：misc_auxin_clicks
+#12 战斗-1階層 | repeat(376,850) 战场中间空地 | 预期：战斗推进，进入剧情对话或下一波 | 结果：连续点满 10 次，画面没有大变化（9%），请看看是不是该换操作｜你判断：预期达成｜上报：g_milestone、g_milestone、g_heartbeat、g_active、g_milestone、misc_auxin_clicks
+#13 剧情对话 | repeat(480,1006) 剧情对话框 | 预期：对话结束，出现点击仲間的引导手指 | 结果：连续点了 1 次后画面大幅变化（85%），已停下</pre></div></details><details><summary>原始 JSON</summary><pre class="raw">{
+  &quot;step&quot;: 14,
+  &quot;level&quot;: 1,
+  &quot;frame&quot;: {
+    &quot;stable&quot;: false,
+    &quot;ms&quot;: 3169
+  },
+  &quot;hash&quot;: &quot;0c21cc63fd71bef1ff60d6646591c6630b4b37c366804e659e797366fa269b3c&quot;,
+  &quot;match&quot;: null,
+  &quot;situation&quot;: {
+    &quot;recent&quot;: [
+      &quot;#1～#4 已知的加载画面「G123加载画面」，系统自动等待（4 次）| 结果：等待完成，画面变化 82.5%&quot;,
+      &quot;#5～#7 已知的加载画面「游戏加载画面」，系统自动等待（3 次）| 结果：等待完成，画面变化 77.2%&quot;,
+      &quot;#8 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一格漫画出现或进入下一界面 | 结果：等待完成，画面变化 80.7%｜你判断：预期达成｜上报：misc_auxin_clicks&quot;,
+      &quot;#9 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一页漫画或进入加载/剧情界面 | 结果：等待完成，画面变化 63.2%｜你判断：预期达成｜上报：misc_auxin_clicks&quot;,
+      &quot;#10 开场漫画 | repeat(376,650) 漫画画面中间 | 预期：漫画结束，进入加载或剧情对话界面 | 结果：连续点了 3 次后画面大幅变化（84%），已停下｜你判断：预期达成｜上报：g_createrole、misc_gtm_createrole&quot;,
+      &quot;#11 新手引导-点击攻击 | press(378,990,1200ms) 引导波纹圈 | 预期：引导消失，角色开始攻击敌人 | 结果：画面有变化（8.0%）｜你判断：预期达成｜上报：misc_auxin_clicks&quot;,
+      &quot;#12 战斗-1階層 | repeat(376,850) 战场中间空地 | 预期：战斗推进，进入剧情对话或下一波 | 结果：连续点满 10 次，画面没有大变化（9%），请看看是不是该换操作｜你判断：预期达成｜上报：g_milestone、g_milestone、g_heartbeat、g_active、g_milestone、misc_auxin_clicks&quot;,
+      &quot;#13 剧情对话 | repeat(480,1006) 剧情对话框 | 预期：对话结束，出现点击仲間的引导手指 | 结果：连续点了 1 次后画面大幅变化（85%），已停下&quot;
+    ],
+    &quot;stable&quot;: false,
+    &quot;level&quot;: 1,
+    &quot;state&quot;: [
+      &quot;等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。&quot;,
+      &quot;本局已出现的平台上报：p_init、misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_milestone、g_heartbeat、g_active&quot;
+    ],
+    &quot;screenHint&quot;: [],
+    &quot;routes&quot;: [
+      &quot;推进主线剧情和新手引导，把角色升到 2 级：G123加载画面 → 游戏加载画面：等待加载完成 → 开场漫画：持续点击漫画画面中间翻页，直到漫画结束 → 游戏加载画面：等待加载完成 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击攻击：点击引导波纹圈 → 战斗-1階層：持续点击战场中间空地，直到战斗结束 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击仲間：点击引导手指所指的底部「仲間」按钮 → 新手引导-仲間レベルアップ：点击「1レベルアップ」按钮 → 新手引导-仲間レベルアップ后：点击底部「探検」按钮（引导手指所指）&quot;
+    ],
+    &quot;facts&quot;: [],
+    &quot;episodes&quot;: [],
+    &quot;notes&quot;: []
+  },
+  &quot;decision&quot;: {
+    &quot;step&quot;: {
+      &quot;screen&quot;: {
+        &quot;name&quot;: &quot;新手引导-点击仲間&quot;,
+        &quot;type&quot;: &quot;tutorial&quot;
+      },
+      &quot;summary&quot;: &quot;战斗画面（1階層），半透明的引导手指指向底部左边的「仲間」按钮。&quot;,
+      &quot;prevExpectMet&quot;: &quot;yes&quot;,
+      &quot;dialogText&quot;: null,
+      &quot;elements&quot;: [
+        {
+          &quot;label&quot;: &quot;仲間（伙伴）&quot;,
+          &quot;kind&quot;: &quot;tutorial_arrow&quot;,
+          &quot;x&quot;: 112,
+          &quot;y&quot;: 1270,
+          &quot;state&quot;: &quot;highlighted&quot;
+        },
+        {
+          &quot;label&quot;: &quot;装備（装备）&quot;,
+          &quot;kind&quot;: &quot;nav&quot;,
+          &quot;x&quot;: 245,
+          &quot;y&quot;: 1270,
+          &quot;state&quot;: &quot;enabled&quot;
+        },
+        {
+          &quot;label&quot;: &quot;探検（探险）&quot;,
+          &quot;kind&quot;: &quot;nav&quot;,
+          &quot;x&quot;: 375,
+          &quot;y&quot;: 1270,
+          &quot;state&quot;: &quot;enabled&quot;
+        },
+        {
+          &quot;label&quot;: &quot;ガチャ（扭蛋）&quot;,
+          &quot;kind&quot;: &quot;nav&quot;,
+          &quot;x&quot;: 500,
+          &quot;y&quot;: 1270,
+          &quot;state&quot;: &quot;enabled&quot;
+        }
+      ],
+      &quot;stats&quot;: {
+        &quot;level&quot;: null,
+        &quot;stamina&quot;: null,
+        &quot;other&quot;: [
+          {
+            &quot;name&quot;: &quot;金币&quot;,
+            &quot;value&quot;: &quot;10&quot;
+          },
+          {
+            &quot;name&quot;: &quot;钻石&quot;,
+            &quot;value&quot;: &quot;0&quot;
+          }
+        ]
+      },
+      &quot;progress&quot;: &quot;战斗后的剧情已结束，现在按引导进入仲間&quot;,
+      &quot;action&quot;: {
+        &quot;type&quot;: &quot;click&quot;,
+        &quot;x&quot;: 112,
+        &quot;y&quot;: 1270,
+        &quot;toX&quot;: null,
+        &quot;toY&quot;: null,
+        &quot;ms&quot;: null,
+        &quot;key&quot;: null,
+        &quot;target&quot;: &quot;底部「仲間」按钮&quot;,
+        &quot;reason&quot;: &quot;引导手指指向这里&quot;,
+        &quot;expect&quot;: &quot;打开仲間界面，出现「1レベルアップ」引导&quot;
+      },
+      &quot;memoryWrites&quot;: []
+    },
+    &quot;usage&quot;: {
+      &quot;inputTokens&quot;: 2,
+      &quot;cacheWriteTokens&quot;: 3773,
+      &quot;cacheReadTokens&quot;: 3373,
+      &quot;outputTokens&quot;: 683,
+      &quot;costUsd&quot;: 0.0449311
+    },
+    &quot;ms&quot;: 7842,
+    &quot;attempts&quot;: 1
+  },
+  &quot;error&quot;: null,
+  &quot;action&quot;: {
+    &quot;type&quot;: &quot;click&quot;,
+    &quot;x&quot;: 56,
+    &quot;y&quot;: 635
+  },
+  &quot;verdict&quot;: {
+    &quot;ok&quot;: true
+  },
+  &quot;diff&quot;: 0.7351254936934641,
+  &quot;result&quot;: &quot;画面有变化（73.5%）&quot;,
+  &quot;record&quot;: {
+    &quot;step&quot;: 14,
+    &quot;screen&quot;: &quot;新手引导-点击仲間&quot;,
+    &quot;screenType&quot;: &quot;tutorial&quot;,
+    &quot;actType&quot;: &quot;click&quot;,
+    &quot;x&quot;: 112,
+    &quot;y&quot;: 1270,
+    &quot;action&quot;: &quot;click(112,1270) 底部「仲間」按钮&quot;,
+    &quot;target&quot;: &quot;底部「仲間」按钮&quot;,
+    &quot;expect&quot;: &quot;打开仲間界面，出现「1レベルアップ」引导&quot;,
+    &quot;result&quot;: &quot;画面有变化（73.5%）&quot;,
+    &quot;bigChange&quot;: true,
+    &quot;expectMet&quot;: &quot;unknown&quot;,
+    &quot;events&quot;: [
+      &quot;misc_auxin_clicks&quot;
+    ]
+  },
+  &quot;stuck&quot;: null
+}</pre></details></div></div></section>
+<section class="step k-ai" id="s15" data-step="15"><div class="shot has-mark" title="点击切换标注图 / 原图"><img loading="lazy" src="0015.png" class="orig" alt=""><img loading="lazy" src="0015.mark.png" class="mark" alt=""></div><div class="info"><header><span class="no">#15</span><span class="badge k-ai">AI</span><span class="title">新手引导-仲間レベルアップ</span><span class="meta">6.4s · $0.0451 · 累计 $0.335 · Lv1 · 画面未稳定</span></header><div class="kv "><span class="k">界面</span><span class="v">新手引导-仲間レベルアップ <span class="tag">tutorial</span></span></div><div class="kv "><span class="k">上步预期</span><span class="v"><b class="ok">✓ 达成</b></span></div><div class="kv "><span class="k">看到</span><span class="v">仲間レベルアップ界面，南雲ハジメ Lv.1，引导手指指向「1レベルアップ」按钮。</span></div><div class="kv "><span class="k">进度</span><span class="v">进入仲間界面，准备升级</span></div><div class="kv act"><span class="k">动作</span><span class="v"><b>click</b> (584, 157)  「1レベルアップ按钮」</span></div><div class="kv "><span class="k">理由</span><span class="v">引导手指指向</span></div><div class="kv "><span class="k">预期</span><span class="v">角色升到Lv.2，引导指向底部探検</span></div><div class="kv "><span class="k">结果</span><span class="v">画面一直在动，没法从画面判断这一步有没有效果（变化 1.8%，多半只是动画）</span></div><div class="more"><details><summary>画面元素（2，编号对应标注图的蓝点）</summary><ol class="els"><li><b>0</b> 1レベルアップ（升1级） <span class="dim">tutorial_arrow (584, 157) highlighted</span></li><li><b>1</b> 探検 <span class="dim">nav (375, 1290) enabled</span></li></ol></details><details><summary>AI 收到的记忆</summary><div class="sit"><div class="dim">界面提示</div><pre>这一帧像以前见过的这几个界面之一（越靠前越像）：「新手引导-仲間レベルアップ」（tutorial，指纹差 7/256）、「新手引导-仲間レベルアップ后」（tutorial，指纹差 15/256）。
+指纹只看大致布局，分辨不出引导手指、小弹窗这类小变化，是哪个界面以你看到的画面为准。
+以前在「新手引导-仲間レベルアップ」上做过的操作：
+- click(584,157)「1レベルアップ按钮」→ 「新手引导-仲間レベルアップ后」×3（成功 3/3）</pre></div><div class="sit"><div class="dim">状态</div><pre>等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。
+本局已出现的平台上报：p_init、misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_milestone、g_heartbeat、g_active</pre></div><div class="sit"><div class="dim">最近几步</div><pre>#1～#4 已知的加载画面「G123加载画面」，系统自动等待（4 次）| 结果：等待完成，画面变化 82.5%
+#5～#7 已知的加载画面「游戏加载画面」，系统自动等待（3 次）| 结果：等待完成，画面变化 77.2%
+#8 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一格漫画出现或进入下一界面 | 结果：等待完成，画面变化 80.7%｜你判断：预期达成｜上报：misc_auxin_clicks
+#9 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一页漫画或进入加载/剧情界面 | 结果：等待完成，画面变化 63.2%｜你判断：预期达成｜上报：misc_auxin_clicks
+#10 开场漫画 | repeat(376,650) 漫画画面中间 | 预期：漫画结束，进入加载或剧情对话界面 | 结果：连续点了 3 次后画面大幅变化（84%），已停下｜你判断：预期达成｜上报：g_createrole、misc_gtm_createrole
+#11 新手引导-点击攻击 | press(378,990,1200ms) 引导波纹圈 | 预期：引导消失，角色开始攻击敌人 | 结果：画面有变化（8.0%）｜你判断：预期达成｜上报：misc_auxin_clicks
+#12 战斗-1階層 | repeat(376,850) 战场中间空地 | 预期：战斗推进，进入剧情对话或下一波 | 结果：连续点满 10 次，画面没有大变化（9%），请看看是不是该换操作｜你判断：预期达成｜上报：g_milestone、g_milestone、g_heartbeat、g_active、g_milestone、misc_auxin_clicks
+#13 剧情对话 | repeat(480,1006) 剧情对话框 | 预期：对话结束，出现点击仲間的引导手指 | 结果：连续点了 1 次后画面大幅变化（85%），已停下｜你判断：预期达成
+#14 新手引导-点击仲間 | click(112,1270) 底部「仲間」按钮 | 预期：打开仲間界面，出现「1レベルアップ」引导 | 结果：画面有变化（73.5%）｜上报：misc_auxin_clicks</pre></div></details><details><summary>原始 JSON</summary><pre class="raw">{
+  &quot;step&quot;: 15,
+  &quot;level&quot;: 1,
+  &quot;frame&quot;: {
+    &quot;stable&quot;: false,
+    &quot;ms&quot;: 3138
+  },
+  &quot;hash&quot;: &quot;9b81b394313688e8d0e490e0d8e0b8e898e098e498e0b8f088ee068f94e4992c&quot;,
+  &quot;match&quot;: {
+    &quot;name&quot;: &quot;新手引导-仲間レベルアップ&quot;,
+    &quot;dist&quot;: 7
+  },
+  &quot;situation&quot;: {
+    &quot;recent&quot;: [
+      &quot;#1～#4 已知的加载画面「G123加载画面」，系统自动等待（4 次）| 结果：等待完成，画面变化 82.5%&quot;,
+      &quot;#5～#7 已知的加载画面「游戏加载画面」，系统自动等待（3 次）| 结果：等待完成，画面变化 77.2%&quot;,
+      &quot;#8 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一格漫画出现或进入下一界面 | 结果：等待完成，画面变化 80.7%｜你判断：预期达成｜上报：misc_auxin_clicks&quot;,
+      &quot;#9 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一页漫画或进入加载/剧情界面 | 结果：等待完成，画面变化 63.2%｜你判断：预期达成｜上报：misc_auxin_clicks&quot;,
+      &quot;#10 开场漫画 | repeat(376,650) 漫画画面中间 | 预期：漫画结束，进入加载或剧情对话界面 | 结果：连续点了 3 次后画面大幅变化（84%），已停下｜你判断：预期达成｜上报：g_createrole、misc_gtm_createrole&quot;,
+      &quot;#11 新手引导-点击攻击 | press(378,990,1200ms) 引导波纹圈 | 预期：引导消失，角色开始攻击敌人 | 结果：画面有变化（8.0%）｜你判断：预期达成｜上报：misc_auxin_clicks&quot;,
+      &quot;#12 战斗-1階層 | repeat(376,850) 战场中间空地 | 预期：战斗推进，进入剧情对话或下一波 | 结果：连续点满 10 次，画面没有大变化（9%），请看看是不是该换操作｜你判断：预期达成｜上报：g_milestone、g_milestone、g_heartbeat、g_active、g_milestone、misc_auxin_clicks&quot;,
+      &quot;#13 剧情对话 | repeat(480,1006) 剧情对话框 | 预期：对话结束，出现点击仲間的引导手指 | 结果：连续点了 1 次后画面大幅变化（85%），已停下｜你判断：预期达成&quot;,
+      &quot;#14 新手引导-点击仲間 | click(112,1270) 底部「仲間」按钮 | 预期：打开仲間界面，出现「1レベルアップ」引导 | 结果：画面有变化（73.5%）｜上报：misc_auxin_clicks&quot;
+    ],
+    &quot;stable&quot;: false,
+    &quot;level&quot;: 1,
+    &quot;state&quot;: [
+      &quot;等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。&quot;,
+      &quot;本局已出现的平台上报：p_init、misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_milestone、g_heartbeat、g_active&quot;
+    ],
+    &quot;screenHint&quot;: [
+      &quot;这一帧像以前见过的这几个界面之一（越靠前越像）：「新手引导-仲間レベルアップ」（tutorial，指纹差 7/256）、「新手引导-仲間レベルアップ后」（tutorial，指纹差 15/256）。&quot;,
+      &quot;指纹只看大致布局，分辨不出引导手指、小弹窗这类小变化，是哪个界面以你看到的画面为准。&quot;,
+      &quot;以前在「新手引导-仲間レベルアップ」上做过的操作：&quot;,
+      &quot;- click(584,157)「1レベルアップ按钮」→ 「新手引导-仲間レベルアップ后」×3（成功 3/3）&quot;
+    ],
+    &quot;routes&quot;: [
+      &quot;推进主线剧情和新手引导，把角色升到 2 级：G123加载画面 → 游戏加载画面：等待加载完成 → 开场漫画：持续点击漫画画面中间翻页，直到漫画结束 → 游戏加载画面：等待加载完成 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击攻击：点击引导波纹圈 → 战斗-1階層：持续点击战场中间空地，直到战斗结束 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击仲間：点击引导手指所指的底部「仲間」按钮 → 新手引导-仲間レベルアップ：点击「1レベルアップ」按钮 → 新手引导-仲間レベルアップ后：点击底部「探検」按钮（引导手指所指）&quot;
+    ],
+    &quot;facts&quot;: [],
+    &quot;episodes&quot;: [],
+    &quot;notes&quot;: []
+  },
+  &quot;decision&quot;: {
+    &quot;step&quot;: {
+      &quot;screen&quot;: {
+        &quot;name&quot;: &quot;新手引导-仲間レベルアップ&quot;,
+        &quot;type&quot;: &quot;tutorial&quot;
+      },
+      &quot;summary&quot;: &quot;仲間レベルアップ界面，南雲ハジメ Lv.1，引导手指指向「1レベルアップ」按钮。&quot;,
+      &quot;prevExpectMet&quot;: &quot;yes&quot;,
+      &quot;dialogText&quot;: null,
+      &quot;elements&quot;: [
+        {
+          &quot;label&quot;: &quot;1レベルアップ（升1级）&quot;,
+          &quot;kind&quot;: &quot;tutorial_arrow&quot;,
+          &quot;x&quot;: 584,
+          &quot;y&quot;: 157,
+          &quot;state&quot;: &quot;highlighted&quot;
+        },
+        {
+          &quot;label&quot;: &quot;探検&quot;,
+          &quot;kind&quot;: &quot;nav&quot;,
+          &quot;x&quot;: 375,
+          &quot;y&quot;: 1290,
+          &quot;state&quot;: &quot;enabled&quot;
+        }
+      ],
+      &quot;stats&quot;: {
+        &quot;level&quot;: null,
+        &quot;stamina&quot;: null,
+        &quot;other&quot;: [
+          {
+            &quot;name&quot;: &quot;金币&quot;,
+            &quot;value&quot;: &quot;10&quot;
+          },
+          {
+            &quot;name&quot;: &quot;宝石&quot;,
+            &quot;value&quot;: &quot;0&quot;
+          }
+        ]
+      },
+      &quot;progress&quot;: &quot;进入仲間界面，准备升级&quot;,
+      &quot;action&quot;: {
+        &quot;type&quot;: &quot;click&quot;,
+        &quot;x&quot;: 584,
+        &quot;y&quot;: 157,
+        &quot;toX&quot;: null,
+        &quot;toY&quot;: null,
+        &quot;ms&quot;: null,
+        &quot;key&quot;: null,
+        &quot;target&quot;: &quot;1レベルアップ按钮&quot;,
+        &quot;reason&quot;: &quot;引导手指指向&quot;,
+        &quot;expect&quot;: &quot;角色升到Lv.2，引导指向底部探検&quot;
+      },
+      &quot;memoryWrites&quot;: []
+    },
+    &quot;usage&quot;: {
+      &quot;inputTokens&quot;: 2,
+      &quot;cacheWriteTokens&quot;: 4102,
+      &quot;cacheReadTokens&quot;: 3373,
+      &quot;outputTokens&quot;: 557,
+      &quot;costUsd&quot;: 0.045095500000000004
+    },
+    &quot;ms&quot;: 6413,
+    &quot;attempts&quot;: 1
+  },
+  &quot;error&quot;: null,
+  &quot;action&quot;: {
+    &quot;type&quot;: &quot;click&quot;,
+    &quot;x&quot;: 292,
+    &quot;y&quot;: 79
+  },
+  &quot;verdict&quot;: {
+    &quot;ok&quot;: true
+  },
+  &quot;diff&quot;: 0.01770926232641101,
+  &quot;result&quot;: &quot;画面一直在动，没法从画面判断这一步有没有效果（变化 1.8%，多半只是动画）&quot;,
+  &quot;record&quot;: {
+    &quot;step&quot;: 15,
+    &quot;screen&quot;: &quot;新手引导-仲間レベルアップ&quot;,
+    &quot;screenType&quot;: &quot;tutorial&quot;,
+    &quot;actType&quot;: &quot;click&quot;,
+    &quot;x&quot;: 584,
+    &quot;y&quot;: 157,
+    &quot;action&quot;: &quot;click(584,158) 1レベルアップ按钮&quot;,
+    &quot;target&quot;: &quot;1レベルアップ按钮&quot;,
+    &quot;expect&quot;: &quot;角色升到Lv.2，引导指向底部探検&quot;,
+    &quot;result&quot;: &quot;画面一直在动，没法从画面判断这一步有没有效果（变化 1.8%，多半只是动画）&quot;,
+    &quot;bigChange&quot;: false,
+    &quot;expectMet&quot;: &quot;unknown&quot;,
+    &quot;events&quot;: []
+  },
+  &quot;stuck&quot;: null
+}</pre></details></div></div></section>
+<section class="step k-ai" id="s16" data-step="16"><div class="shot has-mark" title="点击切换标注图 / 原图"><img loading="lazy" src="0016.png" class="orig" alt=""><img loading="lazy" src="0016.mark.png" class="mark" alt=""></div><div class="info"><header><span class="no">#16</span><span class="badge k-ai">AI</span><span class="title">新手引导-仲間レベルアップ后</span><span class="meta">7.1s · $0.0469 · 累计 $0.381 · Lv2 · 画面未稳定</span></header><div class="kv "><span class="k">界面</span><span class="v">新手引导-仲間レベルアップ后 <span class="tag">tutorial</span></span></div><div class="kv "><span class="k">上步预期</span><span class="v"><b class="ok">✓ 达成</b></span></div><div class="kv "><span class="k">看到</span><span class="v">角色南雲ハジメ已升到Lv.2，引导手指指向底部「探検」按钮。</span></div><div class="kv "><span class="k">对话</span><span class="v">編成外の仲間レベルはメイン編成で最も低い仲間レベルと同じになります</span></div><div class="kv "><span class="k">进度</span><span class="v">画面上角色已到Lv.2，继续按引导推进</span></div><div class="kv act"><span class="k">动作</span><span class="v"><b>click</b> (375, 1270)  「底部「探検」按钮（引导手指）」</span></div><div class="kv "><span class="k">理由</span><span class="v">按引导操作</span></div><div class="kv "><span class="k">预期</span><span class="v">返回探検战斗界面</span></div><div class="kv "><span class="k">结果</span><span class="v">画面有变化（73.9%）</span></div><div class="kv "><span class="k">上报</span><span class="v"><span class="ev">misc_auxin_clicks</span> <span class="ev">g_milestone</span> <span class="ev up">g_levelup</span></span></div><div class="more"><details><summary>画面元素（2，编号对应标注图的蓝点）</summary><ol class="els"><li><b>0</b> 探検（探索） <span class="dim">tutorial_arrow (375, 1270) highlighted</span></li><li><b>1</b> 1レベルアップ <span class="dim">action (584, 158) enabled</span></li></ol></details><details><summary>AI 收到的记忆</summary><div class="sit"><div class="dim">界面提示</div><pre>这一帧像以前见过的这几个界面之一（越靠前越像）：「新手引导-仲間レベルアップ后」（tutorial，指纹差 5/256）、「新手引导-仲間レベルアップ」（tutorial，指纹差 7/256）。
+指纹只看大致布局，分辨不出引导手指、小弹窗这类小变化，是哪个界面以你看到的画面为准。
+以前在「新手引导-仲間レベルアップ」上做过的操作：
+- click(584,157)「1レベルアップ按钮」→ 「新手引导-仲間レベルアップ后」×3（成功 3/3）</pre></div><div class="sit"><div class="dim">状态</div><pre>等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。
+本局已出现的平台上报：p_init、misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_milestone、g_heartbeat、g_active</pre></div><div class="sit"><div class="dim">最近几步</div><pre>#1～#4 已知的加载画面「G123加载画面」，系统自动等待（4 次）| 结果：等待完成，画面变化 82.5%
+#5～#7 已知的加载画面「游戏加载画面」，系统自动等待（3 次）| 结果：等待完成，画面变化 77.2%
+#8 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一格漫画出现或进入下一界面 | 结果：等待完成，画面变化 80.7%｜你判断：预期达成｜上报：misc_auxin_clicks
+#9 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一页漫画或进入加载/剧情界面 | 结果：等待完成，画面变化 63.2%｜你判断：预期达成｜上报：misc_auxin_clicks
+#10 开场漫画 | repeat(376,650) 漫画画面中间 | 预期：漫画结束，进入加载或剧情对话界面 | 结果：连续点了 3 次后画面大幅变化（84%），已停下｜你判断：预期达成｜上报：g_createrole、misc_gtm_createrole
+#11 新手引导-点击攻击 | press(378,990,1200ms) 引导波纹圈 | 预期：引导消失，角色开始攻击敌人 | 结果：画面有变化（8.0%）｜你判断：预期达成｜上报：misc_auxin_clicks
+#12 战斗-1階層 | repeat(376,850) 战场中间空地 | 预期：战斗推进，进入剧情对话或下一波 | 结果：连续点满 10 次，画面没有大变化（9%），请看看是不是该换操作｜你判断：预期达成｜上报：g_milestone、g_milestone、g_heartbeat、g_active、g_milestone、misc_auxin_clicks
+#13 剧情对话 | repeat(480,1006) 剧情对话框 | 预期：对话结束，出现点击仲間的引导手指 | 结果：连续点了 1 次后画面大幅变化（85%），已停下｜你判断：预期达成
+#14 新手引导-点击仲間 | click(112,1270) 底部「仲間」按钮 | 预期：打开仲間界面，出现「1レベルアップ」引导 | 结果：画面有变化（73.5%）｜你判断：预期达成｜上报：misc_auxin_clicks
+#15 新手引导-仲間レベルアップ | click(584,158) 1レベルアップ按钮 | 预期：角色升到Lv.2，引导指向底部探検 | 结果：画面一直在动，没法从画面判断这一步有没有效果（变化 1.8%，多半只是动画）</pre></div></details><details><summary>原始 JSON</summary><pre class="raw">{
+  &quot;step&quot;: 16,
+  &quot;level&quot;: 2,
+  &quot;frame&quot;: {
+    &quot;stable&quot;: false,
+    &quot;ms&quot;: 3146
+  },
+  &quot;hash&quot;: &quot;9b81b390313888e3d0e090e0d8e0b8e898e098e498e0b8d088ee062f94a4992c&quot;,
+  &quot;match&quot;: {
+    &quot;name&quot;: &quot;新手引导-仲間レベルアップ后&quot;,
+    &quot;dist&quot;: 5
+  },
+  &quot;situation&quot;: {
+    &quot;recent&quot;: [
+      &quot;#1～#4 已知的加载画面「G123加载画面」，系统自动等待（4 次）| 结果：等待完成，画面变化 82.5%&quot;,
+      &quot;#5～#7 已知的加载画面「游戏加载画面」，系统自动等待（3 次）| 结果：等待完成，画面变化 77.2%&quot;,
+      &quot;#8 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一格漫画出现或进入下一界面 | 结果：等待完成，画面变化 80.7%｜你判断：预期达成｜上报：misc_auxin_clicks&quot;,
+      &quot;#9 开场漫画 | wait 3000ms 漫画自动播放 | 预期：下一页漫画或进入加载/剧情界面 | 结果：等待完成，画面变化 63.2%｜你判断：预期达成｜上报：misc_auxin_clicks&quot;,
+      &quot;#10 开场漫画 | repeat(376,650) 漫画画面中间 | 预期：漫画结束，进入加载或剧情对话界面 | 结果：连续点了 3 次后画面大幅变化（84%），已停下｜你判断：预期达成｜上报：g_createrole、misc_gtm_createrole&quot;,
+      &quot;#11 新手引导-点击攻击 | press(378,990,1200ms) 引导波纹圈 | 预期：引导消失，角色开始攻击敌人 | 结果：画面有变化（8.0%）｜你判断：预期达成｜上报：misc_auxin_clicks&quot;,
+      &quot;#12 战斗-1階層 | repeat(376,850) 战场中间空地 | 预期：战斗推进，进入剧情对话或下一波 | 结果：连续点满 10 次，画面没有大变化（9%），请看看是不是该换操作｜你判断：预期达成｜上报：g_milestone、g_milestone、g_heartbeat、g_active、g_milestone、misc_auxin_clicks&quot;,
+      &quot;#13 剧情对话 | repeat(480,1006) 剧情对话框 | 预期：对话结束，出现点击仲間的引导手指 | 结果：连续点了 1 次后画面大幅变化（85%），已停下｜你判断：预期达成&quot;,
+      &quot;#14 新手引导-点击仲間 | click(112,1270) 底部「仲間」按钮 | 预期：打开仲間界面，出现「1レベルアップ」引导 | 结果：画面有变化（73.5%）｜你判断：预期达成｜上报：misc_auxin_clicks&quot;,
+      &quot;#15 新手引导-仲間レベルアップ | click(584,158) 1レベルアップ按钮 | 预期：角色升到Lv.2，引导指向底部探検 | 结果：画面一直在动，没法从画面判断这一步有没有效果（变化 1.8%，多半只是动画）&quot;
+    ],
+    &quot;stable&quot;: false,
+    &quot;level&quot;: 1,
+    &quot;state&quot;: [
+      &quot;等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。&quot;,
+      &quot;本局已出现的平台上报：p_init、misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_milestone、g_heartbeat、g_active&quot;
+    ],
+    &quot;screenHint&quot;: [
+      &quot;这一帧像以前见过的这几个界面之一（越靠前越像）：「新手引导-仲間レベルアップ后」（tutorial，指纹差 5/256）、「新手引导-仲間レベルアップ」（tutorial，指纹差 7/256）。&quot;,
+      &quot;指纹只看大致布局，分辨不出引导手指、小弹窗这类小变化，是哪个界面以你看到的画面为准。&quot;,
+      &quot;以前在「新手引导-仲間レベルアップ」上做过的操作：&quot;,
+      &quot;- click(584,157)「1レベルアップ按钮」→ 「新手引导-仲間レベルアップ后」×3（成功 3/3）&quot;
+    ],
+    &quot;routes&quot;: [
+      &quot;推进主线剧情和新手引导，把角色升到 2 级：G123加载画面 → 游戏加载画面：等待加载完成 → 开场漫画：持续点击漫画画面中间翻页，直到漫画结束 → 游戏加载画面：等待加载完成 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击攻击：点击引导波纹圈 → 战斗-1階層：持续点击战场中间空地，直到战斗结束 → 剧情对话：持续点击剧情对话框推进对话 → 新手引导-点击仲間：点击引导手指所指的底部「仲間」按钮 → 新手引导-仲間レベルアップ：点击「1レベルアップ」按钮 → 新手引导-仲間レベルアップ后：点击底部「探検」按钮（引导手指所指）&quot;
+    ],
+    &quot;facts&quot;: [],
+    &quot;episodes&quot;: [],
+    &quot;notes&quot;: []
+  },
+  &quot;decision&quot;: {
+    &quot;step&quot;: {
+      &quot;screen&quot;: {
+        &quot;name&quot;: &quot;新手引导-仲間レベルアップ后&quot;,
+        &quot;type&quot;: &quot;tutorial&quot;
+      },
+      &quot;summary&quot;: &quot;角色南雲ハジメ已升到Lv.2，引导手指指向底部「探検」按钮。&quot;,
+      &quot;prevExpectMet&quot;: &quot;yes&quot;,
+      &quot;dialogText&quot;: &quot;編成外の仲間レベルはメイン編成で最も低い仲間レベルと同じになります&quot;,
+      &quot;elements&quot;: [
+        {
+          &quot;label&quot;: &quot;探検（探索）&quot;,
+          &quot;kind&quot;: &quot;tutorial_arrow&quot;,
+          &quot;x&quot;: 375,
+          &quot;y&quot;: 1270,
+          &quot;state&quot;: &quot;highlighted&quot;
+        },
+        {
+          &quot;label&quot;: &quot;1レベルアップ&quot;,
+          &quot;kind&quot;: &quot;action&quot;,
+          &quot;x&quot;: 584,
+          &quot;y&quot;: 158,
+          &quot;state&quot;: &quot;enabled&quot;
+        }
+      ],
+      &quot;stats&quot;: {
+        &quot;level&quot;: 2,
+        &quot;stamina&quot;: null,
+        &quot;other&quot;: [
+          {
+            &quot;name&quot;: &quot;ダメージ&quot;,
+            &quot;value&quot;: &quot;11&quot;
+          },
+          {
+            &quot;name&quot;: &quot;金币&quot;,
+            &quot;value&quot;: &quot;5&quot;
+          }
+        ]
+      },
+      &quot;progress&quot;: &quot;画面上角色已到Lv.2，继续按引导推进&quot;,
+      &quot;action&quot;: {
+        &quot;type&quot;: &quot;click&quot;,
+        &quot;x&quot;: 375,
+        &quot;y&quot;: 1270,
+        &quot;toX&quot;: null,
+        &quot;toY&quot;: null,
+        &quot;ms&quot;: null,
+        &quot;key&quot;: null,
+        &quot;target&quot;: &quot;底部「探検」按钮（引导手指）&quot;,
+        &quot;reason&quot;: &quot;按引导操作&quot;,
+        &quot;expect&quot;: &quot;返回探検战斗界面&quot;
+      },
+      &quot;memoryWrites&quot;: []
+    },
+    &quot;usage&quot;: {
+      &quot;inputTokens&quot;: 2,
+      &quot;cacheWriteTokens&quot;: 4216,
+      &quot;cacheReadTokens&quot;: 3373,
+      &quot;outputTokens&quot;: 600,
+      &quot;costUsd&quot;: 0.046866899999999996
+    },
+    &quot;ms&quot;: 7123,
+    &quot;attempts&quot;: 1
+  },
+  &quot;error&quot;: null,
+  &quot;action&quot;: {
+    &quot;type&quot;: &quot;click&quot;,
+    &quot;x&quot;: 188,
+    &quot;y&quot;: 635
+  },
+  &quot;verdict&quot;: {
+    &quot;ok&quot;: true
+  },
+  &quot;diff&quot;: 0.738692827111734,
+  &quot;result&quot;: &quot;画面有变化（73.9%）&quot;,
+  &quot;record&quot;: {
+    &quot;step&quot;: 16,
+    &quot;screen&quot;: &quot;新手引导-仲間レベルアップ后&quot;,
+    &quot;screenType&quot;: &quot;tutorial&quot;,
+    &quot;actType&quot;: &quot;click&quot;,
+    &quot;x&quot;: 375,
+    &quot;y&quot;: 1270,
+    &quot;action&quot;: &quot;click(376,1270) 底部「探検」按钮（引导手指）&quot;,
+    &quot;target&quot;: &quot;底部「探検」按钮（引导手指）&quot;,
+    &quot;expect&quot;: &quot;返回探検战斗界面&quot;,
+    &quot;result&quot;: &quot;画面有变化（73.9%）&quot;,
+    &quot;bigChange&quot;: true,
+    &quot;expectMet&quot;: &quot;unknown&quot;,
+    &quot;events&quot;: [
+      &quot;misc_auxin_clicks&quot;,
+      &quot;g_milestone&quot;,
+      &quot;g_levelup&quot;
+    ]
+  },
+  &quot;stuck&quot;: null
+}</pre></details></div></div></section></main>
+<script>
+(()=>{
+const steps=[...document.querySelectorAll(".step")];
+const cells=[...document.querySelectorAll(".timeline .cell")];
+const bar=document.querySelector(".top");
+const setTop=()=>document.documentElement.style.setProperty("--top",bar.offsetHeight+12+"px");
+setTop();addEventListener("resize",setTop);
+let cur=-1;
+function select(i,scroll){
+  if(i<0||i>=steps.length)return;
+  steps[cur]?.classList.remove("cur");cells[cur]?.classList.remove("cur");
+  cur=i;steps[i].classList.add("cur");cells[i].classList.add("cur");
+  if(scroll)steps[i].scrollIntoView({block:"start"});
+  history.replaceState(null,"","#"+steps[i].id);
+}
+cells.forEach((c,i)=>c.addEventListener("click",e=>{e.preventDefault();select(i,true)}));
+steps.forEach((s,i)=>s.addEventListener("click",()=>select(i,false)));
+document.querySelectorAll(".shot.has-mark").forEach(s=>s.addEventListener("click",()=>s.classList.toggle("show-orig")));
+addEventListener("keydown",e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey||/INPUT|TEXTAREA/.test(e.target.tagName))return;
+  if(e.key==="ArrowRight"||e.key==="j"){e.preventDefault();select(cur<0?0:cur+1,true)}
+  else if(e.key==="ArrowLeft"||e.key==="k"){e.preventDefault();select(cur<0?0:cur-1,true)}
+  else if(e.key==="m"){const all=document.querySelectorAll(".shot.has-mark");const on=![...all].every(s=>s.classList.contains("show-orig"));all.forEach(s=>s.classList.toggle("show-orig",on))}
+});
+const h=steps.findIndex(s=>"#"+s.id===location.hash);
+if(h>=0)select(h,true);
+})();
+</script>
+</body>
+</html>

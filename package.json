@@ -5,6 +5,7 @@
   "scripts": {
     "start": "tsx src/main.ts",
     "knowledge": "tsx src/build-knowledge.ts",
+    "report": "tsx src/report.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

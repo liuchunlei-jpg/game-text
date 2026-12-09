@@ -18,7 +18,7 @@
  *
  * 按 Ctrl+C 会在当前这一步做完后停下，并照常写总结。
  * 产物在 sessions/<appId>/<goalId>/<时间>-run/（正式运行，不用于生成知识）或 knowledge/<appId>/<goalId>/runs/<时间>-run/（--for-knowledge）：
- * NNNN.png（送给模型的图）、NNNN.mark.png（标注）、NNNN.json、run.json、memory.json
+ * NNNN.png（送给模型的图）、NNNN.mark.png（标注）、NNNN.json、run.json、memory.json、report.html（HTML 回放，见 report.ts）
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -33,6 +33,7 @@ import type { RepeatResult } from "./macro.js";
 import { Knowledge, type Match } from "./memory/knowledge.js";
 import { RunMemory, type StepRecord } from "./memory/run.js";
 import { loadReplay, Replayer } from "./replay.js";
+import { writeReport } from "./report.js";
 import type { Step } from "./schema.js";
 import { watchSignals } from "./signals.js";
 import { StuckDetector, type StuckSign } from "./stuck.js";
@@ -596,10 +597,15 @@ async function main() {
   };
   await writeFile(join(outDir, "run.json"), JSON.stringify(summary, null, 2));
   await writeFile(join(outDir, "memory.json"), JSON.stringify(memory, null, 2));
+  const report = await writeReport(outDir).catch((err) => {
+    console.log(`生成 HTML 回放失败：${(err as Error).message}`);
+    return null;
+  });
   console.log(
     `\n结束：${stopReason}。${step} 步（AI ${llmCalls} 次、系统自动 ${autoSteps} 步${replaySteps ? `，其中回放 ${replaySteps} 步` : ""}），${summary.minutes} 分钟，等价 $${summary.costUsd}，等级 ${signals.level ?? "?"}`,
   );
   console.log(`产物：${outDir}`);
+  if (report) console.log(`回放：${report}`);
 
   if (!values.keep && !closed) await game.close();
   process.exit(0);

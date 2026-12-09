@@ -15,7 +15,7 @@
 1. 新账号从零开始玩：新手引导、主线、战斗
 2. 文字记忆：本局状态 + 跨局的游戏知识
 3. 卡住检测与自救、预算限制
-// 暂不做 4. 每步存档 + HTML 回放
+4. 每步存档 + HTML 回放
 
 ## 2. 关键决策
 
@@ -287,12 +287,12 @@ sessions/<appId>/<goalId>/<时间>-run/
   steps/0001.png        送给模型的原图
   steps/0001.mark.png   画了点击位置和预期的标注图
   steps/0001.json       记忆摘要、模型输出、守卫结论、执行结果、token 用量
-  report.html           回放：逐步查看画面、AI 的理解、动作和结果
+  report.html           HTML 回放：逐步查看画面、AI 的理解、动作和结果（图片用相对路径，要和目录一起打开）
 ```
 
 ## 12. 代码结构
 
-当前实际结构（最初规划里的 `compose.ts`、`recovery.ts`、`recorder.ts` 分别并进了 `brain.ts`、`stuck.ts`、`main.ts`；HTML 回放还没做）：
+当前实际结构（最初规划里的 `compose.ts`、`recovery.ts`、`recorder.ts` 分别并进了 `brain.ts`、`stuck.ts`、`main.ts`）：
 
 ```
 package.json          playwright, zod, sharp, yaml, tsx；命令：start（线上运行）、knowledge（本地生成知识）、typecheck
@@ -319,6 +319,7 @@ src/
   memory/knowledge.ts 跨局知识
   build-knowledge.ts  本地生成跨局知识
   compare.ts          换模型回放对比
+  report.ts           生成 HTML 回放（每局结束自动生成；`npm run report -- <运行目录...>` 给旧的局补生成）
 ```
 
 ## 13. 成本与速度估算
@@ -348,7 +349,7 @@ src/
 | 4 | M1 | 最小循环 + 最近 10 步记忆 + 每步存档 + 基础守卫（步数、预算、支付关键词、URL、弹窗）+ 简版重复检测 | 连续通过 10 步以上的新手引导 | ✅ 完成，并且直接升到了 2 级 |
 | 5 | M2 | 完整本局记忆 + 预期验证 + 卡住自救 + 停止条件 | **MVP：新账号自动升到 2 级** | ✅ 完成（`memory/run.ts`、`stuck.ts`、`prevExpectMet`）；自救逻辑已用模拟记录验证，实战还没触发过 |
 | 6 | M3 | 跨局知识（界面库、跳转图、事实）+ 跳过加载 | 第二局的步数和花费明显低于第一局 | ✅ 完成：加载画面全部跳过，AI 调用 12 → 9 次（见下） |
-| 7 | M3 | HTML 回放（可选） | 能逐步回看 | |
+| 7 | M3 | HTML 回放（可选） | 能逐步回看 | ✅ 完成（`report.ts`）：每步一张卡片，时间线按来源上色（AI / 回放 / 加载跳过 / 自救），←→ 翻步 |
 | 8 | M3 | 回放脚本：成功局对齐成固定步骤，正式运行按顺序执行，对不上才问 AI | 正式运行 AI 调用接近 0 | ✅ 完成：3 局都是 0 次（见下） |
 
 ### M0 实测记录（第 1～2 步）
