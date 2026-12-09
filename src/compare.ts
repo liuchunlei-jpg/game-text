@@ -13,12 +13,14 @@ import { parseArgs } from "node:util";
 import sharp from "sharp";
 import { decide, makeBackend, toAction, type Decision, type Situation } from "./brain.js";
 import { describeAction, type Action } from "./browser.js";
-import { loadConfig, type Config } from "./config.js";
+import { loadConfig, stepConfig, type Config } from "./config.js";
 import { drawDecision } from "./frames.js";
 import type { Step } from "./schema.js";
 
 interface RunStep {
   step: number;
+  /** 分步目标里这一帧属于哪一步（老存档没有） */
+  goalStep?: string;
   level: number | null;
   frame: { stable: boolean };
   situation?: Situation;
@@ -117,8 +119,11 @@ async function main() {
         const sit = s.situation ?? rebuildSituation(steps, i);
         const name = files[i].slice(0, 4);
         try {
-          const d = await decide(backend, config, pngs[i], sit);
-          const a = toAction(d.step, config);
+          // 分步目标：用这一帧所在那一步的目标描述
+          const k = config.steps.findIndex((x) => x.id === s.goalStep);
+          const cfg = k > 0 ? stepConfig(config, k) : config;
+          const d = await decide(backend, cfg, pngs[i], sit);
+          const a = toAction(d.step, cfg);
           await writeFile(join(outDir, `${name}.json`), JSON.stringify({ situation: sit, ...d, action: a }, null, 2));
           const { width = 0, height = 0 } = await sharp(pngs[i]).metadata();
           await writeFile(join(outDir, `${name}.mark.png`), await drawDecision(pngs[i], width, height, d.step.elements, d.step.action));

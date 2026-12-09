@@ -13,15 +13,32 @@ export interface Report {
   exp: string | null;
   gold: string | null;
   diamond: string | null;
+  /** 成功条件要看的字段（watchSignals 的 capture），key 是从上报 body 算起的路径 */
+  values?: Record<string, unknown>;
+  /** 第几个账号（从 1 开始；分步目标里换新号后加 1） */
+  account: number;
 }
 
 export interface Signals {
-  /** 目前从上报里看到的最高等级；还没收到过等级时为 null */
+  /** 当前账号从上报里看到的最高等级；还没收到过等级时为 null */
   level: number | null;
+  /** 所有账号的上报，按到达顺序 */
   reports: Report[];
+  /** 当前是第几个账号 */
+  account: number;
 }
 
-function parse(req: Request): Report | null {
+/** 换新号：之后的上报算新账号的，等级从头算 */
+export function nextAccount(signals: Signals): void {
+  signals.account += 1;
+  signals.level = null;
+}
+
+function getByPath(obj: any, path: string): unknown {
+  return path.split(".").reduce((acc, key) => acc?.[key], obj);
+}
+
+function parse(req: Request, capture: string[], account: number): Report | null {
   if (req.method() !== "POST" || !/\/reports(\?|$)/.test(new URL(req.url()).pathname + "?")) return null;
   let body: any;
   try {
@@ -40,14 +57,24 @@ function parse(req: Request): Report | null {
     exp: role.exp ?? null,
     gold: role.virtual_balance?.gold ?? null,
     diamond: role.virtual_balance?.diamond ?? null,
+    ...(capture.length ? { values: Object.fromEntries(capture.map((p) => [p, getByPath(body, p) ?? null])) } : {}),
+    account,
   };
 }
 
-/** 开始监听上报。onReport 在每条上报到达时调用（可选）。 */
-export function watchSignals(context: BrowserContext, onReport?: (r: Report, s: Signals) => void): Signals {
-  const signals: Signals = { level: null, reports: [] };
+/**
+ * 开始监听上报。onReport 在每条上报到达时调用（可选）；capture 是还要取出的字段路径（比如 payload.game_server_id）。
+ * into：接着记到已有的 Signals 里（换了浏览器之后用）。
+ */
+export function watchSignals(
+  context: BrowserContext,
+  onReport?: (r: Report, s: Signals) => void,
+  capture: string[] = [],
+  into?: Signals,
+): Signals {
+  const signals: Signals = into ?? { level: null, reports: [], account: 1 };
   context.on("request", (req) => {
-    const r = parse(req);
+    const r = parse(req, capture, signals.account);
     if (!r) return;
     signals.reports.push(r);
     if (r.level !== null && (signals.level === null || r.level > signals.level)) signals.level = r.level;

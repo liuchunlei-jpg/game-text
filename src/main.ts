@@ -25,7 +25,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { decide, makeBackend, toAction, type Decision, type Situation } from "./brain.js";
 import { act, describeAction, openGame, scaleAction, type Action } from "./browser.js";
-import { loadConfig } from "./config.js";
+import { loadConfig, stepConfig } from "./config.js";
 import { drawDecision, frameDiff, waitStable, type Frame } from "./frames.js";
 import { checkAction, type Verdict } from "./guard.js";
 import { dhash } from "./hash.js";
@@ -34,8 +34,9 @@ import { Knowledge, type Match } from "./memory/knowledge.js";
 import { RunMemory, type StepRecord } from "./memory/run.js";
 import { loadReplay, Replayer } from "./replay.js";
 import { writeReport } from "./report.js";
+import { capturePaths, describeSuccess, judge } from "./success.js";
 import type { Step } from "./schema.js";
-import { watchSignals } from "./signals.js";
+import { nextAccount, watchSignals, type Report } from "./signals.js";
 import { StuckDetector, type StuckSign } from "./stuck.js";
 
 const ROOT_DIR = resolve(import.meta.dirname, "..");
@@ -104,11 +105,11 @@ async function main() {
     console.error("用法：npx tsx src/main.ts <appId> <goalId> [--max-steps N] [--max-cost USD] [--profile dir] [--keep] [--no-knowledge] [--no-replay] [--for-knowledge]");
     process.exit(1);
   }
-  const config = await loadConfig(appId, goalId);
+  /** 当前这一步的配置（分步目标换步时换成下一步的，见 enterStep） */
+  let config = await loadConfig(appId, goalId);
   if (values["max-steps"]) config.limits.maxSteps = Number(values["max-steps"]);
   if (values["max-cost"]) config.limits.maxCostUsd = Number(values["max-cost"]);
   const { maxSteps, maxCostUsd, maxMinutes } = config.limits;
-  const target = config.success.levelGte;
   const scale = config.browser.scale;
 
   const backend = makeBackend(config);
@@ -131,10 +132,18 @@ async function main() {
       ? await loadReplay(join(ROOT_DIR, "knowledge", config.appId, config.goalId, "replay.json"))
       : null;
   const replayer = replay ? new Replayer(replay) : null;
-  const memory = new RunMemory(target);
+  const memory = new RunMemory(config.success.levelGte ?? null);
   const stuck = new StuckDetector(scale);
 
-  console.log(`游戏 ${config.appId}，目标 ${config.goalId}（${config.goalName}）：升到 ${target} 级。上限：${maxSteps} 步 / $${maxCostUsd} / ${maxMinutes} 分钟。后端：${backend.name}`);
+  const multi = config.steps.length > 1;
+  const stepLine = (s: (typeof config.steps)[number]) => `${describeSuccess(s.success)}${s.act ? "" : "（不调用 AI，只等上报）"}`;
+  console.log(
+    `游戏 ${config.appId}，目标 ${config.goalId}（${config.goalName}）：${multi ? `${config.steps.length} 步` : stepLine(config.steps[0])}。上限：${maxSteps} 步 / $${maxCostUsd} / ${maxMinutes} 分钟。后端：${backend.name}`,
+  );
+  if (multi) {
+    const startText = { none: "", reload: "先刷新页面；", "new-account": "先换新号；" };
+    config.steps.forEach((s, i) => console.log(`  ${i + 1}. ${s.id}（${s.name}）：${startText[s.start]}${stepLine(s)}`));
+  }
   console.log(
     knowledge
       ? knowledge.version
@@ -151,13 +160,26 @@ async function main() {
   );
   console.log(`产物：${outDir}\n`);
 
-  const game = await openGame(config, values.profile);
-  const { page, context } = game;
+  let game = await openGame(config, values.profile);
+  let { page, context } = game;
   let reportProgress = false;
-  const signals = watchSignals(context, (r) => {
-    console.log(`    【上报】${r.type}${r.level !== null ? `：等级 ${r.level}` : ""}`);
+  const capture = capturePaths(config.steps.map((s) => s.success));
+  const onReport = (r: Report) => {
+    const vals = Object.entries(r.values ?? {}).map(([k, v]) => `${k}=${v}`);
+    console.log(`    【上报】${r.type}${r.level !== null ? `：等级 ${r.level}` : ""}${vals.length ? `（${vals.join("，")}）` : ""}`);
     if (memory.observeReport(r)) reportProgress = true;
-  });
+  };
+  const signals = watchSignals(context, onReport, capture);
+  /** 当前这一步从第几条上报开始 */
+  let stepReportStart = 0;
+  const judgeStep = () =>
+    judge(
+      config.success,
+      signals.reports.filter((r) => r.account === signals.account),
+      signals.reports.slice(stepReportStart),
+    );
+  /** 成功条件已经有结果（成功或失败） */
+  const decided = () => judgeStep() !== null;
   /** 已经归到某一步的上报条数 */
   let reportsTaken = 0;
   const takeEvents = () => {
@@ -167,12 +189,14 @@ async function main() {
   };
 
   // 页面守卫：新开的窗口直接关掉
-  context.on("page", (p) => {
-    if (p !== page) {
-      console.log(`    【守卫】关闭弹出窗口 ${p.url()}`);
-      p.close().catch(() => {});
-    }
-  });
+  const guardPopups = () =>
+    context.on("page", (p) => {
+      if (p !== page) {
+        console.log(`    【守卫】关闭弹出窗口 ${p.url()}`);
+        p.close().catch(() => {});
+      }
+    });
+  guardPopups();
   const gameUrl = new URL(config.url);
   const onGame = () => {
     const u = new URL(page.url());
@@ -186,7 +210,15 @@ async function main() {
     stopRequested = true;
     console.log("\n收到 Ctrl+C，这一步做完后停止（再按一次立即退出）");
   });
-  context.on("close", () => (closed = true));
+  /** 换新号时系统自己关浏览器，不算「浏览器被关闭」 */
+  let switching = false;
+  const watchClose = () => {
+    const ctx = context;
+    ctx.on("close", () => {
+      if (ctx === context && !switching) closed = true;
+    });
+  };
+  watchClose();
 
   let notes: string[] = [];
   let cost = 0;
@@ -204,7 +236,65 @@ async function main() {
   let frame = await waitStable(page);
   const nameOf = (n: number) => String(n).padStart(4, "0");
 
-  const writeStep = (n: number, data: object) => writeFile(join(outDir, `${nameOf(n)}.json`), JSON.stringify(data, null, 2));
+  const writeStep = (n: number, data: object) =>
+    writeFile(join(outDir, `${nameOf(n)}.json`), JSON.stringify({ goalStep: config.steps[config.stepIndex].id, ...data }, null, 2));
+
+  // ── 分步目标：每一步的起点和结果 ──
+  let stepStartedAt = startedAt;
+  let stepStartStep = 0;
+  let stepStartCost = 0;
+  const stepResults: { id: string; name: string; ok: boolean; reason: string; steps: number; minutes: number; costUsd: number }[] = [];
+  const stepTag = () => `第 ${config.stepIndex + 1}/${config.steps.length} 步「${config.steps[config.stepIndex].name}」`;
+  const finishStep = (ok: boolean, reason: string) => {
+    stepResults.push({
+      id: config.steps[config.stepIndex].id,
+      name: config.steps[config.stepIndex].name,
+      ok,
+      reason,
+      steps: step - stepStartStep,
+      minutes: Math.round(((Date.now() - stepStartedAt) / 60000) * 10) / 10,
+      costUsd: Math.round((cost - stepStartCost) * 10000) / 10000,
+    });
+    if (multi) console.log(`    【步骤】${stepTag()} ${reason}`);
+  };
+
+  /** 进入第 i 步：换配置，按 start 刷新页面或换新号 */
+  const enterStep = async (i: number) => {
+    const prev = config.steps[config.stepIndex];
+    config = stepConfig(config, i);
+    const st = config.steps[i];
+    memory.targetLevel = config.success.levelGte ?? null;
+    stepReportStart = signals.reports.length;
+    let how = "";
+    if (st.start === "reload") {
+      how = "系统刚刚刷新了页面（同一账号重新登录）。";
+      console.log("    【步骤】刷新页面");
+      await page.reload({ waitUntil: "domcontentloaded" }).catch(() => {});
+    } else if (st.start === "new-account") {
+      how = "系统刚刚换了一个全新的账号重新打开游戏，之前的进度都不在这个账号上。";
+      console.log("    【步骤】换新号：关掉浏览器，用全新的浏览器重新打开游戏");
+      switching = true;
+      await game.close().catch(() => {});
+      nextAccount(signals);
+      memory.newAccount();
+      stepReportStart = signals.reports.length;
+      game = await openGame(config); // 不用 --profile：全新的浏览器就是新账号
+      ({ page, context } = game);
+      watchSignals(context, onReport, capture, signals);
+      guardPopups();
+      watchClose();
+      switching = false;
+    }
+    stepStartedAt = Date.now();
+    stepStartStep = step;
+    stepStartCost = cost;
+    loadingSkipMs = 0;
+    replayWaitMs = 0;
+    stuck.progress(step);
+    notes.push(`第 ${config.stepIndex} 步「${prev.name}」已完成。${how}现在开始第 ${i + 1} 步「${st.name}」。`);
+    console.log(`    【步骤】开始${stepTag()}：${stepLine(st)}`);
+    frame = await waitStable(page);
+  };
 
   /** 卡住自救。返回自救后的新画面（没有执行动作时返回 null） */
   const recover = async (lvl: number, sign: StuckSign, st: Step | undefined, rec: StepRecord): Promise<Frame | null> => {
@@ -274,14 +364,34 @@ async function main() {
   for (;;) {
     const minutes = (Date.now() - startedAt) / 60000;
     if (!stopReason) {
-      if (signals.level !== null && signals.level >= target) stopReason = `成功：等级 ${signals.level}`;
-      else if (closed) stopReason = "浏览器被关闭";
+      const outcome = judgeStep();
+      const sl = config.steps[config.stepIndex].limits;
+      const stepMinutes = (Date.now() - stepStartedAt) / 60000;
+      if (outcome?.ok && config.stepIndex + 1 < config.steps.length) {
+        finishStep(true, outcome.reason);
+        await enterStep(config.stepIndex + 1);
+        continue;
+      }
+      if (outcome) {
+        finishStep(outcome.ok, outcome.reason);
+        stopReason = !multi ? outcome.reason : outcome.ok ? `成功：${config.steps.length} 步全部完成` : `${stepTag()}${outcome.reason}`;
+      } else if (closed) stopReason = "浏览器被关闭";
       else if (stopRequested) stopReason = "手动停止";
       else if (step >= maxSteps) stopReason = `达到步数上限 ${maxSteps}`;
       else if (cost >= maxCostUsd) stopReason = `达到花费上限 $${maxCostUsd}`;
       else if (minutes >= maxMinutes) stopReason = `达到时间上限 ${maxMinutes} 分钟`;
+      else if (sl.maxSteps !== undefined && step - stepStartStep >= sl.maxSteps) stopReason = `${stepTag()}达到步数上限 ${sl.maxSteps}`;
+      else if (sl.maxCostUsd !== undefined && cost - stepStartCost >= sl.maxCostUsd) stopReason = `${stepTag()}达到花费上限 $${sl.maxCostUsd}`;
+      else if (sl.maxMinutes !== undefined && stepMinutes >= sl.maxMinutes) stopReason = `${stepTag()}达到时间上限 ${sl.maxMinutes} 分钟`;
+      if (stopReason && !outcome) finishStep(false, stopReason);
     }
     if (stopReason) break;
+
+    // 不调用 AI 的目标：只等上报
+    if (!config.act) {
+      await page.waitForTimeout(REPLAY_POLL_MS).catch(() => {});
+      continue;
+    }
 
     // 页面守卫：离开游戏地址就拉回来
     if (!onGame()) {
@@ -331,7 +441,7 @@ async function main() {
 
     // ── 回放脚本：对上了就直接执行，不问 AI ──
     if (replayer && !replayer.finished) {
-      const stopNow = () => closed || stopRequested || (signals.level !== null && signals.level >= target);
+      const stopNow = () => closed || stopRequested || decided();
       const pick = replayer.pick(hash);
       if (pick) {
         const { step: rs, index } = pick;
@@ -508,7 +618,7 @@ async function main() {
     if (action && verdict.ok) {
       try {
         macro = await act(page, action, {
-          shouldStop: () => closed || stopRequested || (signals.level !== null && signals.level >= target),
+          shouldStop: () => closed || stopRequested || decided(),
         });
       } catch (err) {
         verdict = { ok: false, reason: `执行失败：${(err as Error).message}` };
@@ -593,6 +703,8 @@ async function main() {
     stopReason,
     knowledge: knowledge ? { version: knowledge.version } : null,
     replay: replay ? { builtAt: replay.builtAt, steps: replay.steps.length, reached: replayer!.pos } : null,
+    /** 每一步的结果（没写 steps 的目标只有一步） */
+    goalSteps: stepResults,
     reports: signals.reports,
   };
   await writeFile(join(outDir, "run.json"), JSON.stringify(summary, null, 2));

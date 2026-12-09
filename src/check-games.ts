@@ -1,0 +1,93 @@
+/**
+ * 检查所有游戏配置（games/*.yaml），以及编辑器用的 games/schema.json 是不是最新的。
+ *
+ * 用法：
+ *   npm run check-games            检查；有错误或 schema.json 过期时退出码为 1
+ *   npm run schema                 重新生成 games/schema.json（改了 config.ts 里的 schema 之后运行）
+ *
+ * 错误：yaml 语法、不认识的键、类型不对、appId 和文件名不一致、目标展开失败。
+ * 警告（不影响退出码）：写了和默认值相同的项，可以删掉。
+ */
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { LineCounter, parseDocument } from "yaml";
+import { DEFAULTS, GAMES_DIR, gameJsonSchema, goalConfig, parseGame, stepConfig } from "./config.js";
+
+const SCHEMA_FILE = join(GAMES_DIR, "schema.json");
+
+/** 写了和默认值相同的项：返回「行号 路径 = 值」 */
+function defaultWarnings(text: string, file: string): string[] {
+  const lineCounter = new LineCounter();
+  const doc = parseDocument(text, { lineCounter });
+  const raw = doc.toJS() ?? {};
+  const out: string[] = [];
+  const check = (path: (string | number)[], value: unknown, def: unknown) => {
+    if (value === undefined || JSON.stringify(value) !== JSON.stringify(def)) return;
+    const node = doc.getIn(path, true) as { range?: number[] } | undefined;
+    const line = node?.range ? `:${lineCounter.linePos(node.range[0]).line}` : "";
+    out.push(`${file}${line} ${path.join(".")} = ${JSON.stringify(value)}：和默认值相同，可以不写`);
+  };
+  const each = (path: (string | number)[], obj: unknown, defs: Record<string, unknown>) => {
+    if (!obj || typeof obj !== "object") return;
+    for (const [k, d] of Object.entries(defs)) check([...path, k], (obj as Record<string, unknown>)[k], d);
+  };
+  each(["model"], raw.model, DEFAULTS.model);
+  each(["browser"], raw.browser, DEFAULTS.browser);
+  for (const [goalId, goal] of Object.entries<any>(raw.goals ?? {})) {
+    each(["goals", goalId], goal, DEFAULTS.goal);
+    each(["goals", goalId, "limits"], goal?.limits, DEFAULTS.limits);
+    (goal?.steps ?? []).forEach((st: unknown, i: number) => each(["goals", goalId, "steps", i], st, DEFAULTS.step));
+  }
+  return out;
+}
+
+async function main() {
+  const write = process.argv.includes("--write-schema");
+  const schemaText = JSON.stringify(gameJsonSchema(), null, 2) + "\n";
+  if (write) {
+    await writeFile(SCHEMA_FILE, schemaText);
+    console.log(`已生成 games/schema.json`);
+  }
+
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const files = (await readdir(GAMES_DIR)).filter((f) => f.endsWith(".yaml") && !f.startsWith("_")).sort();
+  for (const f of files) {
+    const file = `games/${f}`;
+    const text = await readFile(join(GAMES_DIR, f), "utf8");
+    const { game, errors: errs } = parseGame(text, file);
+    if (!game) {
+      errors.push(...errs);
+      continue;
+    }
+    const appId = f.replace(/\.yaml$/, "");
+    if (game.appId !== appId) errors.push(`${file} appId 是 ${game.appId}，和文件名不一致`);
+    let steps = 0;
+    for (const goalId of Object.keys(game.goals)) {
+      try {
+        const base = goalConfig(game, goalId);
+        base.steps.forEach((_, i) => stepConfig(base, i));
+        steps += base.steps.length;
+      } catch (err) {
+        errors.push(`${file} goals.${goalId}：展开失败：${(err as Error).message}`);
+      }
+    }
+    warnings.push(...defaultWarnings(text, file));
+    console.log(`✓ ${file}：${Object.keys(game.goals).length} 个目标，共 ${steps} 步`);
+  }
+
+  if (!write) {
+    const current = await readFile(SCHEMA_FILE, "utf8").catch(() => "");
+    if (current !== schemaText) errors.push("games/schema.json 不是最新的：运行 npm run schema");
+  }
+
+  for (const w of warnings) console.log(`⚠ ${w}`);
+  for (const e of errors) console.log(`✗ ${e}`);
+  console.log(`\n${files.length} 个配置，${errors.length} 个错误，${warnings.length} 个警告`);
+  process.exit(errors.length ? 1 : 0);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

@@ -6,7 +6,9 @@
     "start": "tsx src/main.ts",
     "knowledge": "tsx src/build-knowledge.ts",
     "report": "tsx src/report.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check-games": "tsx src/check-games.ts",
+    "schema": "tsx src/check-games.ts --write-schema"
   },
   "dependencies": {
     "playwright": "^1.65.2",

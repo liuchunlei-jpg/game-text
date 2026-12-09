@@ -23,9 +23,32 @@ npm install
 
 - 游戏设置：网址、模型、视口、付费拦截关键词
 - 提示词 `hints`：这款游戏特有的玩法说明，所有目标共用
-- 目标 `goals`：key 是 goalId，每个目标有名字、给 AI 的描述、成功条件、上限，也可以有只属于它的 `hints`
+- 目标 `goals`：key 是 goalId，每个目标有名字、给 AI 的描述、成功条件、上限，也可以有只属于它的 `hints`；`act: false` 表示不调用 AI，只打开游戏等上报
+- 分步目标：不写 `text` + `success`，改写 `steps`，一局里按顺序做完；每步有 `id`、`name`、`text`、`success`，可选 `act`、`hints`、自己的 `limits`，以及开始前系统先做的 `start`：`reload`（刷新页面，同一账号再登录）或 `new-account`（关掉浏览器，用全新的浏览器换新号）
 
-现在有 `games/arifure.yaml`，目标只有 `levelup`（升到 2 级）。
+成功条件 `success` 只看浏览器发出的平台上报，写了的几项要同时满足（至少写 `levelGte`、`events`、`stepEvents`、`changed` 中的一项）：
+
+| 字段 | 意思 | 从哪开始算 | 例 |
+|---|---|---|---|
+| `levelGte` | 上报的角色等级达到 | 当前账号 | `2` |
+| `events` | 这些上报都出现过 | 当前账号 | `[g_milestone]` |
+| `stepEvents` | 这些上报都出现过 | 这一步开始 | `[g_login]`（刷新后） |
+| `changed` | 上报里这个字段出现过两个不同的值 | 当前账号 | `payload.game_server_id` |
+| `forbid` | 出现就判失败并停止 | 这一步开始 | `[g_createrole]` |
+
+### 写法约定
+
+`npm run check-games` 会检查这些；字段的完整说明在 `games/schema.json`（yaml 第一行的 `# yaml-language-server: $schema=./schema.json` 让 VS Code 的 YAML 插件补全、悬停说明、标红写错的键）。
+
+- 不认识的键直接报错（拼错 `limits`、`viewport` 不会再被悄悄忽略），报错带行号
+- goalId、步骤 id 用小写字母、数字，`-` 连接，比如 `switch-server`
+- 和默认值一样的不写（`check-games` 会提示）
+- 游戏 `hints` 只写这款游戏的玩法，每条一行 `- `
+- `text` 只写这一步 / 这个目标要达成什么；按引导走、领奖励、不付费这些通用规矩已经在 system 提示词里，不要重复
+- 注释只写这款游戏、这一步特有的原因；字段是什么意思不在 yaml 里解释
+- 改了 `src/config.ts` 里的 schema 要运行 `npm run schema` 重新生成 `games/schema.json`
+
+`games/arifure.yaml` 有两个目标：`levelup`（升到 2 级），和 `tracking`（TestHub 打点校验全流程，8 步：创角 → 完成第一个任务 → 升级 → 刷新 → 切换服 → 换新号注册不创角 → 刷新 → 刷新后创角；支付那步先注释掉了）。
 
 ## 两个命令
 
@@ -85,12 +108,15 @@ npm start -- arifure levelup             # 线上：自动玩，跨局知识只�
 |---|---|
 | `npx tsx src/compare.ts <appId> <goalId> <局的目录>` | 用别的模型回放一局，逐帧对比决策、速度和用量 |
 | `npm run typecheck` | 类型检查 |
+| `npm run check-games` | 检查所有游戏配置，以及 `games/schema.json` 是不是最新的 |
+| `npm run schema` | 重新生成 `games/schema.json` |
 
 ## 目录
 
 ```
 AGENT_PLAN.md          方案、实测记录、里程碑
 games/<appId>.yaml     每款游戏一份配置：设置、提示词、目标
+games/schema.json      配置的 JSON Schema（编辑器用，由 npm run schema 生成）
 knowledge/<appId>/     跨局知识，跑局时只读
   manifest.json        版本、每个目标的来源局
   screens.json         界面库（所有目标共用）
@@ -102,14 +128,16 @@ knowledge/<appId>/     跨局知识，跑局时只读
 sessions/<appId>/<goalId>/   正式运行的局（不提交）
 src/
   main.ts              主循环
-  config.ts            读游戏配置，按 goalId 展开
+  config.ts            游戏配置的 schema、读配置（报错带行号），按 goalId / 步骤展开
+  check-games.ts       检查所有游戏配置、生成 games/schema.json
   brain.ts             提示词、调用 Claude、把输出换成动作
   schema.ts            模型每一步的输出结构
   browser.ts           打开游戏、执行动作
   frames.ts            等画面稳定、帧差、标注图
   macro.ts             连续点击（剧情对话、战斗）
   guard.ts             硬规则守卫：付费拦截、坐标越界
-  signals.ts           旁听平台上报（等级、金币、钻石）
+  signals.ts           旁听平台上报（等级、金币、钻石、成功条件要看的字段）
+  success.ts           成功条件判定
   stuck.ts             卡住检测和逐级自救
   hash.ts              画面指纹（dHash）
   memory/run.ts        本局记忆

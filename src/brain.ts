@@ -96,7 +96,7 @@ export function userPrompt(config: Config, sit: Situation = {}): string {
     if (sit.state?.length) parts.push(`[状态]\n${sit.state.join("\n")}`);
     else if (sit.level !== undefined) {
       parts.push(
-        `[当前等级]\n${sit.level ?? "未知"}（来自平台上报，画面上看不到等级，不用去找；目标是 ${config.success.levelGte} 级）`,
+        `[当前等级]\n${sit.level ?? "未知"}（来自平台上报，画面上看不到等级，不用去找${config.success.levelGte !== undefined ? `；目标是 ${config.success.levelGte} 级` : ""}）`,
       );
     }
     if (episodes.length) parts.push(`[阶段总结]\n${episodes.join("\n")}`);

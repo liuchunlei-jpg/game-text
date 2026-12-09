@@ -47,7 +47,15 @@ export class RunMemory {
   /** 本局见过的界面规范名 */
   seenScreens = new Set<string>();
 
-  constructor(private readonly targetLevel: number) {}
+  /** targetLevel：成功条件里的等级（没有等级条件时为 null） */
+  constructor(public targetLevel: number | null) {}
+
+  /** 换新号：等级、货币从头算 */
+  newAccount(): void {
+    this.level = null;
+    this.gold = null;
+    this.diamond = null;
+  }
 
   /** 新的上报到达；返回 true 表示是本局第一次出现的上报类型或等级提升（算"有进展"） */
   observeReport(r: Report): boolean {
@@ -96,7 +104,7 @@ export class RunMemory {
   /** [状态] 段：上报得到的数值、出现过的上报、子目标 */
   stateLines(): string[] {
     const lines = [
-      `等级 ${this.level ?? "未知"}（目标 ${this.targetLevel} 级）` +
+      `等级 ${this.level ?? "未知"}${this.targetLevel !== null ? `（目标 ${this.targetLevel} 级）` : ""}` +
         (this.gold !== null ? `｜金币 ${this.gold}` : "") +
         (this.diamond !== null ? `｜钻石 ${this.diamond}` : "") +
         "。这些数值来自平台上报，画面上不一定看得到，不用去找。",
