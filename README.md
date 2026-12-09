@@ -56,7 +56,8 @@ npm install
 npm run knowledge -- arifure levelup     # 本地：清空这个目标的 runs/ → 跑 3 局 → 生成跨局知识
 npm run knowledge -- arifure --no-play   # 本地：不跑局，用所有目标现有的局重新生成（调整生成逻辑时用）
 npm run knowledge -- arifure --replay-only  # 本地：只重新生成回放脚本（不调用 AI，其他知识不变）
-npm start -- arifure levelup             # 线上：自动玩，跨局知识只读
+npm start -- arifure levelup             # 线上：自动玩一局，跨局知识只读
+npm run verify -- arifure levelup --runs 3  # 线上：验证，跑 N 局（默认 1）→ 最终报告
 ```
 
 目录按 appId → goalId 分：
@@ -72,6 +73,7 @@ npm start -- arifure levelup             # 线上：自动玩，跨局知识只�
 
 有这个目标的回放脚本时，先按脚本走，不调用 AI。脚本按 step 分段，每进入一个 step 换成它的那一段（没有这一段的 step 全程问 AI）：画面指纹对上脚本的当前步（或往后 2 步，或重试刚做过的上一步）就执行；
 对不上就等画面变过来（第一步前最多 60 秒，之后每步最多 15 秒），等不到才交给 AI 看截图决定；AI 做完画面回到脚本里，就接着回放。
+一段脚本走完了、成功条件还没满足时，先等上报最多 10 秒（平台上报常比画面晚几秒），等不到才交给 AI。
 所以正常情况下 AI 调用是 0 次，一旦调用了 AI，就说明这一局和以前的成功局不一样了。
 
 参数：`--max-steps N`、`--max-cost USD` 覆盖配置里的上限；`--no-knowledge` 不用跨局知识（做对比用）；`--no-replay` 不回放，每步都问 AI；
@@ -86,6 +88,21 @@ npm start -- arifure levelup             # 线上：自动玩，跨局知识只�
 | `NNNN.json` | 这一步的完整上下文、决策、执行结果、画面指纹 |
 | `run.json` | 总结：appId、goalId、用途、知识版本、回放脚本、步数、AI 调用次数、回放步数、花费、停止原因、平台上报 |
 | `memory.json` | 本局记忆：每步记录、子目标、阶段总结 |
+
+### npm run verify：验证
+
+用当前知识（只读）跑一个目标 N 局，每局一个新账号，汇总成最终报告。产物在 `sessions/<appId>/<goalId>/<时间>-verify/`：
+每一局的目录（和 `npm start` 的局一样）、`summary.json`（机器可读）、`report.html`（最终报告）。
+
+报告从上到下：
+- **结论**：完成 / 未完成（x/N 局完成），N 局全部完成才算完成
+- **异常提示**：有回放脚本的步骤调用了 AI，说明画面和预训练时不一样，游戏可能更新了，附上调用 AI 的那几帧截图
+- **每一步**：每局通过没有、用的是回放还是 AI
+- **每一局**：每一步的结果、用量、看到的平台上报
+
+步骤标签来自 `knowledge/<appId>/<goalId>/status.json`（预训练生成，见 [docs/pretrain-verify.md](docs/pretrain-verify.md)）：标成"需要 AI"的步骤调用 AI 不算异常。
+没有这个文件时所有步骤都按"可回放"处理。参数：`--max-steps`、`--max-cost` 传给每一局；`--report <验证目录>` 只重新生成报告。
+按 Ctrl+C 当前这一局照常收尾，不再跑后面的局，照常写报告。
 
 ### npm run knowledge：生成跨局知识
 
@@ -126,8 +143,9 @@ knowledge/<appId>/     跨局知识，跑局时只读
   facts.json           经验（所有目标共用）
   <goalId>/
     route.json         这个目标的通关路线
+    replay.json        回放脚本（按 step 分段）
     runs/              生成知识用的最近一批局
-sessions/<appId>/<goalId>/   正式运行的局（不提交）
+sessions/<appId>/<goalId>/   正式运行的局、验证目录 <时间>-verify/（不提交）
 src/
   main.ts              主循环
   config.ts            游戏配置的 schema、读配置（报错带行号），按 goalId / 步骤展开
@@ -145,4 +163,7 @@ src/
   memory/run.ts        本局记忆
   memory/knowledge.ts  跨局知识（读取、生成用的操作）
   build-knowledge.ts   生成跨局知识（本地运行）
+  replay.ts            回放脚本：生成（按 step 对齐成功局）、按脚本执行
+  verify.ts            验证：跑 N 局，汇总成最终报告
+  report.ts            每局的 HTML 回放
 ```

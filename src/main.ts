@@ -12,6 +12,7 @@
  *   --no-knowledge            不用跨局知识（knowledge/<appId>/），用来对比；也不回放
  *   --no-replay               不按回放脚本（knowledge/<appId>/<goalId>/replay.json）执行，每步都问 AI，用来对比
  *   --for-knowledge           这一局是给生成知识用的：产物写到 knowledge/<appId>/<goalId>/runs/（由 build-knowledge.ts 传入）
+ *   --out <目录>              这一局的目录建在这个目录下（由 verify.ts 传入，多局放在同一个验证目录里）
  *
  * 跨局知识只读：由 build-knowledge.ts 从存档离线生成，跑局时不写回。
  * 正式运行时，有回放脚本就先按脚本走（不调用 AI），对不上才问 AI；给生成知识用的局不回放。
@@ -58,6 +59,8 @@ const REPLAY_FIRST_WAIT_MS = 60_000;
 const REPLAY_WAIT_MS = 15_000;
 /** 回放等待时多久看一次画面 */
 const REPLAY_POLL_MS = 1000;
+/** 一段回放走完、成功条件还没满足时，先等上报这么久再交给 AI：平台上报常比画面晚几秒到 */
+const REPLAY_END_WAIT_MS = 10_000;
 
 function timestamp(d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, "0");
@@ -98,6 +101,7 @@ async function main() {
       "no-knowledge": { type: "boolean", default: false },
       "no-replay": { type: "boolean", default: false },
       "for-knowledge": { type: "boolean", default: false },
+      out: { type: "string" },
     },
   });
   const [appId, goalId] = positionals;
@@ -114,10 +118,12 @@ async function main() {
 
   const backend = makeBackend(config);
   const purpose = values["for-knowledge"] ? "knowledge" : "online";
-  const outDir =
-    purpose === "knowledge"
-      ? join(ROOT_DIR, "knowledge", config.appId, config.goalId, "runs", `${timestamp()}-run`)
-      : join(ROOT_DIR, "sessions", config.appId, config.goalId, `${timestamp()}-run`);
+  const parentDir = values.out
+    ? resolve(values.out)
+    : purpose === "knowledge"
+      ? join(ROOT_DIR, "knowledge", config.appId, config.goalId, "runs")
+      : join(ROOT_DIR, "sessions", config.appId, config.goalId);
+  const outDir = join(parentDir, `${timestamp()}-run`);
   await mkdir(outDir, { recursive: true });
   const startedAt = Date.now();
 
@@ -238,6 +244,8 @@ async function main() {
   /** 回放：为了等下一步，已经等了多久；等满了就交给 AI，直到画面再次对上脚本 */
   let replayWaitMs = 0;
   let replayGaveUp = false;
+  /** 这一段回放走完后，已经等过上报了 */
+  let replayEndWaited = false;
   let step = 0;
   let stopReason = "";
   /** 连续跳过加载画面的累计等待 */
@@ -252,7 +260,26 @@ async function main() {
   let stepStartedAt = startedAt;
   let stepStartStep = 0;
   let stepStartCost = 0;
-  const stepResults: { id: string; name: string; ok: boolean; reason: string; steps: number; minutes: number; costUsd: number }[] = [];
+  let stepStartLlm = 0;
+  let stepStartReplay = 0;
+  /** 这一步里调用了 AI 的帧（验证报告用：可回放的步骤调用了 AI，说明游戏可能更新了） */
+  let stepAiFrames: { frame: number; screen: string }[] = [];
+  const stepResults: {
+    id: string;
+    name: string;
+    ok: boolean;
+    reason: string;
+    steps: number;
+    minutes: number;
+    costUsd: number;
+    llmCalls: number;
+    replaySteps: number;
+    /** 这一步有没有回放脚本 */
+    hasReplay: boolean;
+    aiFrames: { frame: number; screen: string }[];
+    /** 这一步期间收到的平台上报（类型，按时间顺序） */
+    events: string[];
+  }[] = [];
   const stepTag = () => `第 ${config.stepIndex + 1}/${config.steps.length} 步「${config.steps[config.stepIndex].name}」`;
   const finishStep = (ok: boolean, reason: string) => {
     stepResults.push({
@@ -263,6 +290,11 @@ async function main() {
       steps: step - stepStartStep,
       minutes: Math.round(((Date.now() - stepStartedAt) / 60000) * 10) / 10,
       costUsd: Math.round((cost - stepStartCost) * 10000) / 10000,
+      llmCalls: llmCalls - stepStartLlm,
+      replaySteps: replaySteps - stepStartReplay,
+      hasReplay: replayer !== null,
+      aiFrames: stepAiFrames,
+      events: signals.reports.slice(stepReportStart).map((r) => r.type),
     });
     if (multi) console.log(`    【步骤】${stepTag()} ${reason}`);
   };
@@ -297,10 +329,14 @@ async function main() {
     stepStartedAt = Date.now();
     stepStartStep = step;
     stepStartCost = cost;
+    stepStartLlm = llmCalls;
+    stepStartReplay = replaySteps;
+    stepAiFrames = [];
     loadingSkipMs = 0;
     replayer = replayerFor(i);
     replayWaitMs = 0;
     replayGaveUp = false;
+    replayEndWaited = false;
     stuck.progress(step);
     notes.push(`第 ${config.stepIndex} 步「${prev.name}」已完成。${how}现在开始第 ${i + 1} 步「${st.name}」。`);
     console.log(`    【步骤】开始${stepTag()}：${stepLine(st)}`);
@@ -549,6 +585,42 @@ async function main() {
       }
     }
 
+    // ── 这一段回放走完了，成功条件还没满足：上报常比画面晚几秒，先等一会儿，等不到再交给 AI ──
+    if (replayer?.finished && !replayEndWaited) {
+      replayEndWaited = true;
+      const t0 = Date.now();
+      while (Date.now() - t0 < REPLAY_END_WAIT_MS && !closed && !stopRequested && !decided()) {
+        await page.waitForTimeout(REPLAY_POLL_MS).catch(() => {});
+      }
+      const waited = Date.now() - t0;
+      const found = decided();
+      autoSteps += 1;
+      const cur = await waitStable(page);
+      const secs = (waited / 1000).toFixed(1);
+      const result = found ? `等了 ${secs} 秒，等到了上报` : `等了 ${secs} 秒没等到上报，交给 AI`;
+      const rec: StepRecord = {
+        step,
+        auto: "replay",
+        screen: knowledge?.identify(hash)?.entry.name ?? "（未知画面）",
+        screenType: "unknown",
+        actType: "wait",
+        x: null,
+        y: null,
+        action: "回放脚本走完了，等上报",
+        target: "回放",
+        expect: "",
+        result,
+        bigChange: (await frameDiff(frame, cur)) >= BIG_CHANGE,
+        expectMet: "unknown",
+        events: takeEvents(),
+      };
+      memory.add(rec);
+      console.log(`#${name} [replay] 回放脚本走完了，系统等上报 | ${result}`);
+      await writeStep(step, { step, auto: "replay", hash, replay: { end: true, waitedMs: waited, found }, record: rec });
+      frame = cur;
+      continue;
+    }
+
     // ── 组装记忆，问 AI ──
     const cands: Match[] = knowledge?.candidates(hash) ?? [];
     const match = cands[0] ?? null;
@@ -660,6 +732,7 @@ async function main() {
       note: verdict.ok ? undefined : `被拦截：${verdict.reason}`,
     };
     memory.add(rec);
+    stepAiFrames.push({ frame: step, screen });
 
     const secs = decision ? (decision.ms / 1000).toFixed(1) : "-";
     const met = st ? { yes: "✓", no: "✗", unknown: "?" }[st.prevExpectMet] : "";
