@@ -1,0 +1,474 @@
+{
+  "appId": "hotd",
+  "goalId": "levelup",
+  "purpose": "knowledge",
+  "backend": "cli",
+  "model": "claude-opus-5-5",
+  "shot": {
+    "width": 750,
+    "height": 1334
+  },
+  "startedAt": "2026-12-09T07:56:27.101Z",
+  "minutes": 10.8,
+  "steps": 55,
+  "llmCalls": 55,
+  "autoSteps": 0,
+  "replaySteps": 0,
+  "costUsd": 2.3795,
+  "level": 3,
+  "stopReason": "成功：等级 3",
+  "knowledge": {
+    "version": null
+  },
+  "replay": null,
+  "goalSteps": [
+    {
+      "id": "levelup",
+      "name": "升级",
+      "ok": true,
+      "reason": "成功：等级 3",
+      "steps": 55,
+      "minutes": 10.8,
+      "costUsd": 2.3795,
+      "llmCalls": 55,
+      "replaySteps": 0,
+      "hasReplay": false,
+      "aiFrames": [
+        {
+          "frame": 1,
+          "screen": "G123加载画面"
+        },
+        {
+          "frame": 2,
+          "screen": "游戏资源加载"
+        },
+        {
+          "frame": 3,
+          "screen": "关卡开场剧情信件"
+        },
+        {
+          "frame": 4,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 5,
+          "screen": "战斗-St.1廃校1-角色台词"
+        },
+        {
+          "frame": 6,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 7,
+          "screen": "战斗-スキル選択"
+        },
+        {
+          "frame": 8,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 9,
+          "screen": "战斗-スキル選択"
+        },
+        {
+          "frame": 10,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 11,
+          "screen": "战斗-スキル選択"
+        },
+        {
+          "frame": 12,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 13,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 14,
+          "screen": "战斗-スキル選択"
+        },
+        {
+          "frame": 15,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 16,
+          "screen": "战斗-スキル選択"
+        },
+        {
+          "frame": 17,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 18,
+          "screen": "战斗-スキル選択"
+        },
+        {
+          "frame": 19,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 20,
+          "screen": "战斗-スキル選択"
+        },
+        {
+          "frame": 21,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 22,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 23,
+          "screen": "战斗-スキル選択"
+        },
+        {
+          "frame": 24,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 25,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 26,
+          "screen": "战斗-スキル選択"
+        },
+        {
+          "frame": 27,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 28,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 29,
+          "screen": "战斗-スキル選択"
+        },
+        {
+          "frame": 30,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 31,
+          "screen": "战斗-スキル選択"
+        },
+        {
+          "frame": 32,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 33,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 34,
+          "screen": "战斗-スキル選択"
+        },
+        {
+          "frame": 35,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 36,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 37,
+          "screen": "战斗-スキル選択"
+        },
+        {
+          "frame": 38,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 39,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 40,
+          "screen": "战斗-スキル選択"
+        },
+        {
+          "frame": 41,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 42,
+          "screen": "战斗-スキル選択"
+        },
+        {
+          "frame": 43,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 44,
+          "screen": "战斗-スキル選択"
+        },
+        {
+          "frame": 45,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 46,
+          "screen": "战斗-スキル選択"
+        },
+        {
+          "frame": 47,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 48,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 49,
+          "screen": "战斗-スキル選択"
+        },
+        {
+          "frame": 50,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 51,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 52,
+          "screen": "战斗-スキル選択"
+        },
+        {
+          "frame": 53,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 54,
+          "screen": "战斗-St.1廃校1"
+        },
+        {
+          "frame": 55,
+          "screen": "战斗-St.1廃校1"
+        }
+      ],
+      "events": [
+        "p_register",
+        "g_init",
+        "p_game_loaded",
+        "g_register",
+        "misc_auxin_clicks",
+        "g_createrole",
+        "misc_gtm_createrole",
+        "misc_auxin_clicks",
+        "misc_auxin_clicks",
+        "g_heartbeat",
+        "g_active",
+        "misc_auxin_clicks",
+        "misc_auxin_clicks",
+        "misc_auxin_clicks",
+        "g_heartbeat",
+        "g_heartbeat",
+        "g_heartbeat",
+        "g_milestone",
+        "g_milestone",
+        "g_levelup",
+        "g_levelup"
+      ]
+    }
+  ],
+  "reports": [
+    {
+      "t": "2026-12-09T07:56:29.315Z",
+      "type": "p_register",
+      "level": null,
+      "exp": null,
+      "gold": null,
+      "diamond": null,
+      "account": 1
+    },
+    {
+      "t": "2026-12-09T07:56:29.720Z",
+      "type": "g_init",
+      "level": null,
+      "exp": null,
+      "gold": null,
+      "diamond": null,
+      "account": 1
+    },
+    {
+      "t": "2026-12-09T07:56:29.845Z",
+      "type": "p_game_loaded",
+      "level": null,
+      "exp": null,
+      "gold": null,
+      "diamond": null,
+      "account": 1
+    },
+    {
+      "t": "2026-12-09T07:56:40.726Z",
+      "type": "g_register",
+      "level": 0,
+      "exp": "0",
+      "gold": null,
+      "diamond": null,
+      "account": 1
+    },
+    {
+      "t": "2026-12-09T07:56:50.289Z",
+      "type": "misc_auxin_clicks",
+      "level": null,
+      "exp": null,
+      "gold": null,
+      "diamond": null,
+      "account": 1
+    },
+    {
+      "t": "2026-12-09T07:56:55.537Z",
+      "type": "g_createrole",
+      "level": 1,
+      "exp": "0",
+      "gold": null,
+      "diamond": null,
+      "account": 1
+    },
+    {
+      "t": "2026-12-09T07:56:55.723Z",
+      "type": "misc_gtm_createrole",
+      "level": null,
+      "exp": null,
+      "gold": null,
+      "diamond": null,
+      "account": 1
+    },
+    {
+      "t": "2026-12-09T07:57:10.287Z",
+      "type": "misc_auxin_clicks",
+      "level": null,
+      "exp": null,
+      "gold": null,
+      "diamond": null,
+      "account": 1
+    },
+    {
+      "t": "2026-12-09T07:57:30.289Z",
+      "type": "misc_auxin_clicks",
+      "level": null,
+      "exp": null,
+      "gold": null,
+      "diamond": null,
+      "account": 1
+    },
+    {
+      "t": "2026-12-09T07:57:40.786Z",
+      "type": "g_heartbeat",
+      "level": null,
+      "exp": null,
+      "gold": null,
+      "diamond": null,
+      "account": 1
+    },
+    {
+      "t": "2026-12-09T07:57:40.908Z",
+      "type": "g_active",
+      "level": null,
+      "exp": null,
+      "gold": null,
+      "diamond": null,
+      "account": 1
+    },
+    {
+      "t": "2026-12-09T07:57:50.290Z",
+      "type": "misc_auxin_clicks",
+      "level": null,
+      "exp": null,
+      "gold": null,
+      "diamond": null,
+      "account": 1
+    },
+    {
+      "t": "2026-12-09T07:58:10.291Z",
+      "type": "misc_auxin_clicks",
+      "level": null,
+      "exp": null,
+      "gold": null,
+      "diamond": null,
+      "account": 1
+    },
+    {
+      "t": "2026-12-09T07:58:30.355Z",
+      "type": "misc_auxin_clicks",
+      "level": null,
+      "exp": null,
+      "gold": null,
+      "diamond": null,
+      "account": 1
+    },
+    {
+      "t": "2026-12-09T07:59:40.831Z",
+      "type": "g_heartbeat",
+      "level": null,
+      "exp": null,
+      "gold": null,
+      "diamond": null,
+      "account": 1
+    },
+    {
+      "t": "2026-12-09T08:02:40.789Z",
+      "type": "g_heartbeat",
+      "level": null,
+      "exp": null,
+      "gold": null,
+      "diamond": null,
+      "account": 1
+    },
+    {
+      "t": "2026-12-09T08:05:40.789Z",
+      "type": "g_heartbeat",
+      "level": null,
+      "exp": null,
+      "gold": null,
+      "diamond": null,
+      "account": 1
+    },
+    {
+      "t": "2026-12-09T08:07:07.282Z",
+      "type": "g_milestone",
+      "level": 1,
+      "exp": "0",
+      "gold": null,
+      "diamond": null,
+      "account": 1
+    },
+    {
+      "t": "2026-12-09T08:07:07.317Z",
+      "type": "g_milestone",
+      "level": 3,
+      "exp": "15",
+      "gold": null,
+      "diamond": null,
+      "account": 1
+    },
+    {
+      "t": "2026-12-09T08:07:07.446Z",
+      "type": "g_levelup",
+      "level": 2,
+      "exp": "15",
+      "gold": null,
+      "diamond": null,
+      "account": 1
+    },
+    {
+      "t": "2026-12-09T08:07:07.488Z",
+      "type": "g_levelup",
+      "level": 3,
+      "exp": "15",
+      "gold": null,
+      "diamond": null,
+      "account": 1
+    }
+  ]
+}

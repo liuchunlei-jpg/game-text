@@ -1,0 +1,95 @@
+{
+  "goalStep": "levelup",
+  "step": 1,
+  "level": null,
+  "frame": {
+    "stable": true,
+    "ms": 526
+  },
+  "hash": "000000000000000000000d0010b02d482d4805d00a20000000180001001e005c",
+  "match": null,
+  "situation": {
+    "recent": [],
+    "stable": true,
+    "level": null,
+    "state": [
+      "等级 未知（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。",
+      "本局已出现的平台上报：p_register、g_init"
+    ],
+    "screenHint": [],
+    "routes": [],
+    "facts": [],
+    "episodes": [],
+    "notes": []
+  },
+  "decision": {
+    "step": {
+      "screen": {
+        "name": "G123加载画面",
+        "type": "loading"
+      },
+      "summary": "G123 平台启动 logo 画面，游戏正在加载。",
+      "prevExpectMet": "unknown",
+      "dialogText": null,
+      "elements": [],
+      "stats": {
+        "level": null,
+        "stamina": null,
+        "other": []
+      },
+      "progress": "游戏刚开始加载",
+      "action": {
+        "type": "wait",
+        "x": null,
+        "y": null,
+        "toX": null,
+        "toY": null,
+        "ms": 3000,
+        "key": null,
+        "target": "加载画面",
+        "reason": "平台logo加载中",
+        "expect": "进入游戏标题或开场画面"
+      },
+      "memoryWrites": []
+    },
+    "usage": {
+      "inputTokens": 2,
+      "cacheWriteTokens": 2730,
+      "cacheReadTokens": 3212,
+      "outputTokens": 401,
+      "costUsd": 0.030755099999999997
+    },
+    "ms": 5422,
+    "attempts": 1
+  },
+  "error": null,
+  "action": {
+    "type": "wait",
+    "ms": 3000
+  },
+  "verdict": {
+    "ok": true
+  },
+  "diff": 0.6493183845075806,
+  "result": "等待完成，画面变化 64.9%",
+  "record": {
+    "step": 1,
+    "screen": "G123加载画面",
+    "screenType": "loading",
+    "actType": "wait",
+    "x": null,
+    "y": null,
+    "action": "wait 3000ms 加载画面",
+    "target": "加载画面",
+    "expect": "进入游戏标题或开场画面",
+    "result": "等待完成，画面变化 64.9%",
+    "bigChange": true,
+    "expectMet": "unknown",
+    "events": [
+      "p_register",
+      "g_init",
+      "p_game_loaded"
+    ]
+  },
+  "stuck": null
+}

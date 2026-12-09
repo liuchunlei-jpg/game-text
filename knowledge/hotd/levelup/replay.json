@@ -1,0 +1,203 @@
+{
+ "goal": "levelup",
+ "builtAt": "2026-12-09T08:07:35.793Z",
+ "segments": [
+  {
+   "goalStep": "levelup",
+   "sources": [
+    "20261209-155627-run"
+   ],
+   "steps": [
+    {
+     "screen": "关卡开场剧情信件",
+     "target": "閉じる",
+     "action": {
+      "type": "click",
+      "x": 191,
+      "y": 573
+     },
+     "hashes": [
+      "3a487d90eda0cee2c8f8cfd8eb38f589edb8ebe8e7e0a770b548f804c6daccde"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-St.1廃校1-角色台词",
+     "target": "台词对话框",
+     "action": {
+      "type": "repeat",
+      "x": 250,
+      "y": 300
+     },
+     "hashes": [
+      "7dc85d40de00df00ef06ee06267637f63fc94f016e05b724b058b2e2e4c2dcda"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "高城沙耶 技能卡",
+     "action": {
+      "type": "click",
+      "x": 186,
+      "y": 360
+     },
+     "hashes": [
+      "3cc85c88ee80dab0cf30d616d2dece19e71c9696b6103129cc48a4e2e69ace9a"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "平野コータ技能卡",
+     "action": {
+      "type": "click",
+      "x": 305,
+      "y": 360
+     },
+     "hashes": [
+      "7b585b00fe90c4c0cc0dd29cd396ce3be71c9692b6903321cc48b8e2e69ac79a"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "弾丸爆発技能卡",
+     "action": {
+      "type": "click",
+      "x": 68,
+      "y": 360
+     },
+     "hashes": [
+      "7b405f00de84dc92cf33f5fad2dace39e79c9692a6943129cc48b8e2e69ac69a",
+      "3cc05c80ff84de30ce33c2d6d29ec639e71c9696b6903321cc48b8e2e69ac698"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "爆発強化技能卡",
+     "action": {
+      "type": "click",
+      "x": 186,
+      "y": 360
+     },
+     "hashes": [
+      "3c605c38ff94998a9f39363ad2dac639e79c9696a61031a1cc48c8e2b69ae698",
+      "371c5f0cde809a939f19f70cd29ec639e79c9692b6103129cc48c8e2b69ae69a",
+      "39cc5b2cdf9cc0d8cf79c73ad2dace39b7949692a6103121cc88c8e2b69ae69a"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "爆発拡張技能卡",
+     "action": {
+      "type": "click",
+      "x": 68,
+      "y": 360
+     },
+     "hashes": [
+      "35505e20d680d632cf33f61ad6dace31e7149690b61433a5cc48c8e2b69ae69a"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "焼夷引火技能卡",
+     "action": {
+      "type": "click",
+      "x": 186,
+      "y": 360
+     },
+     "hashes": [
+      "36c45184d78493308739963ad6dac631e7149692a6103121ccc8c8e2a69ae79a",
+      "68c452cccf848b988739961ad6dac631e714b69696903189cc48c8e2a69ae698",
+      "194c5b84de84ce86c239f3d8d3dac639e79c96968694334dcc48c8e2b69ae698"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "爆発強化技能卡",
+     "action": {
+      "type": "click",
+      "x": 305,
+      "y": 360
+     },
+     "hashes": [
+      "1b105b04cf84f658ce79c29ed29ac639e71c9696b69031edccc8c8e2a69ae69a"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "徹甲破損弾技能卡",
+     "action": {
+      "type": "click",
+      "x": 186,
+      "y": 360
+     },
+     "hashes": [
+      "19205b80ef80c632ce73d2d6d29ec639e71c9696969431e1cc58c8e2b69ae69c"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "ダメージ強化技能卡",
+     "action": {
+      "type": "click",
+      "x": 68,
+      "y": 360
+     },
+     "hashes": [
+      "16a05698cf80c63acc79fabad3dac631a714969696103a25cc48c8e2b69ae79c"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "弾丸貫通技能卡",
+     "action": {
+      "type": "click",
+      "x": 186,
+      "y": 360
+     },
+     "hashes": [
+      "5dcc4e0ca694d719ce39d3fad3dac679a794969696303f21cc18c8e2a69ae69c",
+      "59185f38d7849e10ee32ea96f29ec639b79c9696869038ccc44cc8e2b69ae69e"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "爆発弾技能卡",
+     "action": {
+      "type": "click",
+      "x": 68,
+      "y": 360
+     },
+     "hashes": [
+      "1c285628fb80ce12ce39f2bad29ac631e714969286900f49ccd8e8e2b69ae69c",
+      "18c05a68fea09e36ce39c28cd29ec639e71c969286902949cc48c8e2a69ae69c"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "インフェルノ技能卡",
+     "action": {
+      "type": "click",
+      "x": 186,
+      "y": 360
+     },
+     "hashes": [
+      "79845b8ccf809e1b9739b73ad69ac639e79c9696a6107909c848c8e2b69ac69c"
+     ],
+     "support": 1
+    }
+   ]
+  }
+ ]
+}

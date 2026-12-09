@@ -1,0 +1,134 @@
+{
+  "goalStep": "levelup",
+  "step": 16,
+  "level": 1,
+  "frame": {
+    "stable": true,
+    "ms": 693
+  },
+  "hash": "3c605c38ff94998a9f39363ad2dac639e79c9696a61031a1cc48c8e2b69ae698",
+  "match": null,
+  "situation": {
+    "recent": [
+      "#6 战斗-St.1廃校1 | wait 3000ms 战斗自动进行 | 预期：战斗推进，出现引导或战斗结束 | 结果：等待完成，画面变化 93.4%｜你判断：预期达成",
+      "#7 战斗-スキル選択 | click(372,720) 高城沙耶 技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（93.2%）｜你判断：预期达成｜上报：misc_auxin_clicks",
+      "#8 战斗-St.1廃校1 | wait 3000ms 战斗 | 预期：战斗继续，可能弹出技能选择或战斗结束 | 结果：等待完成，画面变化 93.3%｜你判断：预期达成｜上报：g_heartbeat、g_active",
+      "#9 战斗-スキル選択 | click(610,720) 平野コータ技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（93.0%）｜你判断：预期达成｜上报：misc_auxin_clicks",
+      "#10 战斗-St.1廃校1 | wait 3000ms 战斗 | 预期：弹出技能选择或战斗结束 | 结果：等待完成，画面变化 93.2%｜你判断：预期达成",
+      "#11 战斗-スキル選択 | click(136,720) 弾丸爆発技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（93.6%）｜你判断：预期达成｜上报：misc_auxin_clicks",
+      "#12 战斗-St.1廃校1 | wait 3000ms 战斗 | 预期：弹出技能选择，或者战斗结束 | 结果：等待完成，画面变化 6.6%｜你判断：预期没达成｜上报：misc_auxin_clicks",
+      "#13 战斗-St.1廃校1 | wait 4000ms 战斗 | 预期：弹出技能选择或者战斗结束 | 结果：等待完成，画面变化 93.5%｜你判断：预期达成",
+      "#14 战斗-スキル選択 | click(136,720) 鞠川静香技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（93.1%）｜你判断：预期达成",
+      "#15 战斗-St.1廃校1 | wait 4000ms 战斗自动进行 | 预期：弹出技能选择，或者战斗结束 | 结果：等待完成，画面变化 92.9%"
+    ],
+    "stable": true,
+    "level": 1,
+    "state": [
+      "等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。",
+      "本局已出现的平台上报：p_register、g_init、p_game_loaded、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_heartbeat、g_active"
+    ],
+    "screenHint": [],
+    "routes": [],
+    "facts": [],
+    "episodes": [],
+    "notes": []
+  },
+  "decision": {
+    "step": {
+      "screen": {
+        "name": "战斗-スキル選択",
+        "type": "battle"
+      },
+      "summary": "战斗中再次弹出スキル選択（技能选择），有三张技能卡可选。",
+      "prevExpectMet": "yes",
+      "dialogText": "スキル選択",
+      "elements": [
+        {
+          "label": "徹甲弾連射（穿甲弹连射）",
+          "kind": "action",
+          "x": 136,
+          "y": 720,
+          "state": "enabled"
+        },
+        {
+          "label": "爆発強化（爆炸强化）",
+          "kind": "action",
+          "x": 372,
+          "y": 720,
+          "state": "enabled"
+        },
+        {
+          "label": "クラッシュ（冲撞）",
+          "kind": "action",
+          "x": 610,
+          "y": 720,
+          "state": "enabled"
+        }
+      ],
+      "stats": {
+        "level": null,
+        "stamina": null,
+        "other": [
+          {
+            "name": "战斗内Lv",
+            "value": "2 (24/30)"
+          },
+          {
+            "name": "时间",
+            "value": "01:04"
+          }
+        ]
+      },
+      "progress": "第一关战斗进行中，正在反复选择技能",
+      "action": {
+        "type": "click",
+        "x": 372,
+        "y": 720,
+        "toX": null,
+        "toY": null,
+        "ms": null,
+        "key": null,
+        "target": "爆発強化技能卡",
+        "reason": "选择技能继续战斗",
+        "expect": "技能选择关闭，战斗继续"
+      },
+      "memoryWrites": []
+    },
+    "usage": {
+      "inputTokens": 2,
+      "cacheWriteTokens": 3639,
+      "cacheReadTokens": 3212,
+      "outputTokens": 604,
+      "costUsd": 0.042281
+    },
+    "ms": 6941,
+    "attempts": 1
+  },
+  "error": null,
+  "action": {
+    "type": "click",
+    "x": 186,
+    "y": 360
+  },
+  "verdict": {
+    "ok": true
+  },
+  "diff": 0.9250859982163333,
+  "result": "画面有变化（92.5%）",
+  "record": {
+    "step": 16,
+    "screen": "战斗-スキル選択",
+    "screenType": "battle",
+    "actType": "click",
+    "x": 372,
+    "y": 720,
+    "action": "click(372,720) 爆発強化技能卡",
+    "target": "爆発強化技能卡",
+    "expect": "技能选择关闭，战斗继续",
+    "result": "画面有变化（92.5%）",
+    "bigChange": true,
+    "expectMet": "unknown",
+    "events": []
+  },
+  "stuck": null
+}

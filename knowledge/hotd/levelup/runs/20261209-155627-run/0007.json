@@ -1,0 +1,128 @@
+{
+  "goalStep": "levelup",
+  "step": 7,
+  "level": 1,
+  "frame": {
+    "stable": true,
+    "ms": 675
+  },
+  "hash": "3cc85c88ee80dab0cf30d616d2dece19e71c9696b6103129cc48a4e2e69ace9a",
+  "match": null,
+  "situation": {
+    "recent": [
+      "#1 G123加载画面 | wait 3000ms 加载画面 | 预期：进入游戏标题或开场画面 | 结果：等待完成，画面变化 64.9%｜你判断：预期达成｜上报：p_register、g_init、p_game_loaded",
+      "#2 游戏资源加载 | wait 3000ms 加载画面 | 预期：进入标题画面或开场剧情 | 结果：等待完成，画面变化 73.7%｜你判断：预期达成｜上报：g_register",
+      "#3 关卡开场剧情信件 | click(382,1146) 閉じる | 预期：信件关闭，开始St.1战斗 | 结果：画面有变化（79.9%）｜你判断：预期达成｜上报：misc_auxin_clicks、g_createrole、misc_gtm_createrole",
+      "#4 战斗-St.1廃校1 | wait 3000ms 战斗 | 预期：敌人出现或出现引导手指 | 结果：等待完成，画面变化 82.1%｜你判断：预期达成",
+      "#5 战斗-St.1廃校1-角色台词 | repeat(500,600) 台词对话框 | 预期：台词消失，战斗继续或出现引导 | 结果：连续点了 2 次后画面大幅变化（84%），已停下｜你判断：预期达成｜上报：misc_auxin_clicks",
+      "#6 战斗-St.1廃校1 | wait 3000ms 战斗自动进行 | 预期：战斗推进，出现引导或战斗结束 | 结果：等待完成，画面变化 93.4%"
+    ],
+    "stable": true,
+    "level": 1,
+    "state": [
+      "等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。",
+      "本局已出现的平台上报：p_register、g_init、p_game_loaded、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole"
+    ],
+    "screenHint": [],
+    "routes": [],
+    "facts": [],
+    "episodes": [],
+    "notes": []
+  },
+  "decision": {
+    "step": {
+      "screen": {
+        "name": "战斗-スキル選択",
+        "type": "battle"
+      },
+      "summary": "战斗中升级，弹出スキル選択（技能选择），有三张卡可选。",
+      "prevExpectMet": "yes",
+      "dialogText": "スキル選択",
+      "elements": [
+        {
+          "label": "鞠川静香（召唤悍马）",
+          "kind": "action",
+          "x": 135,
+          "y": 700,
+          "state": "enabled"
+        },
+        {
+          "label": "高城沙耶（榴弹）",
+          "kind": "action",
+          "x": 372,
+          "y": 700,
+          "state": "enabled"
+        },
+        {
+          "label": "徹甲弾強化",
+          "kind": "action",
+          "x": 612,
+          "y": 700,
+          "state": "enabled"
+        }
+      ],
+      "stats": {
+        "level": 1,
+        "stamina": null,
+        "other": [
+          {
+            "name": "经验",
+            "value": "18/30"
+          }
+        ]
+      },
+      "progress": "St.1战斗中，选择技能",
+      "action": {
+        "type": "click",
+        "x": 372,
+        "y": 720,
+        "toX": null,
+        "toY": null,
+        "ms": null,
+        "key": null,
+        "target": "高城沙耶 技能卡",
+        "reason": "选一个技能继续战斗",
+        "expect": "技能选择关闭，战斗继续"
+      },
+      "memoryWrites": []
+    },
+    "usage": {
+      "inputTokens": 2,
+      "cacheWriteTokens": 3301,
+      "cacheReadTokens": 3212,
+      "outputTokens": 551,
+      "costUsd": 0.0384682
+    },
+    "ms": 7687,
+    "attempts": 1
+  },
+  "error": null,
+  "action": {
+    "type": "click",
+    "x": 186,
+    "y": 360
+  },
+  "verdict": {
+    "ok": true
+  },
+  "diff": 0.9324754745827494,
+  "result": "画面有变化（93.2%）",
+  "record": {
+    "step": 7,
+    "screen": "战斗-スキル選択",
+    "screenType": "battle",
+    "actType": "click",
+    "x": 372,
+    "y": 720,
+    "action": "click(372,720) 高城沙耶 技能卡",
+    "target": "高城沙耶 技能卡",
+    "expect": "技能选择关闭，战斗继续",
+    "result": "画面有变化（93.2%）",
+    "bigChange": true,
+    "expectMet": "unknown",
+    "events": [
+      "misc_auxin_clicks"
+    ]
+  },
+  "stuck": null
+}

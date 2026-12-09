@@ -1,0 +1,128 @@
+{
+  "goalStep": "levelup",
+  "step": 47,
+  "level": 1,
+  "frame": {
+    "stable": false,
+    "ms": 3179
+  },
+  "hash": "1e345c0cde28ccc3cd36e53ec460c4c1ce5166336725a718ce48c8e2b6d2e698",
+  "match": null,
+  "situation": {
+    "recent": [
+      "#37 战斗-スキル選択 | click(372,720) 徹甲破損弾技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（90.7%）｜你判断：预期达成",
+      "#38 战斗-St.1廃校1 | wait 4000ms 战斗 | 预期：弹出技能选择或战斗结束 | 结果：等待完成，画面变化 44.4%｜你判断：预期没达成",
+      "#39 战斗-St.1廃校1 | wait 4000ms 战斗 | 预期：弹出技能选择或战斗结束 | 结果：等待完成，画面变化 90.8%｜你判断：预期达成",
+      "#40 战斗-スキル選択 | click(136,720) ダメージ強化技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（90.0%）｜你判断：预期达成",
+      "#41 战斗-St.1廃校1 | wait 4000ms 战斗 | 预期：弹出技能选择或战斗结束 | 结果：等待完成，画面变化 89.5%｜你判断：预期达成",
+      "#42 战斗-スキル選択 | click(372,720) 弾丸貫通技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（90.4%）｜你判断：预期达成",
+      "#43 战斗-St.1廃校1 | wait 4000ms 战斗自动进行 | 预期：弹出技能选择或战斗结束 | 结果：等待完成，画面变化 89.8%｜你判断：预期达成",
+      "#44 战斗-スキル選択 | click(372,720) 強化バレル技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（89.6%）｜你判断：预期达成",
+      "#45 战斗-St.1廃校1 | wait 4000ms 战斗 | 预期：弹出技能选择或战斗结束 | 结果：等待完成，画面变化 90.3%｜你判断：预期达成",
+      "#46 战斗-スキル選択 | click(136,720) 爆発弾技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（90.7%）"
+    ],
+    "stable": false,
+    "level": 1,
+    "state": [
+      "等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。",
+      "本局已出现的平台上报：p_register、g_init、p_game_loaded、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_heartbeat、g_active"
+    ],
+    "screenHint": [],
+    "routes": [],
+    "facts": [],
+    "episodes": [
+      "第 1～25 步：经过 G123加载画面 → 游戏资源加载 → 关卡开场剧情信件 → 战斗-St.1廃校1 → 战斗-St.1廃校1-角色台词 → … → 战斗-スキル選択 → 战斗-St.1廃校1 → 战斗-スキル選択 → 战斗-St.1廃校1 → 战斗-スキル選択 → 战斗-St.1廃校1；上报 p_register、g_init、p_game_loaded、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_heartbeat、g_active；预期达成 21/24"
+    ],
+    "notes": []
+  },
+  "decision": {
+    "step": {
+      "screen": {
+        "name": "战斗-St.1廃校1",
+        "type": "battle"
+      },
+      "summary": "St.1廃校1 的战斗正在自动进行，大批僵尸正在逼近，防线耐久为 37%。",
+      "prevExpectMet": "yes",
+      "dialogText": null,
+      "elements": [
+        {
+          "label": "一時停止(暂停)",
+          "kind": "other",
+          "x": 44,
+          "y": 44,
+          "state": "enabled"
+        },
+        {
+          "label": "x1.5",
+          "kind": "action",
+          "x": 701,
+          "y": 47,
+          "state": "enabled"
+        }
+      ],
+      "stats": {
+        "level": null,
+        "stamina": null,
+        "other": [
+          {
+            "name": "残り時間",
+            "value": "04:26"
+          },
+          {
+            "name": "防衛ライン耐久",
+            "value": "37%"
+          }
+        ]
+      },
+      "progress": "正在打第 1 关战斗，之后可能出现技能选择或战斗结算。",
+      "action": {
+        "type": "wait",
+        "x": null,
+        "y": null,
+        "toX": null,
+        "toY": null,
+        "ms": 4000,
+        "key": null,
+        "target": "战斗",
+        "reason": "战斗正在自动进行，画面上没有引导",
+        "expect": "弹出技能选择或战斗结束"
+      },
+      "memoryWrites": []
+    },
+    "usage": {
+      "inputTokens": 2,
+      "cacheWriteTokens": 3824,
+      "cacheReadTokens": 3212,
+      "outputTokens": 566,
+      "costUsd": 0.042964
+    },
+    "ms": 7011,
+    "attempts": 1
+  },
+  "error": null,
+  "action": {
+    "type": "wait",
+    "ms": 4000
+  },
+  "verdict": {
+    "ok": true
+  },
+  "diff": 0.4739457255701363,
+  "result": "等待完成，画面变化 47.4%",
+  "record": {
+    "step": 47,
+    "screen": "战斗-St.1廃校1",
+    "screenType": "battle",
+    "actType": "wait",
+    "x": null,
+    "y": null,
+    "action": "wait 4000ms 战斗",
+    "target": "战斗",
+    "expect": "弹出技能选择或战斗结束",
+    "result": "等待完成，画面变化 47.4%",
+    "bigChange": true,
+    "expectMet": "unknown",
+    "events": []
+  },
+  "stuck": null
+}

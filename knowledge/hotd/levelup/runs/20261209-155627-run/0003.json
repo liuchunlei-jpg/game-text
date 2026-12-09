@@ -1,0 +1,107 @@
+{
+  "goalStep": "levelup",
+  "step": 3,
+  "level": 1,
+  "frame": {
+    "stable": true,
+    "ms": 669
+  },
+  "hash": "3a487d90eda0cee2c8f8cfd8eb38f589edb8ebe8e7e0a770b548f804c6daccde",
+  "match": null,
+  "situation": {
+    "recent": [
+      "#1 G123加载画面 | wait 3000ms 加载画面 | 预期：进入游戏标题或开场画面 | 结果：等待完成，画面变化 64.9%｜你判断：预期达成｜上报：p_register、g_init、p_game_loaded",
+      "#2 游戏资源加载 | wait 3000ms 加载画面 | 预期：进入标题画面或开场剧情 | 结果：等待完成，画面变化 73.7%｜上报：g_register"
+    ],
+    "stable": true,
+    "level": 0,
+    "state": [
+      "等级 0（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。",
+      "本局已出现的平台上报：p_register、g_init、p_game_loaded、g_register"
+    ],
+    "screenHint": [],
+    "routes": [],
+    "facts": [],
+    "episodes": [],
+    "notes": []
+  },
+  "decision": {
+    "step": {
+      "screen": {
+        "name": "关卡开场剧情信件",
+        "type": "story"
+      },
+      "summary": "St.1-廃校1 开场的剧情说明信件，底部有「閉じる」按钮。",
+      "prevExpectMet": "yes",
+      "dialogText": "すべてが変わってしまった、絶望に覆われた街。…孝たちの新たな戦いが、今始まる。",
+      "elements": [
+        {
+          "label": "閉じる（关闭）",
+          "kind": "close",
+          "x": 382,
+          "y": 1146,
+          "state": "enabled"
+        }
+      ],
+      "stats": {
+        "level": null,
+        "stamina": null,
+        "other": []
+      },
+      "progress": "进入第一关前的剧情说明",
+      "action": {
+        "type": "click",
+        "x": 382,
+        "y": 1146,
+        "toX": null,
+        "toY": null,
+        "ms": null,
+        "key": null,
+        "target": "閉じる",
+        "reason": "关闭剧情信件进入战斗",
+        "expect": "信件关闭，开始St.1战斗"
+      },
+      "memoryWrites": []
+    },
+    "usage": {
+      "inputTokens": 2,
+      "cacheWriteTokens": 2896,
+      "cacheReadTokens": 3212,
+      "outputTokens": 507,
+      "costUsd": 0.0342102
+    },
+    "ms": 6316,
+    "attempts": 1
+  },
+  "error": null,
+  "action": {
+    "type": "click",
+    "x": 191,
+    "y": 573
+  },
+  "verdict": {
+    "ok": true
+  },
+  "diff": 0.7988915785450376,
+  "result": "画面有变化（79.9%）",
+  "record": {
+    "step": 3,
+    "screen": "关卡开场剧情信件",
+    "screenType": "story",
+    "actType": "click",
+    "x": 382,
+    "y": 1146,
+    "action": "click(382,1146) 閉じる",
+    "target": "閉じる",
+    "expect": "信件关闭，开始St.1战斗",
+    "result": "画面有变化（79.9%）",
+    "bigChange": true,
+    "expectMet": "unknown",
+    "events": [
+      "misc_auxin_clicks",
+      "g_createrole",
+      "misc_gtm_createrole"
+    ]
+  },
+  "stuck": null
+}

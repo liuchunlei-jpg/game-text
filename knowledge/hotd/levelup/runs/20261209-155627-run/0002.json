@@ -1,0 +1,100 @@
+{
+  "goalStep": "levelup",
+  "step": 2,
+  "level": 0,
+  "frame": {
+    "stable": true,
+    "ms": 664
+  },
+  "hash": "83268318e798ed98e328e528cd48a7393b2bf33193297b0ce84cdc56c89e3198",
+  "match": null,
+  "situation": {
+    "recent": [
+      "#1 G123加载画面 | wait 3000ms 加载画面 | 预期：进入游戏标题或开场画面 | 结果：等待完成，画面变化 64.9%｜上报：p_register、g_init、p_game_loaded"
+    ],
+    "stable": true,
+    "level": null,
+    "state": [
+      "等级 未知（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。",
+      "本局已出现的平台上报：p_register、g_init、p_game_loaded"
+    ],
+    "screenHint": [],
+    "routes": [],
+    "facts": [],
+    "episodes": [],
+    "notes": []
+  },
+  "decision": {
+    "step": {
+      "screen": {
+        "name": "游戏资源加载",
+        "type": "loading"
+      },
+      "summary": "学园默示录 DAY0 标题图，资源加载到 99%（リソースをロードしています）。",
+      "prevExpectMet": "yes",
+      "dialogText": "リソースをロードしています",
+      "elements": [],
+      "stats": {
+        "level": null,
+        "stamina": null,
+        "other": [
+          {
+            "name": "加载进度",
+            "value": "99%"
+          }
+        ]
+      },
+      "progress": "游戏资源加载中，尚未进入游戏",
+      "action": {
+        "type": "wait",
+        "x": null,
+        "y": null,
+        "toX": null,
+        "toY": null,
+        "ms": 3000,
+        "key": null,
+        "target": "加载画面",
+        "reason": "资源加载到99%，等待完成",
+        "expect": "进入标题画面或开场剧情"
+      },
+      "memoryWrites": []
+    },
+    "usage": {
+      "inputTokens": 2,
+      "cacheWriteTokens": 2812,
+      "cacheReadTokens": 3212,
+      "outputTokens": 449,
+      "costUsd": 0.0323568
+    },
+    "ms": 6229,
+    "attempts": 1
+  },
+  "error": null,
+  "action": {
+    "type": "wait",
+    "ms": 3000
+  },
+  "verdict": {
+    "ok": true
+  },
+  "diff": 0.7372276723149446,
+  "result": "等待完成，画面变化 73.7%",
+  "record": {
+    "step": 2,
+    "screen": "游戏资源加载",
+    "screenType": "loading",
+    "actType": "wait",
+    "x": null,
+    "y": null,
+    "action": "wait 3000ms 加载画面",
+    "target": "加载画面",
+    "expect": "进入标题画面或开场剧情",
+    "result": "等待完成，画面变化 73.7%",
+    "bigChange": true,
+    "expectMet": "unknown",
+    "events": [
+      "g_register"
+    ]
+  },
+  "stuck": null
+}

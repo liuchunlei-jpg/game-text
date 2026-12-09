@@ -1,0 +1,126 @@
+{
+  "goalStep": "levelup",
+  "step": 13,
+  "level": 1,
+  "frame": {
+    "stable": true,
+    "ms": 2212
+  },
+  "hash": "3cc05f40de88ff38ff1efe06fe40fc01f6097e017605b784cc48b8e2e692c692",
+  "match": null,
+  "situation": {
+    "recent": [
+      "#3 关卡开场剧情信件 | click(382,1146) 閉じる | 预期：信件关闭，开始St.1战斗 | 结果：画面有变化（79.9%）｜你判断：预期达成｜上报：misc_auxin_clicks、g_createrole、misc_gtm_createrole",
+      "#4 战斗-St.1廃校1 | wait 3000ms 战斗 | 预期：敌人出现或出现引导手指 | 结果：等待完成，画面变化 82.1%｜你判断：预期达成",
+      "#5 战斗-St.1廃校1-角色台词 | repeat(500,600) 台词对话框 | 预期：台词消失，战斗继续或出现引导 | 结果：连续点了 2 次后画面大幅变化（84%），已停下｜你判断：预期达成｜上报：misc_auxin_clicks",
+      "#6 战斗-St.1廃校1 | wait 3000ms 战斗自动进行 | 预期：战斗推进，出现引导或战斗结束 | 结果：等待完成，画面变化 93.4%｜你判断：预期达成",
+      "#7 战斗-スキル選択 | click(372,720) 高城沙耶 技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（93.2%）｜你判断：预期达成｜上报：misc_auxin_clicks",
+      "#8 战斗-St.1廃校1 | wait 3000ms 战斗 | 预期：战斗继续，可能弹出技能选择或战斗结束 | 结果：等待完成，画面变化 93.3%｜你判断：预期达成｜上报：g_heartbeat、g_active",
+      "#9 战斗-スキル選択 | click(610,720) 平野コータ技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（93.0%）｜你判断：预期达成｜上报：misc_auxin_clicks",
+      "#10 战斗-St.1廃校1 | wait 3000ms 战斗 | 预期：弹出技能选择或战斗结束 | 结果：等待完成，画面变化 93.2%｜你判断：预期达成",
+      "#11 战斗-スキル選択 | click(136,720) 弾丸爆発技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（93.6%）｜你判断：预期达成｜上报：misc_auxin_clicks",
+      "#12 战斗-St.1廃校1 | wait 3000ms 战斗 | 预期：弹出技能选择，或者战斗结束 | 结果：等待完成，画面变化 6.6%｜上报：misc_auxin_clicks"
+    ],
+    "stable": true,
+    "level": 1,
+    "state": [
+      "等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。",
+      "本局已出现的平台上报：p_register、g_init、p_game_loaded、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_heartbeat、g_active"
+    ],
+    "screenHint": [],
+    "routes": [],
+    "facts": [],
+    "episodes": [],
+    "notes": []
+  },
+  "decision": {
+    "step": {
+      "screen": {
+        "name": "战斗-St.1廃校1",
+        "type": "battle"
+      },
+      "summary": "St.1廃校1 战斗自动进行中，00:48，波次 Lv.4，没有看到引导。",
+      "prevExpectMet": "no",
+      "dialogText": null,
+      "elements": [
+        {
+          "label": "一時停止(暂停)",
+          "kind": "other",
+          "x": 44,
+          "y": 46,
+          "state": "enabled"
+        },
+        {
+          "label": "x1.5",
+          "kind": "action",
+          "x": 700,
+          "y": 46,
+          "state": "enabled"
+        }
+      ],
+      "stats": {
+        "level": null,
+        "stamina": null,
+        "other": [
+          {
+            "name": "时间",
+            "value": "00:48"
+          },
+          {
+            "name": "队长",
+            "value": "Lv.2 9/30"
+          }
+        ]
+      },
+      "progress": "第一关战斗进行中",
+      "action": {
+        "type": "wait",
+        "x": null,
+        "y": null,
+        "toX": null,
+        "toY": null,
+        "ms": 4000,
+        "key": null,
+        "target": "战斗",
+        "reason": "战斗自动进行，没有引导",
+        "expect": "弹出技能选择或者战斗结束"
+      },
+      "memoryWrites": []
+    },
+    "usage": {
+      "inputTokens": 2,
+      "cacheWriteTokens": 3692,
+      "cacheReadTokens": 3212,
+      "outputTokens": 541,
+      "costUsd": 0.0414563
+    },
+    "ms": 6732,
+    "attempts": 1
+  },
+  "error": null,
+  "action": {
+    "type": "wait",
+    "ms": 4000
+  },
+  "verdict": {
+    "ok": true
+  },
+  "diff": 0.9354694865587972,
+  "result": "等待完成，画面变化 93.5%",
+  "record": {
+    "step": 13,
+    "screen": "战斗-St.1廃校1",
+    "screenType": "battle",
+    "actType": "wait",
+    "x": null,
+    "y": null,
+    "action": "wait 4000ms 战斗",
+    "target": "战斗",
+    "expect": "弹出技能选择或者战斗结束",
+    "result": "等待完成，画面变化 93.5%",
+    "bigChange": true,
+    "expectMet": "unknown",
+    "events": []
+  },
+  "stuck": null
+}

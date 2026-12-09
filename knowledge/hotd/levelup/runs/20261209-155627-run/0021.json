@@ -1,0 +1,126 @@
+{
+  "goalStep": "levelup",
+  "step": 21,
+  "level": 1,
+  "frame": {
+    "stable": false,
+    "ms": 3200
+  },
+  "hash": "7b4c59a4d8dcfa70ca1ecf1efa40fd01f609fe017705b7a4cc48c8e2b6d2e692",
+  "match": null,
+  "situation": {
+    "recent": [
+      "#11 战斗-スキル選択 | click(136,720) 弾丸爆発技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（93.6%）｜你判断：预期达成｜上报：misc_auxin_clicks",
+      "#12 战斗-St.1廃校1 | wait 3000ms 战斗 | 预期：弹出技能选择，或者战斗结束 | 结果：等待完成，画面变化 6.6%｜你判断：预期没达成｜上报：misc_auxin_clicks",
+      "#13 战斗-St.1廃校1 | wait 4000ms 战斗 | 预期：弹出技能选择或者战斗结束 | 结果：等待完成，画面变化 93.5%｜你判断：预期达成",
+      "#14 战斗-スキル選択 | click(136,720) 鞠川静香技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（93.1%）｜你判断：预期达成",
+      "#15 战斗-St.1廃校1 | wait 4000ms 战斗自动进行 | 预期：弹出技能选择，或者战斗结束 | 结果：等待完成，画面变化 92.9%｜你判断：预期达成",
+      "#16 战斗-スキル選択 | click(372,720) 爆発強化技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（92.5%）｜你判断：预期达成",
+      "#17 战斗-St.1廃校1 | wait 4000ms 战斗 | 预期：弹出技能选择或战斗结束 | 结果：等待完成，画面变化 92.3%｜你判断：预期达成",
+      "#18 战斗-スキル選択 | click(372,720) 爆発強化技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（92.2%）｜你判断：预期达成｜上报：g_heartbeat",
+      "#19 战斗-St.1廃校1 | wait 4000ms 战斗 | 预期：弹出技能选择或战斗结束 | 结果：等待完成，画面变化 92.1%｜你判断：预期达成",
+      "#20 战斗-スキル選択 | click(372,720) 衝撃強化技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（91.6%）"
+    ],
+    "stable": false,
+    "level": 1,
+    "state": [
+      "等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。",
+      "本局已出现的平台上报：p_register、g_init、p_game_loaded、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_heartbeat、g_active"
+    ],
+    "screenHint": [],
+    "routes": [],
+    "facts": [],
+    "episodes": [],
+    "notes": []
+  },
+  "decision": {
+    "step": {
+      "screen": {
+        "name": "战斗-St.1廃校1",
+        "type": "battle"
+      },
+      "summary": "St.1-廃校1 战斗自动进行中，时间01:34，僵尸群正在逼近，画面上没有引导。",
+      "prevExpectMet": "yes",
+      "dialogText": null,
+      "elements": [
+        {
+          "label": "一時停止(暂停)",
+          "kind": "other",
+          "x": 44,
+          "y": 46,
+          "state": "enabled"
+        },
+        {
+          "label": "x1.5(倍速)",
+          "kind": "other",
+          "x": 700,
+          "y": 46,
+          "state": "enabled"
+        }
+      ],
+      "stats": {
+        "level": null,
+        "stamina": null,
+        "other": [
+          {
+            "name": "時間",
+            "value": "01:34"
+          },
+          {
+            "name": "Lv(战斗内)",
+            "value": "8"
+          }
+        ]
+      },
+      "progress": "正在打第一关战斗，打完后有望升到2级。",
+      "action": {
+        "type": "wait",
+        "x": null,
+        "y": null,
+        "toX": null,
+        "toY": null,
+        "ms": 4000,
+        "key": null,
+        "target": "战斗",
+        "reason": "战斗在自动进行",
+        "expect": "弹出技能选择，或者战斗结束"
+      },
+      "memoryWrites": []
+    },
+    "usage": {
+      "inputTokens": 2,
+      "cacheWriteTokens": 3635,
+      "cacheReadTokens": 3212,
+      "outputTokens": 554,
+      "costUsd": 0.04123859999999999
+    },
+    "ms": 7006,
+    "attempts": 1
+  },
+  "error": null,
+  "action": {
+    "type": "wait",
+    "ms": 4000
+  },
+  "verdict": {
+    "ok": true
+  },
+  "diff": 0.28048159001146644,
+  "result": "等待完成，画面变化 28.0%",
+  "record": {
+    "step": 21,
+    "screen": "战斗-St.1廃校1",
+    "screenType": "battle",
+    "actType": "wait",
+    "x": null,
+    "y": null,
+    "action": "wait 4000ms 战斗",
+    "target": "战斗",
+    "expect": "弹出技能选择，或者战斗结束",
+    "result": "等待完成，画面变化 28.0%",
+    "bigChange": false,
+    "expectMet": "unknown",
+    "events": []
+  },
+  "stuck": null
+}

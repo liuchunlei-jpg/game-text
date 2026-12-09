@@ -7,6 +7,7 @@
  *   3. AI 整理（只发文字，一次调用）：合并同义界面、合并重复经验、给每个有成功步骤的目标总结通关路线；程序校验后才采用
  *   4. 打印和当前版本的差异，写到 knowledge/<appId>/（共用部分）和 knowledge/<appId>/<goalId>/route.json
  *   5. 回放脚本（不调用 AI）：每个目标按 step 切段，每段把这一步成功了的局对齐成固定步骤 → knowledge/<appId>/<goalId>/replay.json
+ *   6. yaml 修改建议（一次 AI 调用 + 程序算上限，见 suggest.ts）：所有局（含失败的）→ knowledge/<appId>/suggested.yaml、suggestions.md
  *
  * 成功按步计算（run.json 的 goalSteps）：失败局里成功了的步骤也参与汇总和回放，只扔掉没成功的步骤的帧。
  * 没写 steps 的目标只有一步，等于整局成功才算。早期的局没有 goalSteps，按整局成功与否算。
@@ -14,7 +15,8 @@
  * 每个目标的 runs/ 里始终是这个目标最近一批的局，不和更早的局累加。加 --no-play 跳过第 1 步，
  * 直接用现有的局重新生成（这时 goalId 可以不写），调整生成逻辑时用。
  * 加 --replay-only 只重新生成回放脚本（不汇总、不调用 AI，其他知识不变），调整回放逻辑时用。
- * 这次跑的目标一步都没成功时不生成知识（现有知识不变）。写入后不提交就不算发布；不满意用 git 撤销。
+ * 加 --suggest-only 只重新生成 yaml 修改建议（用现有知识里的经验，其他知识不变），调整建议逻辑时用。
+ * 这次跑的目标一步都没成功时不生成知识（现有知识不变），但仍然生成 yaml 修改建议。写入后不提交就不算发布；不满意用 git 撤销。
  *
  * 用法：npx tsx src/build-knowledge.ts <appId> <goalId> [--no-play]
  *       npx tsx src/build-knowledge.ts <appId> --no-play
@@ -31,6 +33,7 @@ import { dhashFile } from "./hash.js";
 import { Knowledge, type Fact, type Manifest } from "./memory/knowledge.js";
 import { buildReplay, saveReplay, type ReplayRun } from "./replay.js";
 import { StepSchema } from "./schema.js";
+import { writeSuggestions } from "./suggest.js";
 
 const ROOT_DIR = resolve(import.meta.dirname, "..");
 /** 每次生成跑几局 */
@@ -328,14 +331,19 @@ async function writeReplays(dir: string, useful: RunInfo[]): Promise<void> {
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { "no-play": { type: "boolean", default: false }, "replay-only": { type: "boolean", default: false } },
+    options: {
+      "no-play": { type: "boolean", default: false },
+      "replay-only": { type: "boolean", default: false },
+      "suggest-only": { type: "boolean", default: false },
+    },
   });
   const [appId, goalId] = positionals;
   const replayOnly = values["replay-only"];
-  const play = !values["no-play"] && !replayOnly;
+  const suggestOnly = values["suggest-only"];
+  const play = !values["no-play"] && !replayOnly && !suggestOnly;
   if (!appId || (play && !goalId)) {
     console.error(
-      "用法：npx tsx src/build-knowledge.ts <appId> <goalId> [--no-play]\n      npx tsx src/build-knowledge.ts <appId> --no-play\n      npx tsx src/build-knowledge.ts <appId> --replay-only",
+      "用法：npx tsx src/build-knowledge.ts <appId> <goalId> [--no-play]\n      npx tsx src/build-knowledge.ts <appId> --no-play\n      npx tsx src/build-knowledge.ts <appId> --replay-only\n      npx tsx src/build-knowledge.ts <appId> --suggest-only",
     );
     process.exit(1);
   }
@@ -374,7 +382,17 @@ async function main() {
       console.log(`    各步成功：${stepIds.map((id) => `${id} ${rs.filter((r) => r.okSteps.has(id)).length}`).join("，")}`);
     }
   }
+  // yaml 建议用所有局（含失败的）：失败的局正是最需要补提示的
+  const factLines = (k: Knowledge) => k.facts.map((f) => `${f.screen ? `[界面「${f.screen}」] ` : ""}${f.text}`);
+  if (suggestOnly) {
+    await writeSuggestions(game, config, dir, all, factLines(await Knowledge.load(dir, shot)));
+    return;
+  }
   const failed = play ? !useful.some((r) => r.goal === goalId) : !useful.length;
+  if (failed && all.length) {
+    console.error(`${play ? goalId : "所有目标"}一步都没有成功：不生成知识，现有知识不变。仍然生成 yaml 修改建议`);
+    await writeSuggestions(game, config, dir, all, factLines(await Knowledge.load(dir, shot)));
+  }
   if (failed) {
     console.error(
       all.length
@@ -440,6 +458,7 @@ async function main() {
     goals,
   });
   await writeReplays(dir, useful);
+  await writeSuggestions(game, config, dir, all, factLines(k));
   console.log(
     `\n已写入 ${dir}（版本 ${version}）。各目标的 runs/ 保留，可以用 --no-play 重新生成。确认无误后提交到 git 即发布；不满意用 git 撤销。`,
   );

@@ -1,0 +1,132 @@
+{
+  "goalStep": "levelup",
+  "step": 34,
+  "level": 1,
+  "frame": {
+    "stable": true,
+    "ms": 668
+  },
+  "hash": "1b105b04cf84f658ce79c29ed29ac639e71c9696b69031edccc8c8e2a69ae69a",
+  "match": null,
+  "situation": {
+    "recent": [
+      "#24 战斗-St.1廃校1 | wait 4000ms 战斗自动进行 | 预期：弹出技能选择或战斗结束 | 结果：等待完成，画面变化 30.6%｜你判断：预期没达成",
+      "#25 战斗-St.1廃校1 | wait 4000ms 战斗 | 预期：弹出技能选择，或者战斗结束 | 结果：等待完成，画面变化 91.8%｜你判断：预期达成",
+      "#26 战斗-スキル選択 | click(372,720) 焼夷引火技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（91.1%）｜你判断：预期达成",
+      "#27 战斗-St.1廃校1 | wait 4000ms 战斗 | 预期：弹出技能选择，或者战斗结束 | 结果：等待完成，画面变化 35.0%｜你判断：预期没达成",
+      "#28 战斗-St.1廃校1 | wait 4000ms 战斗 | 预期：弹出技能选择，或者战斗结束 | 结果：等待完成，画面变化 91.8%｜你判断：预期达成",
+      "#29 战斗-スキル選択 | click(372,720) 範囲強化技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（90.8%）｜你判断：预期达成",
+      "#30 战斗-St.1廃校1 | wait 4000ms 战斗 | 预期：弹出技能选择，或者战斗结束 | 结果：等待完成，画面变化 90.4%｜你判断：预期达成",
+      "#31 战斗-スキル選択 | click(372,720) ダメージ強化技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（90.7%）｜你判断：预期达成",
+      "#32 战斗-St.1廃校1 | wait 4000ms 战斗 | 预期：弹出技能选择或战斗结束 | 结果：等待完成，画面变化 44.5%｜你判断：预期没达成",
+      "#33 战斗-St.1廃校1 | wait 4000ms 战斗自动进行 | 预期：弹出技能选择或战斗结束 | 结果：等待完成，画面变化 91.2%｜上报：g_heartbeat"
+    ],
+    "stable": true,
+    "level": 1,
+    "state": [
+      "等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。",
+      "本局已出现的平台上报：p_register、g_init、p_game_loaded、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_heartbeat、g_active"
+    ],
+    "screenHint": [],
+    "routes": [],
+    "facts": [],
+    "episodes": [
+      "第 1～25 步：经过 G123加载画面 → 游戏资源加载 → 关卡开场剧情信件 → 战斗-St.1廃校1 → 战斗-St.1廃校1-角色台词 → … → 战斗-スキル選択 → 战斗-St.1廃校1 → 战斗-スキル選択 → 战斗-St.1廃校1 → 战斗-スキル選択 → 战斗-St.1廃校1；上报 p_register、g_init、p_game_loaded、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_heartbeat、g_active；预期达成 21/24"
+    ],
+    "notes": []
+  },
+  "decision": {
+    "step": {
+      "screen": {
+        "name": "战斗-スキル選択",
+        "type": "battle"
+      },
+      "summary": "战斗中又弹出技能选择，有三张卡：榴弾改造、高圧バレル、爆発強化。",
+      "prevExpectMet": "yes",
+      "dialogText": "スキル選択",
+      "elements": [
+        {
+          "label": "榴弾改造",
+          "kind": "action",
+          "x": 135,
+          "y": 720,
+          "state": "enabled"
+        },
+        {
+          "label": "高圧バレル",
+          "kind": "action",
+          "x": 372,
+          "y": 720,
+          "state": "enabled"
+        },
+        {
+          "label": "爆発強化",
+          "kind": "action",
+          "x": 610,
+          "y": 720,
+          "state": "enabled"
+        }
+      ],
+      "stats": {
+        "level": null,
+        "stamina": null,
+        "other": [
+          {
+            "name": "战斗内Lv",
+            "value": "4"
+          }
+        ]
+      },
+      "progress": "正在第一关战斗中，继续选技能推进",
+      "action": {
+        "type": "click",
+        "x": 610,
+        "y": 720,
+        "toX": null,
+        "toY": null,
+        "ms": null,
+        "key": null,
+        "target": "爆発強化技能卡",
+        "reason": "选一个技能继续战斗",
+        "expect": "技能选择关闭，战斗继续"
+      },
+      "memoryWrites": []
+    },
+    "usage": {
+      "inputTokens": 2,
+      "cacheWriteTokens": 3800,
+      "cacheReadTokens": 3212,
+      "outputTokens": 550,
+      "costUsd": 0.0424351
+    },
+    "ms": 10987,
+    "attempts": 1
+  },
+  "error": null,
+  "action": {
+    "type": "click",
+    "x": 305,
+    "y": 360
+  },
+  "verdict": {
+    "ok": true
+  },
+  "diff": 0.9132373550770799,
+  "result": "画面有变化（91.3%）",
+  "record": {
+    "step": 34,
+    "screen": "战斗-スキル選択",
+    "screenType": "battle",
+    "actType": "click",
+    "x": 610,
+    "y": 720,
+    "action": "click(610,720) 爆発強化技能卡",
+    "target": "爆発強化技能卡",
+    "expect": "技能选择关闭，战斗继续",
+    "result": "画面有变化（91.3%）",
+    "bigChange": true,
+    "expectMet": "unknown",
+    "events": []
+  },
+  "stuck": null
+}

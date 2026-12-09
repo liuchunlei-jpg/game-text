@@ -1,0 +1,136 @@
+{
+  "goalStep": "levelup",
+  "step": 11,
+  "level": 1,
+  "frame": {
+    "stable": true,
+    "ms": 662
+  },
+  "hash": "7b405f00de84dc92cf33f5fad2dace39e79c9692a6943129cc48b8e2e69ac69a",
+  "match": null,
+  "situation": {
+    "recent": [
+      "#1 G123加载画面 | wait 3000ms 加载画面 | 预期：进入游戏标题或开场画面 | 结果：等待完成，画面变化 64.9%｜你判断：预期达成｜上报：p_register、g_init、p_game_loaded",
+      "#2 游戏资源加载 | wait 3000ms 加载画面 | 预期：进入标题画面或开场剧情 | 结果：等待完成，画面变化 73.7%｜你判断：预期达成｜上报：g_register",
+      "#3 关卡开场剧情信件 | click(382,1146) 閉じる | 预期：信件关闭，开始St.1战斗 | 结果：画面有变化（79.9%）｜你判断：预期达成｜上报：misc_auxin_clicks、g_createrole、misc_gtm_createrole",
+      "#4 战斗-St.1廃校1 | wait 3000ms 战斗 | 预期：敌人出现或出现引导手指 | 结果：等待完成，画面变化 82.1%｜你判断：预期达成",
+      "#5 战斗-St.1廃校1-角色台词 | repeat(500,600) 台词对话框 | 预期：台词消失，战斗继续或出现引导 | 结果：连续点了 2 次后画面大幅变化（84%），已停下｜你判断：预期达成｜上报：misc_auxin_clicks",
+      "#6 战斗-St.1廃校1 | wait 3000ms 战斗自动进行 | 预期：战斗推进，出现引导或战斗结束 | 结果：等待完成，画面变化 93.4%｜你判断：预期达成",
+      "#7 战斗-スキル選択 | click(372,720) 高城沙耶 技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（93.2%）｜你判断：预期达成｜上报：misc_auxin_clicks",
+      "#8 战斗-St.1廃校1 | wait 3000ms 战斗 | 预期：战斗继续，可能弹出技能选择或战斗结束 | 结果：等待完成，画面变化 93.3%｜你判断：预期达成｜上报：g_heartbeat、g_active",
+      "#9 战斗-スキル選択 | click(610,720) 平野コータ技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（93.0%）｜你判断：预期达成｜上报：misc_auxin_clicks",
+      "#10 战斗-St.1廃校1 | wait 3000ms 战斗 | 预期：弹出技能选择或战斗结束 | 结果：等待完成，画面变化 93.2%"
+    ],
+    "stable": true,
+    "level": 1,
+    "state": [
+      "等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。",
+      "本局已出现的平台上报：p_register、g_init、p_game_loaded、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_heartbeat、g_active"
+    ],
+    "screenHint": [],
+    "routes": [],
+    "facts": [],
+    "episodes": [],
+    "notes": []
+  },
+  "decision": {
+    "step": {
+      "screen": {
+        "name": "战斗-スキル選択",
+        "type": "battle"
+      },
+      "summary": "St.1廃校1战斗中又弹出了技能选择，有三张卡：弾丸爆発、ネイルガン連撃和鞠川静香（NEW）。",
+      "prevExpectMet": "yes",
+      "dialogText": "スキル選択",
+      "elements": [
+        {
+          "label": "弾丸爆発（子弹爆炸）",
+          "kind": "action",
+          "x": 135,
+          "y": 720,
+          "state": "enabled"
+        },
+        {
+          "label": "ネイルガン連撃（钉枪连击）",
+          "kind": "action",
+          "x": 372,
+          "y": 720,
+          "state": "enabled"
+        },
+        {
+          "label": "鞠川静香 NEW",
+          "kind": "action",
+          "x": 610,
+          "y": 720,
+          "state": "enabled"
+        }
+      ],
+      "stats": {
+        "level": null,
+        "stamina": null,
+        "other": [
+          {
+            "name": "战斗内Lv",
+            "value": "4"
+          },
+          {
+            "name": "时间",
+            "value": "00:35"
+          }
+        ]
+      },
+      "progress": "正在打St.1，还在战斗中，角色仍是1级。",
+      "action": {
+        "type": "click",
+        "x": 135,
+        "y": 720,
+        "toX": null,
+        "toY": null,
+        "ms": null,
+        "key": null,
+        "target": "弾丸爆発技能卡",
+        "reason": "选一个技能后战斗才能继续",
+        "expect": "技能选择关闭，战斗继续"
+      },
+      "memoryWrites": []
+    },
+    "usage": {
+      "inputTokens": 2,
+      "cacheWriteTokens": 3677,
+      "cacheReadTokens": 3212,
+      "outputTokens": 648,
+      "costUsd": 0.0434418
+    },
+    "ms": 7514,
+    "attempts": 1
+  },
+  "error": null,
+  "action": {
+    "type": "click",
+    "x": 68,
+    "y": 360
+  },
+  "verdict": {
+    "ok": true
+  },
+  "diff": 0.9362339151484266,
+  "result": "画面有变化（93.6%）",
+  "record": {
+    "step": 11,
+    "screen": "战斗-スキル選択",
+    "screenType": "battle",
+    "actType": "click",
+    "x": 135,
+    "y": 720,
+    "action": "click(136,720) 弾丸爆発技能卡",
+    "target": "弾丸爆発技能卡",
+    "expect": "技能选择关闭，战斗继续",
+    "result": "画面有变化（93.6%）",
+    "bigChange": true,
+    "expectMet": "unknown",
+    "events": [
+      "misc_auxin_clicks"
+    ]
+  },
+  "stuck": null
+}

@@ -1,0 +1,132 @@
+{
+  "goalStep": "levelup",
+  "step": 49,
+  "level": 1,
+  "frame": {
+    "stable": true,
+    "ms": 666
+  },
+  "hash": "18c05a68fea09e36ce39c28cd29ec639e71c969286902949cc48c8e2a69ae69c",
+  "match": null,
+  "situation": {
+    "recent": [
+      "#39 战斗-St.1廃校1 | wait 4000ms 战斗 | 预期：弹出技能选择或战斗结束 | 结果：等待完成，画面变化 90.8%｜你判断：预期达成",
+      "#40 战斗-スキル選択 | click(136,720) ダメージ強化技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（90.0%）｜你判断：预期达成",
+      "#41 战斗-St.1廃校1 | wait 4000ms 战斗 | 预期：弹出技能选择或战斗结束 | 结果：等待完成，画面变化 89.5%｜你判断：预期达成",
+      "#42 战斗-スキル選択 | click(372,720) 弾丸貫通技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（90.4%）｜你判断：预期达成",
+      "#43 战斗-St.1廃校1 | wait 4000ms 战斗自动进行 | 预期：弹出技能选择或战斗结束 | 结果：等待完成，画面变化 89.8%｜你判断：预期达成",
+      "#44 战斗-スキル選択 | click(372,720) 強化バレル技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（89.6%）｜你判断：预期达成",
+      "#45 战斗-St.1廃校1 | wait 4000ms 战斗 | 预期：弹出技能选择或战斗结束 | 结果：等待完成，画面变化 90.3%｜你判断：预期达成",
+      "#46 战斗-スキル選択 | click(136,720) 爆発弾技能卡 | 预期：技能选择关闭，战斗继续 | 结果：画面有变化（90.7%）｜你判断：预期达成",
+      "#47 战斗-St.1廃校1 | wait 4000ms 战斗 | 预期：弹出技能选择或战斗结束 | 结果：等待完成，画面变化 47.4%｜你判断：预期没达成",
+      "#48 战斗-St.1廃校1 | wait 4000ms 战斗 | 预期：弹出技能选择或战斗结束 | 结果：等待完成，画面变化 90.3%｜上报：g_heartbeat"
+    ],
+    "stable": true,
+    "level": 1,
+    "state": [
+      "等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。",
+      "本局已出现的平台上报：p_register、g_init、p_game_loaded、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_heartbeat、g_active"
+    ],
+    "screenHint": [],
+    "routes": [],
+    "facts": [],
+    "episodes": [
+      "第 1～25 步：经过 G123加载画面 → 游戏资源加载 → 关卡开场剧情信件 → 战斗-St.1廃校1 → 战斗-St.1廃校1-角色台词 → … → 战斗-スキル選択 → 战斗-St.1廃校1 → 战斗-スキル選択 → 战斗-St.1廃校1 → 战斗-スキル選択 → 战斗-St.1廃校1；上报 p_register、g_init、p_game_loaded、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_heartbeat、g_active；预期达成 21/24"
+    ],
+    "notes": []
+  },
+  "decision": {
+    "step": {
+      "screen": {
+        "name": "战斗-スキル選択",
+        "type": "battle"
+      },
+      "summary": "战斗中弹出技能选择，三张卡：榴弾連射、徹甲裂傷、ネイルガン連撃。",
+      "prevExpectMet": "yes",
+      "dialogText": "スキル選択",
+      "elements": [
+        {
+          "label": "榴弾連射",
+          "kind": "action",
+          "x": 136,
+          "y": 720,
+          "state": "enabled"
+        },
+        {
+          "label": "徹甲裂傷",
+          "kind": "action",
+          "x": 372,
+          "y": 720,
+          "state": "enabled"
+        },
+        {
+          "label": "ネイルガン連撃",
+          "kind": "action",
+          "x": 610,
+          "y": 720,
+          "state": "enabled"
+        }
+      ],
+      "stats": {
+        "level": null,
+        "stamina": null,
+        "other": [
+          {
+            "name": "时间",
+            "value": "04:45"
+          }
+        ]
+      },
+      "progress": "第一关战斗进行中",
+      "action": {
+        "type": "click",
+        "x": 136,
+        "y": 720,
+        "toX": null,
+        "toY": null,
+        "ms": null,
+        "key": null,
+        "target": "榴弾連射技能卡",
+        "reason": "选技能继续战斗",
+        "expect": "技能选择关闭，战斗继续"
+      },
+      "memoryWrites": []
+    },
+    "usage": {
+      "inputTokens": 2,
+      "cacheWriteTokens": 3787,
+      "cacheReadTokens": 3212,
+      "outputTokens": 548,
+      "costUsd": 0.042345799999999996
+    },
+    "ms": 6827,
+    "attempts": 1
+  },
+  "error": null,
+  "action": {
+    "type": "click",
+    "x": 68,
+    "y": 360
+  },
+  "verdict": {
+    "ok": true
+  },
+  "diff": 0.9176328194674481,
+  "result": "画面有变化（91.8%）",
+  "record": {
+    "step": 49,
+    "screen": "战斗-スキル選択",
+    "screenType": "battle",
+    "actType": "click",
+    "x": 136,
+    "y": 720,
+    "action": "click(136,720) 榴弾連射技能卡",
+    "target": "榴弾連射技能卡",
+    "expect": "技能选择关闭，战斗继续",
+    "result": "画面有变化（91.8%）",
+    "bigChange": true,
+    "expectMet": "unknown",
+    "events": []
+  },
+  "stuck": null
+}
