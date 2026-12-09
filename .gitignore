@@ -1,5 +1,5 @@
 sessions/
 node_modules/
 .env
-# 生成知识用的局：json 提交，截图不提交
-agent/knowledge/*/runs/**/*.png
+# 生成知识时临时跑的局，生成完就删
+agent/knowledge/*/runs/

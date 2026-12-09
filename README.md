@@ -22,22 +22,14 @@ npm install
 
 ```bash
 cd agent
-npm run knowledge                 # 本地：用已经跑过的知识局生成跨局知识
-npm run knowledge -- --play 3     # 本地：先跑 3 局知识局，再和已有的知识局一起生成
-npm run knowledge -- --play 3 --fresh   # 本地：游戏更新后，只用新跑的 3 局生成（旧局留着不用）
-npm run knowledge -- --play 3 --reset   # 本地：删掉旧局，重新跑 3 局，只用新局生成
-npm start                         # 线上：自动玩，跨局知识只读
+npm run knowledge    # 本地：跑 3 局 → 生成跨局知识 → 删掉这 3 局
+npm start            # 线上：自动玩，跨局知识只读
 ```
 
-两个命令目前都用 `goals/arifure-mvp.yaml`；其他游戏用 `npx tsx src/main.ts goals/<配置>.yaml` 和 `npx tsx src/build-knowledge.ts goals/<配置>.yaml`。
-参数加在 `--` 后面，比如 `npm start -- --max-steps 15 --max-cost 1`、`npm run knowledge -- --dry-run`。
+两个命令目前都用 `goals/arifure-mvp.yaml`；其他游戏用 `npx tsx src/build-knowledge.ts goals/<配置>.yaml` 和 `npx tsx src/main.ts goals/<配置>.yaml`。
 
-两种局分开存，都按 appId（默认取 url 里 `/game/<appId>` 那段，也可以在配置里写 `appId`）：
-
-| | 谁跑的 | 存在哪 | 用来生成知识 | 进 git |
-|---|---|---|---|---|
-| 正式运行的局 | `npm start` | `agent/sessions/<appId>/<时间>-run/` | 不用 | 不进 |
-| 知识局 | `npm run knowledge -- --play N` | `agent/knowledge/<appId>/runs/<时间>-run/` | 只用这些 | json 进，截图不进 |
+知识和正式运行的局都按 appId 存（默认取 url 里 `/game/<appId>` 那段，也可以在配置里写 `appId`）：
+跨局知识在 `agent/knowledge/<appId>/`，正式运行的局在 `agent/sessions/<appId>/`（不提交，也不用于生成知识）。
 
 ### npm start：自动玩
 
@@ -59,19 +51,16 @@ npm start                         # 线上：自动玩，跨局知识只读
 
 ### npm run knowledge：生成跨局知识
 
-写到 `agent/knowledge/<appId>/`。加 `--play N` 会先用当前知识跑 N 局知识局（每局新账号，逐局跑；`--max-steps`、`--max-cost` 传给每一局），再生成。
-新局追加到 `runs/`，**不会清空**旧局，默认新旧一起用。旧局过时的时候（游戏更新、改了画面指纹算法）：
+没有参数，一条命令做完：
 
-- `--fresh`：只用这次新跑的局，旧局留在 `runs/` 里不用，验证没问题后可以再删
-- `--reset`：先跑新局，**至少有一局成功才删掉所有旧局**，再只用新局生成；新局全失败就什么都不删、不生成，现有知识不变。删掉的 json 在 git 历史里还能找回，本机截图删了就没了
+1. 用当前知识跑 3 局（每局新账号，逐局跑），临时存在 `knowledge/<appId>/runs/`
+2. 用其中成功的局汇总（不调用 AI）：画面指纹、AI 当时的决策和经验 → 界面库、跳转图、经验
+3. AI 整理（一次纯文字调用，约 15 秒）：合并同义界面、合并重复经验、总结通关路线；程序校验后才采用
+4. 打印和当前版本的差异，写入 `knowledge/<appId>/`，`manifest.json` 记版本号
+5. 删掉这 3 局
 
-1. 选局：`knowledge/<appId>/runs/` 下成功的局（`--include-failed` 也用失败的局，`--since YYYYMMDD` 只用某天之后的）
-2. 程序汇总（不调用 AI）：画面指纹、AI 当时的决策和经验 → 界面库、跳转图、经验
-3. AI 整理（一次纯文字调用，约 15 秒）：合并同义界面、合并重复经验、总结通关路线；程序校验后才采用（`--no-ai` 跳过）
-4. 打印和当前版本的差异，写入文件；`manifest.json` 记版本号和来源局（`--dry-run` 只打印差异、不写文件）
-
-每次都从选中的局重新生成，不在旧知识上累加。知识局的 json 里有画面指纹，所以只用仓库就能重新生成同一版知识，不需要截图。
-确认差异没问题后提交到 git 就是发布，有问题用 git 回退。
+每次只用这次跑的局，不和以前的局累加。3 局都失败时不生成知识，现有知识不变，这 3 局留在 `runs/` 方便查看原因。
+耗时约 7 分钟，约 $1.3（跑局 3 × $0.4 + 整理）。写入后提交到 git 就是发布，不满意用 git 撤销。
 
 ## 其他
 
@@ -87,7 +76,7 @@ AGENT_PLAN.md            方案、实测记录、里程碑
 agent/
   goals/*.yaml           每个游戏 / 目标一份配置：网址、目标、上限、模型、视口、付费关键词、提示
   knowledge/<appId>/     跨局知识（版本、界面库、跳转图、经验、通关路线），跑局时只读
-    runs/                知识局（生成知识只用这些）
+    runs/                生成知识时临时跑的局（不提交，生成完就删）
   sessions/<appId>/      正式运行的局（不提交）
   src/
     main.ts              主循环
