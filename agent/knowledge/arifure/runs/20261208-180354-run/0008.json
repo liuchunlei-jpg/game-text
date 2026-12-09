@@ -1,0 +1,122 @@
+{
+ "step": 8,
+ "level": 1,
+ "frame": {
+  "stable": true,
+  "ms": 645
+ },
+ "situation": {
+  "recent": [
+   "#1 G123加载页 | wait 3000ms 加载画面 | 预期：进入游戏标题或开场画面 | 结果：等待完成，画面变化 2.0%",
+   "#2 加载中黑屏 | wait 3000ms 加载画面 | 预期：出现标题画面或开场画面 | 结果：等待完成，画面变化 85.7%",
+   "#3 开场漫画 | repeat(188,350) 漫画画面 | 预期：漫画翻页或进入下一段剧情/战斗 | 结果：连续点了 1 次后画面大幅变化（74%），已停下",
+   "#4 开场漫画 | repeat(188,200) 漫画画面 | 预期：漫画结束进入下一段剧情或标题 | 结果：连续点了 1 次后画面大幅变化（67%），已停下",
+   "#5 加载画面 | wait 3000ms 加载进度条 | 预期：加载完成，进入剧情或引导 | 结果：等待完成，画面变化 73.6%",
+   "#6 战斗场景剧情对话 | repeat(240,500) 对话框 | 预期：对话结束，出现引导或战斗 | 结果：连续点了 3 次后画面大幅变化（84%），已停下",
+   "#7 新手引导-点击攻击 | click(190,495) 引导波纹圈 | 预期：主角攻击兔子，怪物掉血，或者引导进入下一步 | 结果：画面有变化（8.0%）"
+  ],
+  "stable": true,
+  "level": 1,
+  "notes": []
+ },
+ "decision": {
+  "step": {
+   "screen": {
+    "name": "战斗-1階層",
+    "type": "battle"
+   },
+   "summary": "1階層的战斗中，主角正在攻击白色兔子怪，怪物血量已经下降。画面上没有引导。",
+   "dialogText": null,
+   "elements": [
+    {
+     "label": "仲間（伙伴）",
+     "kind": "nav",
+     "x": 110,
+     "y": 1270,
+     "state": "enabled"
+    },
+    {
+     "label": "装備（装备）",
+     "kind": "nav",
+     "x": 245,
+     "y": 1270,
+     "state": "enabled"
+    },
+    {
+     "label": "探検（探险）",
+     "kind": "nav",
+     "x": 375,
+     "y": 1270,
+     "state": "highlighted"
+    },
+    {
+     "label": "ガチャ（抽卡）",
+     "kind": "nav",
+     "x": 500,
+     "y": 1270,
+     "state": "enabled"
+    },
+    {
+     "label": "メニュー（菜单）",
+     "kind": "nav",
+     "x": 97,
+     "y": 205,
+     "state": "enabled"
+    }
+   ],
+   "stats": {
+    "level": null,
+    "stamina": null,
+    "other": [
+     {
+      "name": "金币",
+      "value": "10"
+     },
+     {
+      "name": "钻石",
+      "value": "0"
+     },
+     {
+      "name": "波次",
+      "value": "1/4"
+     }
+    ]
+   },
+   "progress": "新手战斗进行中，目标是升到 2 级",
+   "action": {
+    "type": "repeat",
+    "x": 375,
+    "y": 850,
+    "toX": null,
+    "toY": null,
+    "ms": null,
+    "key": null,
+    "target": "战场中间的空地",
+    "reason": "画面上没有引导，战斗需要连续点击才会攻击",
+    "expect": "怪物被击败，进入下一波或出现新的引导"
+   },
+   "memoryWrites": []
+  },
+  "usage": {
+   "inputTokens": 2,
+   "cacheWriteTokens": 3085,
+   "cacheReadTokens": 2934,
+   "outputTokens": 680,
+   "costUsd": 0.0391625
+  },
+  "ms": 7606,
+  "attempts": 1
+ },
+ "error": null,
+ "action": {
+  "type": "repeat",
+  "x": 188,
+  "y": 425
+ },
+ "verdict": {
+  "ok": true
+ },
+ "diff": 0.8403618295324246,
+ "result": "连续点了 3 次后画面大幅变化（83%），已停下",
+ "hash": "0831cc63fd71bef1ff60d26c654bd16732a53c80e6c04c69967969669b269b3c"
+}

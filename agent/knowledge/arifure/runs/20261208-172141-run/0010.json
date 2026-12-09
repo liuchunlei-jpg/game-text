@@ -1,0 +1,109 @@
+{
+ "step": 10,
+ "level": 1,
+ "frame": {
+  "stable": true,
+  "ms": 2930
+ },
+ "decision": {
+  "step": {
+   "screen": {
+    "name": "战斗-1階層",
+    "type": "battle"
+   },
+   "summary": "1階層战斗中，白发角色对战三只紫色恐龙，敌人血量约剩一半，没有看到引导手指。",
+   "dialogText": null,
+   "elements": [
+    {
+     "label": "仲間（伙伴）",
+     "kind": "nav",
+     "x": 110,
+     "y": 1270,
+     "state": "enabled"
+    },
+    {
+     "label": "装備（装备）",
+     "kind": "nav",
+     "x": 245,
+     "y": 1270,
+     "state": "enabled"
+    },
+    {
+     "label": "探検（探险）",
+     "kind": "nav",
+     "x": 375,
+     "y": 1270,
+     "state": "highlighted"
+    },
+    {
+     "label": "ガチャ（抽卡）",
+     "kind": "nav",
+     "x": 500,
+     "y": 1270,
+     "state": "enabled"
+    },
+    {
+     "label": "菜单",
+     "kind": "nav",
+     "x": 97,
+     "y": 205,
+     "state": "enabled"
+    }
+   ],
+   "stats": {
+    "level": null,
+    "stamina": null,
+    "other": [
+     {
+      "name": "金币",
+      "value": "10"
+     },
+     {
+      "name": "钻石",
+      "value": "0"
+     },
+     {
+      "name": "波次",
+      "value": "3/4"
+     }
+    ]
+   },
+   "progress": "新手战斗进行中，第3/4波",
+   "action": {
+    "type": "press",
+    "x": 300,
+    "y": 900,
+    "toX": null,
+    "toY": null,
+    "ms": 3000,
+    "key": null,
+    "target": "战场中间空地",
+    "reason": "无引导，需长按空地让角色攻击",
+    "expect": "敌人血量下降或被击败"
+   },
+   "memoryWrites": []
+  },
+  "usage": {
+   "inputTokens": 2,
+   "cacheWriteTokens": 2837,
+   "cacheReadTokens": 2734,
+   "outputTokens": 662,
+   "costUsd": 0.0368307
+  },
+  "ms": 7808,
+  "attempts": 1
+ },
+ "error": null,
+ "action": {
+  "type": "press",
+  "x": 150,
+  "y": 450,
+  "ms": 3000
+ },
+ "verdict": {
+  "ok": true
+ },
+ "diff": 0.8373041151739075,
+ "result": "画面有变化（83.7%）",
+ "hash": "0c21cc63fd71bef1ff60d26c6599d80f341b340ee71c4ce1947969669b269b3c"
+}

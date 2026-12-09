@@ -1,0 +1,69 @@
+{
+ "step": 5,
+ "level": 1,
+ "frame": {
+  "stable": true,
+  "ms": 626
+ },
+ "situation": {
+  "recent": [
+   "#1 G123加载画面 | wait 3000ms 加载画面 | 预期：进入游戏标题或开场画面 | 结果：等待完成，画面变化 2.0%",
+   "#2 加载中黑屏 | wait 3000ms 加载黑屏 | 预期：出现游戏标题画面或开场画面 | 结果：等待完成，画面变化 85.9%",
+   "#3 开场漫画 | repeat(188,500) 开场漫画 | 预期：漫画翻页或结束，进入剧情或引导 | 结果：连续点了 1 次后画面大幅变化（36%），已停下",
+   "#4 开场漫画 | repeat(188,300) 漫画页中间 | 预期：漫画结束，进入剧情对话或新手引导 | 结果：连续点了 1 次后画面大幅变化（67%），已停下"
+  ],
+  "stable": true,
+  "level": 1,
+  "notes": []
+ },
+ "decision": {
+  "step": {
+   "screen": {
+    "name": "游戏加载画面",
+    "type": "loading"
+   },
+   "summary": "游戏标题加载画面，Loading 进度条约三分之一。",
+   "dialogText": null,
+   "elements": [],
+   "stats": {
+    "level": null,
+    "stamina": null,
+    "other": []
+   },
+   "progress": "开场漫画已看完，正在加载进入游戏",
+   "action": {
+    "type": "wait",
+    "x": null,
+    "y": null,
+    "toX": null,
+    "toY": null,
+    "ms": 3000,
+    "key": null,
+    "target": "加载画面",
+    "reason": "正在加载",
+    "expect": "加载完成，进入剧情或引导"
+   },
+   "memoryWrites": []
+  },
+  "usage": {
+   "inputTokens": 2,
+   "cacheWriteTokens": 2877,
+   "cacheReadTokens": 2934,
+   "outputTokens": 379,
+   "costUsd": 0.0314787
+  },
+  "ms": 5449,
+  "attempts": 1
+ },
+ "error": null,
+ "action": {
+  "type": "wait",
+  "ms": 3000
+ },
+ "verdict": {
+  "ok": true
+ },
+ "diff": 0.7339788508090203,
+ "result": "等待完成，画面变化 73.4%",
+ "hash": "e040c8e0b1b43186691d6dc4ece4e8f1f199e3243da6add03ed61c7e9d3e873d"
+}

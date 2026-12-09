@@ -1,0 +1,27 @@
+{
+ "step": 7,
+ "auto": "loading",
+ "hash": "e040c8e0b1b43186691d6dc4ece4e8f1f199e3243da6add03ed61e7e9f38871d",
+ "match": {
+  "name": "游戏加载画面",
+  "dist": 2
+ },
+ "record": {
+  "step": 7,
+  "auto": "loading",
+  "screen": "游戏加载画面",
+  "screenType": "loading",
+  "actType": "wait",
+  "x": null,
+  "y": null,
+  "action": "wait 2000ms",
+  "target": "加载",
+  "expect": "",
+  "result": "等待完成，画面变化 0.0%",
+  "bigChange": false,
+  "expectMet": "unknown",
+  "events": [
+   "g_register"
+  ]
+ }
+}

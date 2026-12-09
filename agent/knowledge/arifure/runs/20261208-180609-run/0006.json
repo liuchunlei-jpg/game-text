@@ -1,0 +1,88 @@
+{
+ "step": 6,
+ "level": 1,
+ "frame": {
+  "stable": true,
+  "ms": 635
+ },
+ "situation": {
+  "recent": [
+   "#1 G123加载画面 | wait 3000ms 加载画面 | 预期：进入游戏标题或开场画面 | 结果：等待完成，画面变化 2.0%",
+   "#2 加载中黑屏 | wait 3000ms 加载黑屏 | 预期：出现游戏标题画面或开场画面 | 结果：等待完成，画面变化 85.9%",
+   "#3 开场漫画 | repeat(188,500) 开场漫画 | 预期：漫画翻页或结束，进入剧情或引导 | 结果：连续点了 1 次后画面大幅变化（36%），已停下",
+   "#4 开场漫画 | repeat(188,300) 漫画页中间 | 预期：漫画结束，进入剧情对话或新手引导 | 结果：连续点了 1 次后画面大幅变化（67%），已停下",
+   "#5 游戏加载画面 | wait 3000ms 加载画面 | 预期：加载完成，进入剧情或引导 | 结果：等待完成，画面变化 73.4%"
+  ],
+  "stable": true,
+  "level": 1,
+  "notes": []
+ },
+ "decision": {
+  "step": {
+   "screen": {
+    "name": "剧情对话（1階層战斗前）",
+    "type": "story"
+   },
+   "summary": "1階層场景，白发眼罩主角在对话框中说话，敌人在场。",
+   "dialogText": "上への道が見つからない以上、下りていくしかないが…",
+   "elements": [
+    {
+     "label": "对话框箭头（推进）",
+     "kind": "dialog",
+     "x": 646,
+     "y": 1044,
+     "state": "enabled"
+    }
+   ],
+   "stats": {
+    "level": null,
+    "stamina": "1/100",
+    "other": [
+     {
+      "name": "金币",
+      "value": "10"
+     },
+     {
+      "name": "钻石",
+      "value": "0"
+     }
+    ]
+   },
+   "progress": "开场漫画结束，进入1階層剧情对话",
+   "action": {
+    "type": "repeat",
+    "x": 646,
+    "y": 1044,
+    "toX": null,
+    "toY": null,
+    "ms": null,
+    "key": null,
+    "target": "对话框箭头",
+    "reason": "推进剧情对话",
+    "expect": "对话结束，进入战斗或引导"
+   },
+   "memoryWrites": []
+  },
+  "usage": {
+   "inputTokens": 2,
+   "cacheWriteTokens": 2941,
+   "cacheReadTokens": 2934,
+   "outputTokens": 504,
+   "costUsd": 0.034559599999999996
+  },
+  "ms": 6248,
+  "attempts": 1
+ },
+ "error": null,
+ "action": {
+  "type": "repeat",
+  "x": 323,
+  "y": 522
+ },
+ "verdict": {
+  "ok": true
+ },
+ "diff": 0.8375589247037839,
+ "result": "连续点了 3 次后画面大幅变化（84%），已停下",
+ "hash": "0821cc63fc61bef1ff60c26c6140c0653801c480c130c980c4c2c91221ceb22c"
+}

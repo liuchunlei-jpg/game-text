@@ -1,0 +1,94 @@
+{
+ "step": 14,
+ "level": 1,
+ "frame": {
+  "stable": false,
+  "ms": 4167
+ },
+ "decision": {
+  "step": {
+   "screen": {
+    "name": "新手引导-仲間レベルアップ",
+    "type": "tutorial"
+   },
+   "summary": "伙伴升级界面，引导手指指向「1レベルアップ」按钮（消耗金币x5）。",
+   "dialogText": null,
+   "elements": [
+    {
+     "label": "1レベルアップ（升1级）",
+     "kind": "tutorial_arrow",
+     "x": 585,
+     "y": 157,
+     "state": "highlighted"
+    },
+    {
+     "label": "レベルアップ",
+     "kind": "nav",
+     "x": 122,
+     "y": 1156,
+     "state": "highlighted"
+    },
+    {
+     "label": "仲間",
+     "kind": "nav",
+     "x": 100,
+     "y": 1290,
+     "state": "enabled"
+    }
+   ],
+   "stats": {
+    "level": null,
+    "stamina": null,
+    "other": [
+     {
+      "name": "金币",
+      "value": "10"
+     },
+     {
+      "name": "宝石",
+      "value": "0"
+     },
+     {
+      "name": "南雲ハジメ Lv",
+      "value": "1"
+     }
+    ]
+   },
+   "progress": "进入伙伴升级引导",
+   "action": {
+    "type": "click",
+    "x": 585,
+    "y": 157,
+    "toX": null,
+    "toY": null,
+    "ms": null,
+    "key": null,
+    "target": "1レベルアップ按钮",
+    "reason": "引导手指指向此处",
+    "expect": "南雲ハジメ升到Lv.2，金币减少"
+   },
+   "memoryWrites": []
+  },
+  "usage": {
+   "inputTokens": 2,
+   "cacheWriteTokens": 3054,
+   "cacheReadTokens": 2734,
+   "outputTokens": 572,
+   "costUsd": 0.036645399999999995
+  },
+  "ms": 7089,
+  "attempts": 1
+ },
+ "error": null,
+ "action": {
+  "type": "click",
+  "x": 293,
+  "y": 79
+ },
+ "verdict": {
+  "ok": true
+ },
+ "diff": 0.03471779844566187,
+ "result": "画面一直在动，没法从画面判断这一步有没有效果（变化 3.5%，多半只是动画）",
+ "hash": "9ba3b394311688e1d0e890e0d8e0b8e898e098e498e0b8f088ee068f94e4992c"
+}

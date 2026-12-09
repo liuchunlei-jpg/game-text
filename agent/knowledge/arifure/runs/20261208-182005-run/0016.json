@@ -1,0 +1,158 @@
+{
+ "step": 16,
+ "level": 1,
+ "frame": {
+  "stable": false,
+  "ms": 3191
+ },
+ "hash": "0c21cc63fd71bef1ff60d26c6581d86336033683e6836c6798797366fb269b3c",
+ "match": {
+  "name": "新手引导-点击仲間",
+  "dist": 4
+ },
+ "situation": {
+  "recent": [
+   "#1～#5 已知的加载画面「G123加载画面」，系统自动等待（5 次）| 结果：等待完成，画面变化 82.2%",
+   "#6～#7 已知的加载画面「游戏加载画面」，系统自动等待（2 次）| 结果：等待完成，画面变化 69.4%",
+   "#8 开场漫画 | repeat(376,700) 漫画画面 | 预期：漫画翻页或进入下一场景 | 结果：连续点了 1 次后画面大幅变化（47%），已停下｜你判断：预期达成｜上报：g_createrole、misc_gtm_createrole",
+   "#9 开场漫画 | repeat(376,700) 漫画画面 | 预期：漫画翻页或进入游戏 | 结果：连续点了 1 次后画面大幅变化（67%），已停下",
+   "#10～#11 已知的加载画面「游戏加载画面」，系统自动等待（2 次）| 结果：等待完成，画面变化 73.9%",
+   "#12 剧情对话 | repeat(646,1044) 对话框箭头 | 预期：对话结束，出现新手引导或战斗 | 结果：连续点了 3 次后画面大幅变化（84%），已停下｜你判断：预期达成",
+   "#13 新手引导-点击攻击 | press(376,990,1500ms) 引导波纹圈 | 预期：角色攻击敌人，敌人血量下降 | 结果：画面有变化（9.0%）｜你判断：预期达成｜上报：misc_auxin_clicks、g_milestone",
+   "#14 战斗 | repeat(380,990) 战场下方空地 | 预期：敌人被击败，战斗推进 | 结果：连续点了 10 次后画面大幅变化（84%），已停下｜你判断：预期达成｜上报：g_milestone、g_heartbeat、g_active、g_milestone、misc_auxin_clicks",
+   "#15 剧情对话 | repeat(480,1000) 对话框 | 预期：对话结束，出现引导或继续战斗 | 结果：连续点了 1 次后画面大幅变化（84%），已停下"
+  ],
+  "stable": false,
+  "level": 1,
+  "state": [
+   "等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。",
+   "本局已出现的平台上报：p_init、misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole、g_milestone、g_heartbeat、g_active"
+  ],
+  "screenHint": [
+   "这一帧像以前见过的这几个界面之一（越靠前越像）：「新手引导-点击仲間」（tutorial，指纹差 4/256）、「战斗-1階層」（battle，指纹差 12/256）。",
+   "指纹只看大致布局，分辨不出引导手指、小弹窗这类小变化，是哪个界面以你看到的画面为准。",
+   "以前在「新手引导-点击仲間」上做过的操作：",
+   "- click(108,1285)「底部「仲間」按钮（引导手指所指）」→ 「新手引导-仲間レベルアップ」×3、「战斗-1階層」×1（成功 3/4）",
+   "以前在「战斗-1階層」上做过的操作：",
+   "- press(376,940)「战场中间空地」→ 留在原界面×4、「剧情对话(战斗中)」×1（成功 1/5）",
+   "- repeat(375,850)「战场中间空地」→ 「剧情对话」×2、「剧情对话（战斗中）」×1、「战斗场景剧情对话」×1（成功 4/4）",
+   "- press(300,900)「战场中间空地」→ 留在原界面×1、「剧情对话-战斗中」×1、「新手引导-仲間レベルアップ」×1（成功 2/3）"
+  ],
+  "facts": [
+   "底部导航：仲間(108,1285) 装備(245) 探検(375) ガチャ(500) クエスト(630，被vConsole遮挡)",
+   "底部导航：仲間(110,1290) 装備(235) 探検(375) ガチャ(500) クエスト(620)",
+   "仲間界面顶部「1レベルアップ」按钮(584,157)用金币升级角色",
+   "战斗中长按下方区域(378,990)可连续攻击",
+   "战斗中点击画面下方空地（约380,990）就能攻击"
+  ],
+  "episodes": [],
+  "notes": []
+ },
+ "decision": {
+  "step": {
+   "screen": {
+    "name": "新手引导-点击仲間",
+    "type": "tutorial"
+   },
+   "summary": "现在在 1階層 战斗画面，敌人是 4 只恐龙。半透明的引导手指指向底部的「仲間」（同伴）按钮。",
+   "prevExpectMet": "yes",
+   "dialogText": null,
+   "elements": [
+    {
+     "label": "仲間（同伴）",
+     "kind": "tutorial_arrow",
+     "x": 108,
+     "y": 1285,
+     "state": "highlighted"
+    },
+    {
+     "label": "装備（装备）",
+     "kind": "nav",
+     "x": 245,
+     "y": 1290,
+     "state": "enabled"
+    },
+    {
+     "label": "探検（探索）",
+     "kind": "nav",
+     "x": 375,
+     "y": 1290,
+     "state": "enabled"
+    },
+    {
+     "label": "ガチャ（抽卡）",
+     "kind": "nav",
+     "x": 500,
+     "y": 1290,
+     "state": "enabled"
+    }
+   ],
+   "stats": {
+    "level": null,
+    "stamina": null,
+    "other": [
+     {
+      "name": "金币",
+      "value": "10"
+     },
+     {
+      "name": "钻石",
+      "value": "0"
+     }
+    ]
+   },
+   "progress": "新手引导进行中，下一步按引导去升级同伴",
+   "action": {
+    "type": "click",
+    "x": 108,
+    "y": 1285,
+    "toX": null,
+    "toY": null,
+    "ms": null,
+    "key": null,
+    "target": "底部「仲間」按钮（引导手指所指）",
+    "reason": "按新手引导操作",
+    "expect": "进入仲間界面，出现升级引导"
+   },
+   "memoryWrites": []
+  },
+  "usage": {
+   "inputTokens": 2,
+   "cacheWriteTokens": 4091,
+   "cacheReadTokens": 3366,
+   "outputTokens": 703,
+   "costUsd": 0.047931
+  },
+  "ms": 8236,
+  "attempts": 1
+ },
+ "error": null,
+ "action": {
+  "type": "click",
+  "x": 54,
+  "y": 643
+ },
+ "verdict": {
+  "ok": true
+ },
+ "diff": 0.7334692317492674,
+ "result": "画面有变化（73.3%）",
+ "record": {
+  "step": 16,
+  "screen": "新手引导-点击仲間",
+  "screenType": "tutorial",
+  "actType": "click",
+  "x": 108,
+  "y": 1285,
+  "action": "click(108,1286) 底部「仲間」按钮（引导手指所指）",
+  "target": "底部「仲間」按钮（引导手指所指）",
+  "expect": "进入仲間界面，出现升级引导",
+  "result": "画面有变化（73.3%）",
+  "bigChange": true,
+  "expectMet": "unknown",
+  "events": [
+   "misc_auxin_clicks"
+  ]
+ },
+ "stuck": null
+}

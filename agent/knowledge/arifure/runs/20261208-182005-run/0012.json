@@ -1,0 +1,130 @@
+{
+ "step": 12,
+ "level": 1,
+ "frame": {
+  "stable": true,
+  "ms": 606
+ },
+ "hash": "0861cc63fc713ee1fe60c2ec6160c0613841c480e448c983c422c840232eb28c",
+ "match": {
+  "name": "剧情对话",
+  "dist": 20
+ },
+ "situation": {
+  "recent": [
+   "#1～#5 已知的加载画面「G123加载画面」，系统自动等待（5 次）| 结果：等待完成，画面变化 82.2%",
+   "#6～#7 已知的加载画面「游戏加载画面」，系统自动等待（2 次）| 结果：等待完成，画面变化 69.4%",
+   "#8 开场漫画 | repeat(376,700) 漫画画面 | 预期：漫画翻页或进入下一场景 | 结果：连续点了 1 次后画面大幅变化（47%），已停下｜你判断：预期达成｜上报：g_createrole、misc_gtm_createrole",
+   "#9 开场漫画 | repeat(376,700) 漫画画面 | 预期：漫画翻页或进入游戏 | 结果：连续点了 1 次后画面大幅变化（67%），已停下",
+   "#10～#11 已知的加载画面「游戏加载画面」，系统自动等待（2 次）| 结果：等待完成，画面变化 73.9%"
+  ],
+  "stable": true,
+  "level": 1,
+  "state": [
+   "等级 1（目标 2 级）。这些数值来自平台上报，画面上不一定看得到，不用去找。",
+   "本局已出现的平台上报：p_init、misc_flashlaunch_cloud_game_speedtest、p_register、p_game_loaded、g_init、g_register、misc_auxin_clicks、g_createrole、misc_gtm_createrole"
+  ],
+  "screenHint": [
+   "这一帧和以前见过的界面「剧情对话」（story，指纹差 20/256）很像。",
+   "指纹只看大致布局，分辨不出引导手指、小弹窗这类小变化，是哪个界面以你看到的画面为准。",
+   "以前在「剧情对话」上做过的操作：",
+   "- repeat(480,1000)「对话框」→ 「新手引导-点击攻击」×1、「战斗-引导点击仲間」×1、「新手引导-点击仲間」×1（成功 3/3）",
+   "- click(480,1005)「对话框」→ 留在原界面×1、「新手引导-战斗攻击」×1（成功 1/2）",
+   "- click(644,1044)「对话框箭头」→ 「剧情对话(战斗中引导)」×1（成功 0/1）",
+   "- repeat(646,1044)「对话框箭头」→ 「新手引导-点击攻击」×1（成功 1/1）"
+  ],
+  "facts": [
+   "底部导航：仲間(108,1285) 装備(245) 探検(375) ガチャ(500) クエスト(630，被vConsole遮挡)",
+   "底部导航：仲間(110,1290) 装備(235) 探検(375) ガチャ(500) クエスト(620)",
+   "仲間界面顶部「1レベルアップ」按钮(584,157)用金币升级角色",
+   "战斗中长按下方区域(378,990)可连续攻击",
+   "战斗中点击画面下方空地（约380,990）就能攻击"
+  ],
+  "episodes": [],
+  "notes": []
+ },
+ "decision": {
+  "step": {
+   "screen": {
+    "name": "剧情对话",
+    "type": "story"
+   },
+   "summary": "1階層战斗场景中出现剧情对话，白发角色说「上への道が見つからない」。",
+   "prevExpectMet": "unknown",
+   "dialogText": "上への道が見つからない",
+   "elements": [
+    {
+     "label": "对话框箭头",
+     "kind": "dialog",
+     "x": 646,
+     "y": 1044,
+     "state": "enabled"
+    }
+   ],
+   "stats": {
+    "level": null,
+    "stamina": null,
+    "other": [
+     {
+      "name": "金币",
+      "value": "10"
+     },
+     {
+      "name": "钻石",
+      "value": "0"
+     }
+    ]
+   },
+   "progress": "进入游戏，开始主线剧情",
+   "action": {
+    "type": "repeat",
+    "x": 646,
+    "y": 1044,
+    "toX": null,
+    "toY": null,
+    "ms": null,
+    "key": null,
+    "target": "对话框箭头",
+    "reason": "推进剧情对话",
+    "expect": "对话结束，出现新手引导或战斗"
+   },
+   "memoryWrites": []
+  },
+  "usage": {
+   "inputTokens": 2,
+   "cacheWriteTokens": 3525,
+   "cacheReadTokens": 3366,
+   "outputTokens": 498,
+   "costUsd": 0.0390734
+  },
+  "ms": 6206,
+  "attempts": 1
+ },
+ "error": null,
+ "action": {
+  "type": "repeat",
+  "x": 323,
+  "y": 522
+ },
+ "verdict": {
+  "ok": true
+ },
+ "diff": 0.8402981271499554,
+ "result": "连续点了 3 次后画面大幅变化（84%），已停下",
+ "record": {
+  "step": 12,
+  "screen": "剧情对话",
+  "screenType": "story",
+  "actType": "repeat",
+  "x": 646,
+  "y": 1044,
+  "action": "repeat(646,1044) 对话框箭头",
+  "target": "对话框箭头",
+  "expect": "对话结束，出现新手引导或战斗",
+  "result": "连续点了 3 次后画面大幅变化（84%），已停下",
+  "bigChange": true,
+  "expectMet": "unknown",
+  "events": []
+ },
+ "stuck": null
+}

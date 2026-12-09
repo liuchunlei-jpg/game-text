@@ -1,0 +1,76 @@
+{
+ "step": 3,
+ "level": 1,
+ "frame": {
+  "stable": false,
+  "ms": 3019
+ },
+ "situation": {
+  "recent": [
+   "#1 G123加载页 | wait 3000ms 加载画面 | 预期：进入游戏标题或开场画面 | 结果：等待完成，画面变化 2.0%",
+   "#2 加载中黑屏 | wait 3000ms 加载画面 | 预期：出现标题画面或开场画面 | 结果：等待完成，画面变化 85.7%"
+  ],
+  "stable": false,
+  "level": 1,
+  "notes": []
+ },
+ "decision": {
+  "step": {
+   "screen": {
+    "name": "开场漫画",
+    "type": "story"
+   },
+   "summary": "开场漫画：高中生被召唤到异世界トータス，前往オルクス大迷宫，遇到白狼。",
+   "dialogText": "魔族との戦争に勝利し、人間族滅亡を避けるために高校生の僕らは、突然、異世界「トータス」に召喚される。／ある日、強くなるために、僕らは【オルクス大迷宮】へと向かったんだけど…。",
+   "elements": [
+    {
+     "label": "漫画画面（点击推进）",
+     "kind": "dialog",
+     "x": 375,
+     "y": 700,
+     "state": "enabled"
+    }
+   ],
+   "stats": {
+    "level": null,
+    "stamina": null,
+    "other": []
+   },
+   "progress": "开场漫画阶段，尚未进入主线",
+   "action": {
+    "type": "repeat",
+    "x": 375,
+    "y": 700,
+    "toX": null,
+    "toY": null,
+    "ms": null,
+    "key": null,
+    "target": "漫画画面",
+    "reason": "推进开场漫画",
+    "expect": "漫画翻页或进入下一段剧情/战斗"
+   },
+   "memoryWrites": []
+  },
+  "usage": {
+   "inputTokens": 2,
+   "cacheWriteTokens": 2760,
+   "cacheReadTokens": 2934,
+   "outputTokens": 535,
+   "costUsd": 0.033667499999999996
+  },
+  "ms": 6915,
+  "attempts": 1
+ },
+ "error": null,
+ "action": {
+  "type": "repeat",
+  "x": 188,
+  "y": 350
+ },
+ "verdict": {
+  "ok": true
+ },
+ "diff": 0.8085743406803414,
+ "result": "连续点了 1 次后画面大幅变化（74%），已停下",
+ "hash": "fffee6722bd46b3ce7f866da5b36f066a262d84af830fc52feeeef52fdcce46e"
+}

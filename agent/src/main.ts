@@ -7,10 +7,14 @@
  *   --max-steps / --max-cost  覆盖配置里的上限（测试时用小一点）
  *   --profile                 用持久化 profile 继续同一个账号；不加则每次都是新账号
  *   --keep                    结束后不关浏览器
- *   --no-knowledge            不读也不写跨局知识（knowledge/<game>/），用来对比
+ *   --no-knowledge            不用跨局知识（knowledge/<appId>/），用来对比
+ *   --for-knowledge           这一局是给生成知识用的：产物写到 knowledge/<appId>/runs/（由 build-knowledge.ts --play 传入）
+ *
+ * 跨局知识只读：由 build-knowledge.ts 从存档离线生成，跑局时不写回。
  *
  * 按 Ctrl+C 会在当前这一步做完后停下，并照常写总结。
- * 产物在 sessions/<时间>-run/：NNNN.png（送给模型的图）、NNNN.mark.png（标注）、NNNN.json、run.json、memory.json
+ * 产物在 sessions/<appId>/<时间>-run/（正式运行，不用于生成知识）或 knowledge/<appId>/runs/<时间>-run/（--for-knowledge）：
+ * NNNN.png（送给模型的图）、NNNN.mark.png（标注）、NNNN.json、run.json、memory.json
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -42,8 +46,6 @@ const BIG_CHANGE = 0.3;
 /** 已知加载画面：不问 AI，每次等这么久；连续最多跳过这么久，之后让 AI 看一眼 */
 const LOADING_WAIT_MS = 2000;
 const LOADING_SKIP_MAX_MS = 30_000;
-/** 每隔几步把跨局知识写盘一次（防止中途崩溃丢失） */
-const KNOWLEDGE_SAVE_EVERY = 10;
 
 function timestamp(d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, "0");
@@ -61,10 +63,11 @@ async function main() {
       profile: { type: "string" },
       keep: { type: "boolean", default: false },
       "no-knowledge": { type: "boolean", default: false },
+      "for-knowledge": { type: "boolean", default: false },
     },
   });
   if (!positionals[0]) {
-    console.error("用法：npx tsx src/main.ts <goal.yaml> [--max-steps N] [--max-cost USD] [--profile dir] [--keep] [--no-knowledge]");
+    console.error("用法：npx tsx src/main.ts <goal.yaml> [--max-steps N] [--max-cost USD] [--profile dir] [--keep] [--no-knowledge] [--for-knowledge]");
     process.exit(1);
   }
   const config = await loadConfig(positionals[0]);
@@ -75,13 +78,17 @@ async function main() {
   const scale = config.browser.scale;
 
   const backend = makeBackend(config);
-  const outDir = join(AGENT_DIR, "sessions", `${timestamp()}-run`);
+  const purpose = values["for-knowledge"] ? "knowledge" : "online";
+  const outDir =
+    purpose === "knowledge"
+      ? join(AGENT_DIR, "knowledge", config.appId, "runs", `${timestamp()}-run`)
+      : join(AGENT_DIR, "sessions", config.appId, `${timestamp()}-run`);
   await mkdir(outDir, { recursive: true });
   const startedAt = Date.now();
 
   const knowledge = values["no-knowledge"]
     ? null
-    : await Knowledge.load(join(AGENT_DIR, "knowledge", config.game), {
+    : await Knowledge.load(join(AGENT_DIR, "knowledge", config.appId), {
         width: config.browser.viewport.width * scale,
         height: config.browser.viewport.height * scale,
       });
@@ -91,7 +98,9 @@ async function main() {
   console.log(`目标：升到 ${target} 级。上限：${maxSteps} 步 / $${maxCostUsd} / ${maxMinutes} 分钟。后端：${backend.name}`);
   console.log(
     knowledge
-      ? `跨局知识：${knowledge.screens.length} 个界面、${knowledge.transitions.length} 条跳转、${knowledge.facts.length} 条经验`
+      ? knowledge.version
+        ? `跨局知识（只读）：${config.appId} 版本 ${knowledge.version}，${knowledge.screens.length} 个界面、${knowledge.transitions.length} 条跳转、${knowledge.facts.length} 条经验、${knowledge.routes.length} 条路线`
+        : `跨局知识：${config.appId} 还没有生成过（用 build-knowledge.ts 生成）`
       : "跨局知识：关闭",
   );
   console.log(`产物：${outDir}\n`);
@@ -292,6 +301,7 @@ async function main() {
       level: signals.level,
       state: memory.stateLines(),
       screenHint,
+      routes: knowledge?.routeLines() ?? [],
       facts: knowledge?.relevantFacts(match?.entry.name ?? null) ?? [],
       episodes: memory.episodes.slice(-4),
       notes: [...notes],
@@ -310,13 +320,13 @@ async function main() {
     }
     const st = decision?.step;
 
-    // ── 记账：上一步的预期、界面库、跳转图、AI 写的记忆 ──
+    // ── 记账：上一步的预期、界面名、子目标（fact / screen 记忆留在存档里，由 build-knowledge.ts 离线汇总） ──
     let screen = st ? st.screen.name : "（AI 调用失败）";
     let progress = reportProgress;
     reportProgress = false;
     if (st) {
       const prev = memory.setPrevExpect(st.prevExpectMet);
-      if (knowledge) screen = knowledge.learnScreen(hash, st.screen.name, st.screen.type, st.action.type);
+      if (knowledge) screen = knowledge.resolveName(hash, st.screen.name, st.screen.type);
       const lastRec = memory.records[memory.records.length - 1];
       // 新界面：本局没见过，而且是画面大变化后到达的
       if (!memory.seenScreens.has(screen) && (lastRec?.bigChange ?? true)) progress = true;
@@ -324,14 +334,7 @@ async function main() {
         const before = memory.records.filter((r) => !r.auto && r.step < prev.step).pop();
         if (before?.expectMet === "yes") progress = true;
       }
-      if (knowledge && prev && prev.step === lastRec?.step) {
-        const ok = prev.expectMet === "yes" || (prev.expectMet === "unknown" && prev.bigChange);
-        knowledge.recordTransition(prev.screen, { type: prev.actType, x: prev.x, y: prev.y, target: prev.target }, screen, ok);
-      }
-      for (const m of st.memoryWrites) {
-        if (m.scope === "subgoal") memory.addSubgoal(m.key, m.text);
-        else knowledge?.addFact(m.scope, m.scope === "fact" ? m.key : null, m.text, screen);
-      }
+      for (const m of st.memoryWrites) if (m.scope === "subgoal") memory.addSubgoal(m.key, m.text);
     }
     if (progress) stuck.progress(step);
 
@@ -435,14 +438,19 @@ async function main() {
       record: rec,
       stuck: sign ? { ...sign, level: stuck.level } : null,
     });
-    if (knowledge && step % KNOWLEDGE_SAVE_EVERY === 0) await knowledge.save();
     frame = recovered ?? after;
   }
 
   const minutes = (Date.now() - startedAt) / 60000;
   const summary = {
     config: positionals[0],
+    appId: config.appId,
+    /** online：正式运行；knowledge：给生成知识用的局 */
+    purpose,
     backend: backend.name,
+    model: config.model.name,
+    /** 截图像素尺寸：build-knowledge.ts 用它换算坐标 */
+    shot: { width: config.browser.viewport.width * scale, height: config.browser.viewport.height * scale },
     startedAt: new Date(startedAt).toISOString(),
     minutes: Math.round(minutes * 10) / 10,
     steps: step,
@@ -451,14 +459,11 @@ async function main() {
     costUsd: Math.round(cost * 10000) / 10000,
     level: signals.level,
     stopReason,
-    knowledge: knowledge
-      ? { screens: knowledge.screens.length, transitions: knowledge.transitions.length, facts: knowledge.facts.length }
-      : null,
+    knowledge: knowledge ? { version: knowledge.version } : null,
     reports: signals.reports,
   };
   await writeFile(join(outDir, "run.json"), JSON.stringify(summary, null, 2));
   await writeFile(join(outDir, "memory.json"), JSON.stringify(memory, null, 2));
-  if (knowledge) await knowledge.save();
   console.log(
     `\n结束：${stopReason}。${step} 步（AI ${llmCalls} 次、系统自动 ${autoSteps} 步），${summary.minutes} 分钟，等价 $${summary.costUsd}，等级 ${signals.level ?? "?"}`,
   );

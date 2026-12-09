@@ -1,0 +1,177 @@
+{
+ "config": "goals/arifure-mvp.yaml",
+ "backend": "cli",
+ "startedAt": "2026-12-08T10:06:09.628Z",
+ "minutes": 2,
+ "steps": 12,
+ "costUsd": 0.4024,
+ "level": 2,
+ "stopReason": "成功：等级 2",
+ "reports": [
+  {
+   "t": "2026-12-08T10:06:11.517Z",
+   "type": "p_init",
+   "level": null,
+   "exp": null,
+   "gold": null,
+   "diamond": null
+  },
+  {
+   "t": "2026-12-08T10:06:11.903Z",
+   "type": "misc_flashlaunch_cloud_game_speedtest",
+   "level": null,
+   "exp": null,
+   "gold": null,
+   "diamond": null
+  },
+  {
+   "t": "2026-12-08T10:06:12.151Z",
+   "type": "p_register",
+   "level": null,
+   "exp": null,
+   "gold": null,
+   "diamond": null
+  },
+  {
+   "t": "2026-12-08T10:06:13.168Z",
+   "type": "p_game_loaded",
+   "level": null,
+   "exp": null,
+   "gold": null,
+   "diamond": null
+  },
+  {
+   "t": "2026-12-08T10:06:20.973Z",
+   "type": "g_init",
+   "level": null,
+   "exp": null,
+   "gold": null,
+   "diamond": null
+  },
+  {
+   "t": "2026-12-08T10:06:25.514Z",
+   "type": "g_register",
+   "level": 1,
+   "exp": "0",
+   "gold": null,
+   "diamond": null
+  },
+  {
+   "t": "2026-12-08T10:06:33.034Z",
+   "type": "misc_auxin_clicks",
+   "level": null,
+   "exp": null,
+   "gold": null,
+   "diamond": null
+  },
+  {
+   "t": "2026-12-08T10:06:38.685Z",
+   "type": "g_createrole",
+   "level": 1,
+   "exp": "0",
+   "gold": null,
+   "diamond": null
+  },
+  {
+   "t": "2026-12-08T10:06:38.763Z",
+   "type": "misc_gtm_createrole",
+   "level": null,
+   "exp": null,
+   "gold": null,
+   "diamond": null
+  },
+  {
+   "t": "2026-12-08T10:06:53.031Z",
+   "type": "misc_auxin_clicks",
+   "level": null,
+   "exp": null,
+   "gold": null,
+   "diamond": null
+  },
+  {
+   "t": "2026-12-08T10:07:13.034Z",
+   "type": "misc_auxin_clicks",
+   "level": null,
+   "exp": null,
+   "gold": null,
+   "diamond": null
+  },
+  {
+   "t": "2026-12-08T10:07:18.730Z",
+   "type": "g_milestone",
+   "level": 1,
+   "exp": "0",
+   "gold": null,
+   "diamond": null
+  },
+  {
+   "t": "2026-12-08T10:07:21.390Z",
+   "type": "g_milestone",
+   "level": 1,
+   "exp": "0",
+   "gold": null,
+   "diamond": null
+  },
+  {
+   "t": "2026-12-08T10:07:25.563Z",
+   "type": "g_heartbeat",
+   "level": null,
+   "exp": null,
+   "gold": null,
+   "diamond": null
+  },
+  {
+   "t": "2026-12-08T10:07:25.708Z",
+   "type": "g_active",
+   "level": null,
+   "exp": null,
+   "gold": null,
+   "diamond": null
+  },
+  {
+   "t": "2026-12-08T10:07:26.764Z",
+   "type": "g_milestone",
+   "level": 1,
+   "exp": "0",
+   "gold": null,
+   "diamond": null
+  },
+  {
+   "t": "2026-12-08T10:07:33.032Z",
+   "type": "misc_auxin_clicks",
+   "level": null,
+   "exp": null,
+   "gold": null,
+   "diamond": null
+  },
+  {
+   "t": "2026-12-08T10:07:53.031Z",
+   "type": "misc_auxin_clicks",
+   "level": null,
+   "exp": null,
+   "gold": null,
+   "diamond": null
+  },
+  {
+   "t": "2026-12-08T10:08:11.667Z",
+   "type": "g_milestone",
+   "level": 2,
+   "exp": "0",
+   "gold": null,
+   "diamond": null
+  },
+  {
+   "t": "2026-12-08T10:08:12.004Z",
+   "type": "g_levelup",
+   "level": 2,
+   "exp": 0,
+   "gold": "53",
+   "diamond": "0"
+  }
+ ],
+ "appId": "arifure",
+ "shot": {
+  "width": 750,
+  "height": 1334
+ }
+}

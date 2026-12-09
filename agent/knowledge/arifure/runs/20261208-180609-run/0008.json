@@ -1,0 +1,122 @@
+{
+ "step": 8,
+ "level": 1,
+ "frame": {
+  "stable": true,
+  "ms": 667
+ },
+ "situation": {
+  "recent": [
+   "#1 G123加载画面 | wait 3000ms 加载画面 | 预期：进入游戏标题或开场画面 | 结果：等待完成，画面变化 2.0%",
+   "#2 加载中黑屏 | wait 3000ms 加载黑屏 | 预期：出现游戏标题画面或开场画面 | 结果：等待完成，画面变化 85.9%",
+   "#3 开场漫画 | repeat(188,500) 开场漫画 | 预期：漫画翻页或结束，进入剧情或引导 | 结果：连续点了 1 次后画面大幅变化（36%），已停下",
+   "#4 开场漫画 | repeat(188,300) 漫画页中间 | 预期：漫画结束，进入剧情对话或新手引导 | 结果：连续点了 1 次后画面大幅变化（67%），已停下",
+   "#5 游戏加载画面 | wait 3000ms 加载画面 | 预期：加载完成，进入剧情或引导 | 结果：等待完成，画面变化 73.4%",
+   "#6 剧情对话（1階層战斗前） | repeat(323,522) 对话框箭头 | 预期：对话结束，进入战斗或引导 | 结果：连续点了 3 次后画面大幅变化（84%），已停下",
+   "#7 新手引导-点击攻击 | click(188,495) 引导波纹圈 | 预期：角色攻击敌人，引导推进或消失 | 结果：画面有变化（8.9%）"
+  ],
+  "stable": true,
+  "level": 1,
+  "notes": []
+ },
+ "decision": {
+  "step": {
+   "screen": {
+    "name": "战斗-1階層",
+    "type": "battle"
+   },
+   "summary": "1階層战斗中，角色正在攻击白色敌人，画面上没有引导手指。",
+   "dialogText": null,
+   "elements": [
+    {
+     "label": "仲間",
+     "kind": "nav",
+     "x": 112,
+     "y": 1270,
+     "state": "enabled"
+    },
+    {
+     "label": "装備",
+     "kind": "nav",
+     "x": 245,
+     "y": 1270,
+     "state": "enabled"
+    },
+    {
+     "label": "探検",
+     "kind": "nav",
+     "x": 375,
+     "y": 1270,
+     "state": "highlighted"
+    },
+    {
+     "label": "ガチャ",
+     "kind": "nav",
+     "x": 500,
+     "y": 1270,
+     "state": "enabled"
+    },
+    {
+     "label": "メニュー",
+     "kind": "nav",
+     "x": 100,
+     "y": 205,
+     "state": "enabled"
+    }
+   ],
+   "stats": {
+    "level": null,
+    "stamina": null,
+    "other": [
+     {
+      "name": "金币",
+      "value": "10"
+     },
+     {
+      "name": "钻石",
+      "value": "0"
+     },
+     {
+      "name": "进度",
+      "value": "1/4"
+     }
+    ]
+   },
+   "progress": "正在第一层战斗，引导点击攻击已完成",
+   "action": {
+    "type": "repeat",
+    "x": 375,
+    "y": 850,
+    "toX": null,
+    "toY": null,
+    "ms": null,
+    "key": null,
+    "target": "战场中间空地",
+    "reason": "没有引导，连续点击攻击",
+    "expect": "敌人被击败，进度推进或出现引导"
+   },
+   "memoryWrites": []
+  },
+  "usage": {
+   "inputTokens": 2,
+   "cacheWriteTokens": 3092,
+   "cacheReadTokens": 2934,
+   "outputTokens": 609,
+   "costUsd": 0.037844199999999995
+  },
+  "ms": 7248,
+  "attempts": 1
+ },
+ "error": null,
+ "action": {
+  "type": "repeat",
+  "x": 188,
+  "y": 425
+ },
+ "verdict": {
+  "ok": true
+ },
+ "diff": 0.8395336985603261,
+ "result": "连续点了 3 次后画面大幅变化（84%），已停下",
+ "hash": "0831cc63fd71bef1ff60d26c654bd16732a53c80e6c04c69947969669b269b3c"
+}

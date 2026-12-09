@@ -79,53 +79,6 @@ function basicAuth(url: string) {
   return { username, password, origin: process.env.G123_BASIC_ORIGIN || new URL(url).origin };
 }
 
-export interface FrameBox {
-  src: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  visible: boolean;
-}
-
-export interface Layout {
-  url: string;
-  title: string;
-  viewport: { width: number; height: number };
-  /** 页面内容总尺寸；比视口大说明页面会滚动，截图看不到全部 */
-  scroll: { width: number; height: number };
-  /** 顶层页面里的 iframe，游戏通常在其中最大的那个里 */
-  iframes: FrameBox[];
-}
-
-/** 记录页面布局：游戏 iframe 在视口里的位置和大小，用来决定视口尺寸和区分平台外壳。 */
-export async function describeLayout(page: Page): Promise<Layout> {
-  const info = await page.evaluate(() => ({
-    scroll: {
-      width: document.documentElement.scrollWidth,
-      height: document.documentElement.scrollHeight,
-    },
-    iframes: Array.from(document.querySelectorAll("iframe")).map((f) => {
-      const r = f.getBoundingClientRect();
-      const s = getComputedStyle(f);
-      return {
-        src: f.src,
-        x: Math.round(r.x),
-        y: Math.round(r.y),
-        width: Math.round(r.width),
-        height: Math.round(r.height),
-        visible: r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none",
-      };
-    }),
-  }));
-  return {
-    url: page.url(),
-    title: await page.title(),
-    viewport: page.viewportSize() ?? { width: 0, height: 0 },
-    ...info,
-  };
-}
-
 export type Action =
   | { type: "click"; x: number; y: number }
   | { type: "drag"; x: number; y: number; toX: number; toY: number }

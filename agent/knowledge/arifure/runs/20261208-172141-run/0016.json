@@ -1,0 +1,95 @@
+{
+ "step": 16,
+ "level": 2,
+ "frame": {
+  "stable": true,
+  "ms": 3678
+ },
+ "decision": {
+  "step": {
+   "screen": {
+    "name": "新手引导-战斗攻击",
+    "type": "tutorial"
+   },
+   "summary": "1階層战斗中，有4只紫色恐龙敌人，提示「タップまたは長押しで攻撃」，引导手指指向战场下方。",
+   "dialogText": "タップまたは長押しで攻撃",
+   "elements": [
+    {
+     "label": "引导手指（長押しで攻撃）",
+     "kind": "tutorial_arrow",
+     "x": 380,
+     "y": 960,
+     "state": "highlighted"
+    },
+    {
+     "label": "仲間",
+     "kind": "nav",
+     "x": 100,
+     "y": 1290,
+     "state": "enabled"
+    },
+    {
+     "label": "探検",
+     "kind": "nav",
+     "x": 375,
+     "y": 1290,
+     "state": "enabled"
+    }
+   ],
+   "stats": {
+    "level": null,
+    "stamina": null,
+    "other": [
+     {
+      "name": "金币",
+      "value": "5"
+     },
+     {
+      "name": "钻石",
+      "value": "0"
+     },
+     {
+      "name": "波次",
+      "value": "4/4"
+     }
+    ]
+   },
+   "progress": "伙伴已升级，回到战斗继续攻击",
+   "action": {
+    "type": "press",
+    "x": 380,
+    "y": 960,
+    "toX": null,
+    "toY": null,
+    "ms": 3000,
+    "key": null,
+    "target": "引导手指位置",
+    "reason": "按引导长按攻击",
+    "expect": "敌人血量下降或被击败"
+   },
+   "memoryWrites": []
+  },
+  "usage": {
+   "inputTokens": 2,
+   "cacheWriteTokens": 2946,
+   "cacheReadTokens": 2734,
+   "outputTokens": 616,
+   "costUsd": 0.0368501
+  },
+  "ms": 7399,
+  "attempts": 1
+ },
+ "error": null,
+ "action": {
+  "type": "press",
+  "x": 190,
+  "y": 480,
+  "ms": 3000
+ },
+ "verdict": {
+  "ok": true
+ },
+ "diff": 0.31736526946107785,
+ "result": "画面有变化（31.7%）",
+ "hash": "0c21cc63fd71bef1ff60d26c6591d8632e033283d3c74506b58969669b269b3c"
+}

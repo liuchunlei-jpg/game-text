@@ -1,0 +1,66 @@
+{
+ "step": 2,
+ "level": 1,
+ "frame": {
+  "stable": true,
+  "ms": 1048
+ },
+ "situation": {
+  "recent": [
+   "#1 G123加载页 | wait 3000ms 加载画面 | 预期：进入游戏标题或加载画面 | 结果：等待完成，画面变化 2.0%"
+  ],
+  "stable": true,
+  "level": null,
+  "notes": []
+ },
+ "decision": {
+  "step": {
+   "screen": {
+    "name": "加载中黑屏",
+    "type": "loading"
+   },
+   "summary": "画面全黑，只能看到平台浮层，游戏还在加载。",
+   "dialogText": null,
+   "elements": [],
+   "stats": {
+    "level": null,
+    "stamina": null,
+    "other": []
+   },
+   "progress": "游戏加载中，还没进入游戏。",
+   "action": {
+    "type": "wait",
+    "x": null,
+    "y": null,
+    "toX": null,
+    "toY": null,
+    "ms": 3000,
+    "key": null,
+    "target": "加载画面",
+    "reason": "黑屏加载中，没有可以操作的东西",
+    "expect": "出现游戏标题画面或加载进度"
+   },
+   "memoryWrites": []
+  },
+  "usage": {
+   "inputTokens": 2,
+   "cacheWriteTokens": 2653,
+   "cacheReadTokens": 2934,
+   "outputTokens": 392,
+   "costUsd": 0.0299258
+  },
+  "ms": 5205,
+  "attempts": 1
+ },
+ "error": null,
+ "action": {
+  "type": "wait",
+  "ms": 3000
+ },
+ "verdict": {
+  "ok": true
+ },
+ "diff": 0.8586444133010575,
+ "result": "等待完成，画面变化 85.9%",
+ "hash": "000000000000000000000000000000010001000000000000000c0000000d002c"
+}

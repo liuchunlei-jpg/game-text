@@ -1,0 +1,76 @@
+{
+ "step": 6,
+ "level": 1,
+ "frame": {
+  "stable": true,
+  "ms": 619
+ },
+ "decision": {
+  "step": {
+   "screen": {
+    "name": "剧情对话",
+    "type": "story"
+   },
+   "summary": "1階層战斗场景中的剧情对话，白发眼罩角色在说话。",
+   "dialogText": "上への道が見つからない以上、下りていくしかないが…",
+   "elements": [
+    {
+     "label": "对话框推进箭头",
+     "kind": "dialog",
+     "x": 646,
+     "y": 1044,
+     "state": "enabled"
+    }
+   ],
+   "stats": {
+    "level": null,
+    "stamina": "1/100",
+    "other": [
+     {
+      "name": "金币",
+      "value": "10"
+     },
+     {
+      "name": "钻石",
+      "value": "0"
+     }
+    ]
+   },
+   "progress": "剧情对话进行中",
+   "action": {
+    "type": "click",
+    "x": 480,
+    "y": 1003,
+    "toX": null,
+    "toY": null,
+    "ms": null,
+    "key": null,
+    "target": "对话框",
+    "reason": "推进剧情",
+    "expect": "下一句对话或进入战斗"
+   },
+   "memoryWrites": []
+  },
+  "usage": {
+   "inputTokens": 2,
+   "cacheWriteTokens": 2584,
+   "cacheReadTokens": 2734,
+   "outputTokens": 446,
+   "costUsd": 0.030422900000000003
+  },
+  "ms": 6175,
+  "attempts": 1
+ },
+ "error": null,
+ "action": {
+  "type": "click",
+  "x": 240,
+  "y": 502
+ },
+ "verdict": {
+  "ok": true
+ },
+ "diff": 0.039049560453560964,
+ "result": "画面有变化（3.9%）",
+ "hash": "0821cc63fc61bef1ff60c26c6540c4453841c480e130c980c4c2c91229ceb33c"
+}

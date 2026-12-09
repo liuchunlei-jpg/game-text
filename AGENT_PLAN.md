@@ -182,15 +182,19 @@ const StepSchema = z.object({
 - **跨局价值**：每局都从新手引导开始，第二局起可以直接用第一局积累的界面库和跳转图，应该明显更快。这也是衡量记忆是否有效的主要指标。
 
 **实现（第 5、6 步）与上表的差异**：
-- 本局记忆在 `src/memory/run.ts`（`RunMemory`），局末写到 `sessions/<局>/memory.json`；最近 10 步，阶段总结每 25 步一段、**由程序生成**（经过的界面、上报、预期达成率、自救次数），不额外调用 AI；提示词带最近 4 段。
+- 本局记忆在 `src/memory/run.ts`（`RunMemory`），局末写到这一局目录下的 `memory.json`；最近 10 步，阶段总结每 25 步一段、**由程序生成**（经过的界面、上报、预期达成率、自救次数），不额外调用 AI；提示词带最近 4 段。
 - 状态快照完全来自平台上报（等级、金币、钻石、出现过的上报类型），加上 AI 用 `memoryWrites`（scope = subgoal）写的子目标，最多 5 条。
-- 跨局知识在 `src/memory/knowledge.ts`，文件是 `screens.json` / `transitions.json` / `facts.json`（不是 jsonl，方便整体改写）。
+- 跨局知识在 `src/memory/knowledge.ts`，按 **appId** 存在 `knowledge/<appId>/`：`manifest.json`（版本、来源局、是否经 AI 整理）、`screens.json`、`transitions.json`、`facts.json`、`routes.json`（通关路线）。
+- **跑局时只读，不写回**（2026-12-09 改）。原因：线上多实例并发会互相覆盖；失败的局会把错误经验写进去；知识每局都变，出问题没法复现。AI 每步写的 fact / screen 记忆只留在存档里。
+- **两种局分开存**（2026-12-09 改），都按 appId：正式运行（`npm start`）存在 `sessions/<appId>/`，**不用于生成知识**；知识局（`npm run knowledge -- --play N`，即 `main.ts --for-knowledge`）存在 `knowledge/<appId>/runs/`，json 提交进仓库、截图不提交。之前开发时跑的 7 局成功的局已迁为知识局（老存档补上了画面指纹和截图尺寸）。`--play` 跑的新局追加到 `runs/`，默认和旧局一起用；游戏更新后用 `--play N --fresh` 只用新局（旧局保留），或 `--play N --reset` 删掉旧局重跑（新局至少一局成功才删，否则什么都不动）。截图不进 git（每局约 20MB，git 历史只增不减；生成知识只要 json 里的指纹）；要长期保存、多人共享截图时考虑 Git LFS，只存原始截图。
+- **知识只由 `src/build-knowledge.ts` 在本地生成**：从 `knowledge/<appId>/runs/` 挑成功的局（可以先用 `--play N` 跑新局）→ 程序汇总（不调用 AI）→ AI 整理（一次纯文字调用：合并同义界面、合并重复经验、总结通关路线，程序校验后才采用）→ 打印和当前版本的差异 → 写入。每次从选中的局重新生成，不累加；提交到 git 即发布，git 回退即回滚。`run.json` 记录用的知识版本。
+- 知识局的 json 里有画面指纹，只用仓库就能重新生成同一版知识，不需要截图。
 - 指纹：裁掉左右各 6% 后做 16×16 dHash（256 位）。实测同一界面跨局 0～15、加载画面和其他界面 ≥ 98；但"战斗"和"战斗 + 引导点仲間"只差 5～15，所以**给 AI 最多 3 个相近的候选界面**，并明说指纹分辨不出引导手指，以画面为准。
 - 学习时按名字归并；名字新但指纹 ≤ 8 且类型相同，记为别名（把"剧情对话 / 战斗中剧情对话 / …"合并）。提示 AI 沿用已知名字，让名字跨局对得上。
 - 跳转图按"动作类型 + 6×10 格子"归并点击位置；成功 = 下一步 AI 判断预期达成（判断不了时看画面是否大变化）。
 - 经验：`fact` 按 key 去重（同 key 以新的为准），`screen` 挂在当前界面下；每步挑 6 条（当前界面的在前）。
 - 跳过加载：指纹和已知加载画面差 ≤ 12、见过 ≥ 2 次、以前 ≥ 80% 选 wait，就直接等 2 秒，不调用 AI；连续最多 30 秒，之后让 AI 看一眼。
-- `src/seed-knowledge.ts` 用历史存档重建知识（早期 scale = 1 的局会把坐标换算到现在的截图尺寸）。`--no-knowledge` 可以关掉知识做对比。
+- 早期 scale = 1 的局，生成时会把坐标换算到现在的截图尺寸。`--no-knowledge` 可以关掉知识做对比。
 
 ## 7. 进度判断与停止条件
 
@@ -281,29 +285,32 @@ agent/sessions/<时间>/
 
 ## 12. 代码结构
 
+当前实际结构（最初规划里的 `compose.ts`、`recovery.ts`、`recorder.ts` 分别并进了 `brain.ts`、`stuck.ts`、`main.ts`；HTML 回放还没做）：
+
 ```
 agent/
-  package.json          playwright, @anthropic-ai/sdk, zod, sharp, yaml, tsx
-  tsconfig.json
-  .env                  stg 的 Basic 认证、ANTHROPIC_API_KEY（不提交；模板见 .env.example）
+  package.json          playwright, zod, sharp, yaml, tsx；命令：start（线上运行）、knowledge（本地生成知识）、typecheck
+  .env                  stg 的 Basic 认证（不提交；模板见 .env.example）
   goals/arifure-mvp.yaml
+  knowledge/<appId>/    跨局知识，跑局时只读，由 build-knowledge.ts 生成，提交进仓库即发布
+    runs/               知识局（生成知识只用这些；json 提交，截图不提交）
+  sessions/<appId>/     正式运行的局（不提交，不用于生成知识）
   src/
-    main.ts             ✅ 第 1 步：打开游戏、定时截图、记录页面布局（之后改成 agent 主入口）
-    manual.ts           ✅ 第 2 步：手动操作工具（c 点击 / p 长按 / d 拖动 / k 按键 / w 等待 / s 截图）
-    config.ts           ✅ 读取并校验配置
-    browser.ts          ✅ 启动、执行动作（click / press / drag / key / wait）；待加：页面守卫
-    frames.ts           ✅ 等画面稳定、帧差、点击标注图；待加：感知哈希
-    brain.ts            拼 prompt → Claude → 解析结构化输出
-    memory/
-      run.ts            目标、短期记忆、阶段总结、状态快照（本局）
-      knowledge.ts      界面库、跳转图、事实（跨局）
-      compose.ts        按 token 预算拼出记忆文字
-    guard.ts            支付拦截、坐标/URL/预算守卫、死循环检测
-    recovery.ts         自救流程
-    recorder.ts         每步存档
-    report.ts           生成 HTML 回放
-  knowledge/arifure/    跨局知识（建议提交进仓库，方便复用和审阅）
-  sessions/             运行产物（加入 .gitignore）
+    main.ts             主循环：截图 → 记忆 → Claude → 守卫 → 执行 → 记录 → 卡住检测
+    brain.ts            提示词（含记忆限长）、claude -p 后端、解析输出、换算动作
+    schema.ts           模型每一步的输出结构
+    config.ts           读取并校验配置（appId 默认取 url 里的 /game/<appId>）
+    browser.ts          打开游戏（Basic 认证、导航重试）、执行动作
+    frames.ts           等画面稳定、帧差、决策标注图
+    macro.ts            连续点击宏
+    guard.ts            付费拦截、坐标越界
+    signals.ts          旁听平台上报
+    stuck.ts            卡住检测、逐级自救
+    hash.ts             画面指纹（dHash）
+    memory/run.ts       本局记忆
+    memory/knowledge.ts 跨局知识
+    build-knowledge.ts  本地生成跨局知识
+    compare.ts          换模型回放对比
 ```
 
 ## 13. 成本与速度估算
@@ -329,7 +336,7 @@ agent/
 |---|---|---|---|---|
 | 1 | M0 | `agent/` 骨架、读配置、新账号进游戏、定时截图、记录页面布局 | 一条命令打开游戏并存下截图 | ✅ 完成 |
 | 2 | M0 | 等画面稳定、手动点击/长按/拖动、点击标注图 | 指定坐标能点中；长按能攻击 | ✅ 完成 |
-| 3 | M1 | 单次调用 Claude：截图 → 结构化 JSON（描述、元素、动作）；离线 `think.ts`，以及手动工具里的 `t` / `a` / `ta` | 标注图上的点击位置落在按钮上，描述准确 | ✅ 完成 |
+| 3 | M1 | 单次调用 Claude：截图 → 结构化 JSON（描述、元素、动作）；离线 `think.ts`，以及手动工具里的 `t` / `a` / `ta` | 标注图上的点击位置落在按钮上，描述准确 | ✅ 完成（`think.ts`、`manual.ts` 和第 1 步的 `observe.ts` 已于 12-09 删除，离线分析改用存档和 `compare.ts`） |
 | 4 | M1 | 最小循环 + 最近 10 步记忆 + 每步存档 + 基础守卫（步数、预算、支付关键词、URL、弹窗）+ 简版重复检测 | 连续通过 10 步以上的新手引导 | ✅ 完成，并且直接升到了 2 级 |
 | 5 | M2 | 完整本局记忆 + 预期验证 + 卡住自救 + 停止条件 | **MVP：新账号自动升到 2 级** | ✅ 完成（`memory/run.ts`、`stuck.ts`、`prevExpectMet`）；自救逻辑已用模拟记录验证，实战还没触发过 |
 | 6 | M3 | 跨局知识（界面库、跳转图、事实）+ 跳过加载 | 第二局的步数和花费明显低于第一局 | ✅ 完成：加载画面全部跳过，AI 调用 12 → 9 次（见下） |
@@ -364,6 +371,7 @@ agent/
 ### 第 5、6 步实测记录
 
 - 用 6 局历史存档初始化知识：80 帧 → 22 个界面、30 条跳转、5 条经验。
+- 改为离线生成后（版本 20261209-093415）：只用 6 局成功的局；AI 整理把 20 个界面合并成 10 个、5 条经验合并成 3 条，总结出 1 条 10 步的通关路线；整理一次约 15 秒、$0.04～0.09。
 - 第一局验证（20261208-182005-run）：**成功**，18 步里 9 步是系统自动跳过加载（不调用 AI），**AI 调用 9 次**（之前稳定是 12 次），2.2 分钟，等价 $0.41。
 - 每次调用的输入多了约 1000 token（状态、界面经验、经验），每步贵约 $0.006，耗时不变（6～8 秒）；总花费基本持平，调用次数少 25%。
 - 9 次 AI 调用里 8 次认出了已知界面，名字都沿用了；战斗画面没匹配上（指纹差 > 20），新记成「战斗」。

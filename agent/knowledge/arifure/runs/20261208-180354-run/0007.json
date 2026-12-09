@@ -1,0 +1,131 @@
+{
+ "step": 7,
+ "level": 1,
+ "frame": {
+  "stable": true,
+  "ms": 655
+ },
+ "situation": {
+  "recent": [
+   "#1 G123加载页 | wait 3000ms 加载画面 | 预期：进入游戏标题或开场画面 | 结果：等待完成，画面变化 2.0%",
+   "#2 加载中黑屏 | wait 3000ms 加载画面 | 预期：出现标题画面或开场画面 | 结果：等待完成，画面变化 85.7%",
+   "#3 开场漫画 | repeat(188,350) 漫画画面 | 预期：漫画翻页或进入下一段剧情/战斗 | 结果：连续点了 1 次后画面大幅变化（74%），已停下",
+   "#4 开场漫画 | repeat(188,200) 漫画画面 | 预期：漫画结束进入下一段剧情或标题 | 结果：连续点了 1 次后画面大幅变化（67%），已停下",
+   "#5 加载画面 | wait 3000ms 加载进度条 | 预期：加载完成，进入剧情或引导 | 结果：等待完成，画面变化 73.6%",
+   "#6 战斗场景剧情对话 | repeat(240,500) 对话框 | 预期：对话结束，出现引导或战斗 | 结果：连续点了 3 次后画面大幅变化（84%），已停下"
+  ],
+  "stable": true,
+  "level": 1,
+  "notes": []
+ },
+ "decision": {
+  "step": {
+   "screen": {
+    "name": "新手引导-点击攻击",
+    "type": "tutorial"
+   },
+   "summary": "1阶层的战斗画面，主角正在和白色兔子怪对峙。引导提示「タップまたは長押しで攻撃」（点击或长按进行攻击），引导手指和波纹圈在 (380,990)。",
+   "dialogText": "タップまたは長押しで攻撃",
+   "elements": [
+    {
+     "label": "攻撃引导波纹（点击攻击）",
+     "kind": "tutorial_arrow",
+     "x": 380,
+     "y": 990,
+     "state": "highlighted"
+    },
+    {
+     "label": "仲間（同伴）",
+     "kind": "nav",
+     "x": 110,
+     "y": 1290,
+     "state": "enabled"
+    },
+    {
+     "label": "装備（装备）",
+     "kind": "nav",
+     "x": 245,
+     "y": 1290,
+     "state": "enabled"
+    },
+    {
+     "label": "探検（探险）",
+     "kind": "nav",
+     "x": 375,
+     "y": 1290,
+     "state": "enabled"
+    },
+    {
+     "label": "ガチャ（抽卡）",
+     "kind": "nav",
+     "x": 500,
+     "y": 1290,
+     "state": "enabled"
+    }
+   ],
+   "stats": {
+    "level": null,
+    "stamina": null,
+    "other": [
+     {
+      "name": "金币",
+      "value": "10"
+     },
+     {
+      "name": "钻石",
+      "value": "0"
+     },
+     {
+      "name": "阶层",
+      "value": "1"
+     },
+     {
+      "name": "波次",
+      "value": "1/4"
+     }
+    ]
+   },
+   "progress": "剧情对话已结束，现在进入战斗攻击引导。",
+   "action": {
+    "type": "click",
+    "x": 380,
+    "y": 990,
+    "toX": null,
+    "toY": null,
+    "ms": null,
+    "key": null,
+    "target": "引导波纹圈",
+    "reason": "按引导点击攻击",
+    "expect": "主角攻击兔子，怪物掉血，或者引导进入下一步"
+   },
+   "memoryWrites": [
+    {
+     "scope": "fact",
+     "key": "battle_tap",
+     "text": "战斗中点击画面下方空地（约380,990）就能攻击"
+    }
+   ]
+  },
+  "usage": {
+   "inputTokens": 2,
+   "cacheWriteTokens": 3007,
+   "cacheReadTokens": 2934,
+   "outputTokens": 831,
+   "costUsd": 0.041564699999999996
+  },
+  "ms": 9408,
+  "attempts": 1
+ },
+ "error": null,
+ "action": {
+  "type": "click",
+  "x": 190,
+  "y": 495
+ },
+ "verdict": {
+  "ok": true
+ },
+ "diff": 0.08007389476366417,
+ "result": "画面有变化（8.0%）",
+ "hash": "0831cc63fd71bef1ff60d26c65dbd06738c1348493461687b68969669b269b3c"
+}

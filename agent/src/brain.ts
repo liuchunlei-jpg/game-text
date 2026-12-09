@@ -41,7 +41,7 @@ export function systemPrompt(config: Config): string {
 3. 有奖励可以领。**不要花费付费货币**，不要点任何购买、充值、课金相关的按钮。
 4. 画面像是在加载或播放过场时，可以选择 wait。
 5. 看[最近几步]：如果同一个操作已经做了好几次还是没有进展，说明这个操作不对，换一个。
-6. [当前界面经验]、[经验] 是以前几局积累的，可以参考；成功率低的操作不要再试。但它们只是参考，**和画面冲突时以画面为准**（尤其是新出现的引导手指）。
+6. [当前界面经验]、[通关路线]、[经验] 是以前几局积累的，可以参考；成功率低的操作不要再试。但它们只是参考，**和画面冲突时以画面为准**（尤其是新出现的引导手指）。
 
 ## 输出
 - 文字说明用中文；界面上的文字尽量保留日文原文，括号里附中文。
@@ -71,6 +71,8 @@ export interface Situation {
   screenHint?: string[];
   /** [经验]：以前几局总结的规律 */
   facts?: string[];
+  /** [通关路线]：从以前成功的局总结的流程 */
+  routes?: string[];
   /** [阶段总结]：每 25 步一段 */
   episodes?: string[];
 }
@@ -79,14 +81,15 @@ export interface Situation {
 const MEMORY_BUDGET_CHARS = 6000;
 
 /**
- * 拼用户消息。优先级：目标 > 状态 > 最近几步 > 当前界面经验 > 经验 > 阶段总结；
- * 超长时先丢阶段总结，再减经验、界面经验，最后从最早的一步开始删（至少留 3 步）。
+ * 拼用户消息。优先级：目标 > 状态 > 最近几步 > 当前界面经验 > 通关路线 > 经验 > 阶段总结；
+ * 超长时先丢阶段总结，再减经验、路线、界面经验，最后从最早的一步开始删（至少留 3 步）。
  */
 export function userPrompt(config: Config, sit: Situation = {}): string {
   const recent = [...(sit.recent ?? [])];
   let episodes = [...(sit.episodes ?? [])];
   let facts = [...(sit.facts ?? [])];
   let screenHint = [...(sit.screenHint ?? [])];
+  let routes = [...(sit.routes ?? [])];
 
   const build = () => {
     const parts = [`[目标]\n${config.goal.trim()}`];
@@ -99,6 +102,7 @@ export function userPrompt(config: Config, sit: Situation = {}): string {
     if (episodes.length) parts.push(`[阶段总结]\n${episodes.join("\n")}`);
     parts.push(`[最近几步]\n${recent.length ? recent.join("\n") : "（这是第一步）"}`);
     if (screenHint.length) parts.push(`[当前界面经验]\n${screenHint.join("\n")}`);
+    if (routes.length) parts.push(`[通关路线]\n${routes.map((r) => `- ${r}`).join("\n")}`);
     if (facts.length) parts.push(`[经验]\n${facts.map((f) => `- ${f}`).join("\n")}`);
     if (sit.stable === false) {
       parts.push("[画面状态]\n等了几秒画面仍在变化（可能在战斗、播放动画，或者有引导的波纹动画）。");
@@ -112,6 +116,7 @@ export function userPrompt(config: Config, sit: Situation = {}): string {
   while (text.length > MEMORY_BUDGET_CHARS) {
     if (episodes.length) episodes = episodes.slice(1);
     else if (facts.length > 2) facts = facts.slice(0, -1);
+    else if (routes.length) routes = routes.slice(0, -1);
     else if (screenHint.length > 1) screenHint = screenHint.slice(0, -1);
     else if (recent.length > 3) recent.shift();
     else break;
@@ -139,7 +144,8 @@ export interface BackendResult {
 
 export interface Backend {
   name: string;
-  call(req: { system: string; text: string; png: Buffer; schema: object }): Promise<BackendResult>;
+  /** png 为 null 时只发文字（比如整理知识） */
+  call(req: { system: string; text: string; png: Buffer | null; schema: object }): Promise<BackendResult>;
 }
 
 /**
@@ -203,7 +209,7 @@ export function cliBackend(config: Config): Backend {
           message: {
             role: "user",
             content: [
-              { type: "image", source: { type: "base64", media_type: "image/png", data: png.toString("base64") } },
+              ...(png ? [{ type: "image", source: { type: "base64", media_type: "image/png", data: png.toString("base64") } }] : []),
               { type: "text", text },
             ],
           },

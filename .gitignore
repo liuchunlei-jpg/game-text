@@ -1,3 +1,5 @@
 sessions/
 node_modules/
 .env
+# 生成知识用的局：json 提交，截图不提交
+agent/knowledge/*/runs/**/*.png

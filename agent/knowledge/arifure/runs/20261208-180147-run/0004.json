@@ -1,0 +1,77 @@
+{
+ "step": 4,
+ "level": 1,
+ "frame": {
+  "stable": false,
+  "ms": 3125
+ },
+ "situation": {
+  "recent": [
+   "#1 G123加载画面 | wait 3000ms 加载画面 | 预期：进入游戏标题或开场画面 | 结果：等待完成，画面变化 2.0%",
+   "#2 加载中黑屏 | wait 3000ms 加载画面 | 预期：出现游戏标题或开场画面 | 结果：等待完成，画面变化 85.8%",
+   "#3 开场漫画 | repeat(188,500) 漫画画面 | 预期：漫画结束，进入剧情或战斗 | 结果：连续点了 1 次后画面大幅变化（37%），已停下"
+  ],
+  "stable": false,
+  "level": 1,
+  "notes": []
+ },
+ "decision": {
+  "step": {
+   "screen": {
+    "name": "开场漫画",
+    "type": "story"
+   },
+   "summary": "开场漫画：主角在大迷宫中被传送到深处，遭到同伴背叛，坠入奈落之底。",
+   "dialogText": "大迷宮の罠により、僕らは深部へ転送され、恐ろしい魔物と遭遇する。／そして戦闘中、僕は仲間に裏切られ、奈落の底へ落とされたんだ。",
+   "elements": [
+    {
+     "label": "漫画画面（点击推进）",
+     "kind": "dialog",
+     "x": 375,
+     "y": 700,
+     "state": "enabled"
+    }
+   ],
+   "stats": {
+    "level": null,
+    "stamina": null,
+    "other": []
+   },
+   "progress": "开场漫画阶段，还没进入游戏主体",
+   "action": {
+    "type": "repeat",
+    "x": 375,
+    "y": 700,
+    "toX": null,
+    "toY": null,
+    "ms": null,
+    "key": null,
+    "target": "漫画画面",
+    "reason": "推进开场漫画",
+    "expect": "漫画结束，进入剧情或战斗"
+   },
+   "memoryWrites": []
+  },
+  "usage": {
+   "inputTokens": 2,
+   "cacheWriteTokens": 2837,
+   "cacheReadTokens": 2934,
+   "outputTokens": 519,
+   "costUsd": 0.0338352
+  },
+  "ms": 6542,
+  "attempts": 1
+ },
+ "error": null,
+ "action": {
+  "type": "repeat",
+  "x": 188,
+  "y": 350
+ },
+ "verdict": {
+  "ok": true
+ },
+ "diff": 0.7192636004586571,
+ "result": "连续点了 1 次后画面大幅变化（67%），已停下",
+ "hash": "ecf08ce86c4a6470f4dee5ea724e781af9a6f0262cc8e3cce0002e1af182fdb4"
+}

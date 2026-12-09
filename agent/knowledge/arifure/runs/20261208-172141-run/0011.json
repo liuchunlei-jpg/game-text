@@ -1,0 +1,76 @@
+{
+ "step": 11,
+ "level": 1,
+ "frame": {
+  "stable": true,
+  "ms": 2649
+ },
+ "decision": {
+  "step": {
+   "screen": {
+    "name": "剧情对话-战斗中",
+    "type": "story"
+   },
+   "summary": "1階層战斗中出现主角对话，提示需要提升战力。",
+   "dialogText": "くそっ！魔物がどんどん湧いてきやがるな。戦力を上げるしかねぇか…。",
+   "elements": [
+    {
+     "label": "对话框箭头",
+     "kind": "dialog",
+     "x": 645,
+     "y": 1044,
+     "state": "enabled"
+    }
+   ],
+   "stats": {
+    "level": null,
+    "stamina": null,
+    "other": [
+     {
+      "name": "金币",
+      "value": "10"
+     },
+     {
+      "name": "钻石",
+      "value": "0"
+     }
+    ]
+   },
+   "progress": "战斗剧情中，接下来可能有强化引导",
+   "action": {
+    "type": "click",
+    "x": 480,
+    "y": 1003,
+    "toX": null,
+    "toY": null,
+    "ms": null,
+    "key": null,
+    "target": "对话框",
+    "reason": "推进剧情对话",
+    "expect": "下一句对话或出现强化引导"
+   },
+   "memoryWrites": []
+  },
+  "usage": {
+   "inputTokens": 2,
+   "cacheWriteTokens": 2902,
+   "cacheReadTokens": 2734,
+   "outputTokens": 487,
+   "costUsd": 0.0338657
+  },
+  "ms": 6416,
+  "attempts": 1
+ },
+ "error": null,
+ "action": {
+  "type": "click",
+  "x": 240,
+  "y": 502
+ },
+ "verdict": {
+  "ok": true
+ },
+ "diff": 0.847942413046248,
+ "result": "画面有变化（84.8%）",
+ "hash": "0ca1cc63fc61bef1ff60426c6183c0633801c683e003c9d0c452c80229ceb33c"
+}

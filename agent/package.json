@@ -3,9 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "play": "tsx src/main.ts goals/arifure-mvp.yaml",
-    "shot": "tsx src/observe.ts goals/arifure-mvp.yaml",
-    "manual": "tsx src/manual.ts goals/arifure-mvp.yaml",
+    "start": "tsx src/main.ts goals/arifure-mvp.yaml",
+    "knowledge": "tsx src/build-knowledge.ts goals/arifure-mvp.yaml",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

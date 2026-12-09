@@ -1,0 +1,109 @@
+{
+ "step": 13,
+ "level": 1,
+ "frame": {
+  "stable": true,
+  "ms": 666
+ },
+ "decision": {
+  "step": {
+   "screen": {
+    "name": "战斗-1階層",
+    "type": "battle"
+   },
+   "summary": "1阶层战斗，主角在左侧，右侧有4只紫色恐龙敌人，血量都只剩一部分。画面上没有引导提示。",
+   "dialogText": null,
+   "elements": [
+    {
+     "label": "仲間（伙伴）",
+     "kind": "nav",
+     "x": 112,
+     "y": 1270,
+     "state": "enabled"
+    },
+    {
+     "label": "装備（装备）",
+     "kind": "nav",
+     "x": 245,
+     "y": 1270,
+     "state": "enabled"
+    },
+    {
+     "label": "探検（探险）",
+     "kind": "nav",
+     "x": 375,
+     "y": 1270,
+     "state": "enabled"
+    },
+    {
+     "label": "ガチャ（抽卡）",
+     "kind": "nav",
+     "x": 500,
+     "y": 1270,
+     "state": "enabled"
+    },
+    {
+     "label": "メニュー（菜单）",
+     "kind": "nav",
+     "x": 95,
+     "y": 205,
+     "state": "enabled"
+    }
+   ],
+   "stats": {
+    "level": null,
+    "stamina": null,
+    "other": [
+     {
+      "name": "金币",
+      "value": "10"
+     },
+     {
+      "name": "钻石",
+      "value": "0"
+     },
+     {
+      "name": "波次",
+      "value": "4/4"
+     }
+    ]
+   },
+   "progress": "正在打1阶层的最后一波（4/4），还没有升到2级",
+   "action": {
+    "type": "press",
+    "x": 300,
+    "y": 900,
+    "toX": null,
+    "toY": null,
+    "ms": 3000,
+    "key": null,
+    "target": "战场中间空地",
+    "reason": "画面上没有引导，需要长按战场让角色攻击",
+    "expect": "敌人血量下降或被击败"
+   },
+   "memoryWrites": []
+  },
+  "usage": {
+   "inputTokens": 2,
+   "cacheWriteTokens": 2902,
+   "cacheReadTokens": 2734,
+   "outputTokens": 723,
+   "costUsd": 0.0385742
+  },
+  "ms": 7637,
+  "attempts": 1
+ },
+ "error": null,
+ "action": {
+  "type": "press",
+  "x": 150,
+  "y": 450,
+  "ms": 3000
+ },
+ "verdict": {
+  "ok": true
+ },
+ "diff": 0.7223213148171742,
+ "result": "画面有变化（72.2%）",
+ "hash": "0c21cc63fd71bef1ff60d26c6591d86336033683e6834c6694796b669926992c"
+}

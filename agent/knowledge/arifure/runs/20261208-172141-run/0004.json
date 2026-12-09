@@ -1,0 +1,59 @@
+{
+ "step": 4,
+ "level": 1,
+ "frame": {
+  "stable": true,
+  "ms": 1857
+ },
+ "decision": {
+  "step": {
+   "screen": {
+    "name": "开场漫画剧情",
+    "type": "story"
+   },
+   "summary": "开场漫画剧情画面，上方是魔物格子和对白，下方是还没出现的漫画区域。",
+   "dialogText": "奈落の底に落ち、恐ろしい魔物に襲われ、一度は絶望したが",
+   "elements": [],
+   "stats": {
+    "level": null,
+    "stamina": null,
+    "other": []
+   },
+   "progress": "开场剧情进行中",
+   "action": {
+    "type": "click",
+    "x": 375,
+    "y": 900,
+    "toX": null,
+    "toY": null,
+    "ms": null,
+    "key": null,
+    "target": "剧情画面空白处",
+    "reason": "推进漫画剧情",
+    "expect": "出现下一格漫画"
+   },
+   "memoryWrites": []
+  },
+  "usage": {
+   "inputTokens": 2,
+   "cacheWriteTokens": 2458,
+   "cacheReadTokens": 2734,
+   "outputTokens": 403,
+   "costUsd": 0.0284383
+  },
+  "ms": 5713,
+  "attempts": 1
+ },
+ "error": null,
+ "action": {
+  "type": "click",
+  "x": 188,
+  "y": 450
+ },
+ "verdict": {
+  "ok": true
+ },
+ "diff": 0.7406038985858071,
+ "result": "画面有变化（74.1%）",
+ "hash": "8e36f1cfd0a28cc3e0c506cc0010b900b5a4ce00c86081809fb29836e2106412"
+}

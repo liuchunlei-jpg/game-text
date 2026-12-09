@@ -114,39 +114,6 @@ function round4(x: number): number {
   return Math.round(x * 10000) / 10000;
 }
 
-/** 曲线的一行摘要，比如 "38.2% 12.0% 0.4% 0.1%" */
-export function curveSummary(curve: CurvePoint[]): string {
-  return curve.map((p) => `${(p.adj * 100).toFixed(1)}%`).join(" ");
-}
-
-export type Mark =
-  | { type: "click" | "press" | "repeat"; x: number; y: number }
-  | { type: "drag"; x: number; y: number; toX: number; toY: number };
-
-/** 在截图上画出点击位置（红圈 + 十字），拖动画箭头线。 */
-export async function drawMark(png: Buffer, width: number, height: number, mark: Mark, label = ""): Promise<Buffer> {
-  const { x, y } = mark;
-  const parts = [
-    `<circle cx="${x}" cy="${y}" r="14" fill="none" stroke="#ff2020" stroke-width="3"/>`,
-    `<line x1="${x - 20}" y1="${y}" x2="${x + 20}" y2="${y}" stroke="#ff2020" stroke-width="1.5"/>`,
-    `<line x1="${x}" y1="${y - 20}" x2="${x}" y2="${y + 20}" stroke="#ff2020" stroke-width="1.5"/>`,
-  ];
-  if (mark.type === "drag") {
-    parts.push(
-      `<line x1="${x}" y1="${y}" x2="${mark.toX}" y2="${mark.toY}" stroke="#ff2020" stroke-width="3"/>`,
-      `<circle cx="${mark.toX}" cy="${mark.toY}" r="6" fill="#ff2020"/>`,
-    );
-  }
-  const text = label || `(${x}, ${y})`;
-  const tx = Math.min(Math.max(x + 18, 4), width - 8 * text.length);
-  const ty = y > 30 ? y - 18 : y + 34;
-  parts.push(
-    `<text x="${tx}" y="${ty}" font-family="Menlo, monospace" font-size="13" fill="#ff2020" stroke="#000" stroke-width="3" paint-order="stroke">${escapeXml(text)}</text>`,
-  );
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${parts.join("")}</svg>`;
-  return sharp(png).composite([{ input: Buffer.from(svg) }]).png().toBuffer();
-}
-
 function escapeXml(s: string): string {
   return s.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]!);
 }

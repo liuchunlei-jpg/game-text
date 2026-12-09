@@ -1,0 +1,87 @@
+{
+ "step": 8,
+ "level": 1,
+ "frame": {
+  "stable": true,
+  "ms": 1409
+ },
+ "decision": {
+  "step": {
+   "screen": {
+    "name": "新手引导-战斗攻击",
+    "type": "tutorial"
+   },
+   "summary": "1阶层战斗，引导提示「タップまたは長押しで攻撃」，手指指向画面下方圆圈。",
+   "dialogText": "タップまたは長押しで攻撃",
+   "elements": [
+    {
+     "label": "引导手指（タップ/長押しで攻撃）",
+     "kind": "tutorial_arrow",
+     "x": 378,
+     "y": 990,
+     "state": "highlighted"
+    }
+   ],
+   "stats": {
+    "level": null,
+    "stamina": null,
+    "other": [
+     {
+      "name": "金币",
+      "value": "10"
+     },
+     {
+      "name": "钻石",
+      "value": "0"
+     },
+     {
+      "name": "阶层",
+      "value": "1"
+     }
+    ]
+   },
+   "progress": "进入首场战斗引导",
+   "action": {
+    "type": "press",
+    "x": 378,
+    "y": 990,
+    "toX": null,
+    "toY": null,
+    "ms": 3000,
+    "key": null,
+    "target": "引导圆圈位置",
+    "reason": "按引导长按攻击",
+    "expect": "角色攻击，敌人血量下降"
+   },
+   "memoryWrites": [
+    {
+     "scope": "fact",
+     "key": "battle",
+     "text": "战斗中长按下方区域(378,990)可连续攻击"
+    }
+   ]
+  },
+  "usage": {
+   "inputTokens": 2,
+   "cacheWriteTokens": 2693,
+   "cacheReadTokens": 2734,
+   "outputTokens": 541,
+   "costUsd": 0.033250299999999997
+  },
+  "ms": 6323,
+  "attempts": 1
+ },
+ "error": null,
+ "action": {
+  "type": "press",
+  "x": 189,
+  "y": 495,
+  "ms": 3000
+ },
+ "verdict": {
+  "ok": true
+ },
+ "diff": 0.06510383488342464,
+ "result": "画面有变化（6.5%）",
+ "hash": "0831cc63fd71bef1ff60d26c654bd9672ea1328493c64587b58969669b269b3c"
+}

@@ -1,11 +1,14 @@
 /**
- * 跨局知识：同一款游戏玩过的局积累下来的经验，存在 knowledge/<game>/，下一局开始时读入。
+ * 跨局知识：一款游戏（按 appId）玩过的局积累下来的经验，存在 knowledge/<appId>/。
  *
+ * - manifest.json     版本、生成时间、来源局、是否经过 AI 整理
  * - screens.json      界面库：界面名 + 指纹（dHash）。认出"以前见过的界面"，让 AI 沿用同一个名字
  * - transitions.json  跳转图：在界面 A 做某个操作 → 到了界面 B，成功 / 失败次数
  * - facts.json        经验：AI 写下的 fact / screen 记忆，去重后保存
+ * - routes.json       通关路线：从成功的局总结出来的流程
  *
- * 全是本地 JSON，可以直接打开看、手动改、删掉重来。
+ * 只由 build-knowledge.ts 在本地生成；跑局（main.ts）时只读，不写回。
+ * 全是 JSON，可以直接打开看、手动改，用 git 管版本。
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -15,17 +18,29 @@ import { hamming } from "../hash.js";
 export const MATCH_DIST = 20;
 /** 候选界面和最像的那个相差不超过它，也一起给 AI */
 const CANDIDATE_SPREAD = 10;
-/** 不超过它、且界面类型相同，学习时并到同一个界面（名字记为别名） */
+/** 不超过它、且界面类型相同，就当作同一个界面（名字记为别名） */
 const MERGE_DIST = 8;
 /** 跳过加载画面要求更严：实测加载画面之间 0～15，和其他界面都在 98 以上 */
 const LOADING_DIST = 12;
 /** 每个界面最多存几个指纹；新指纹和已有的都很接近（≤3）就不存 */
-const MAX_HASHES = 12;
-const MAX_ALIASES = 10;
+const MAX_HASHES = 16;
+const MAX_ALIASES = 20;
 const MAX_FACTS = 300;
 /** 跳转图按格子归并点击位置：截图宽分 6 列、高分 10 行 */
 const GRID_COLS = 6;
 const GRID_ROWS = 10;
+
+export interface Manifest {
+  appId: string;
+  /** 生成时间，形如 20261209-101500 */
+  version: string;
+  builtAt: string;
+  /** 来源局（sessions 下的目录名） */
+  sources: string[];
+  /** 整理用的模型；没经过 AI 整理为 null */
+  curatedBy: string | null;
+  counts: { screens: number; transitions: number; facts: number; routes: number };
+}
 
 export interface ScreenEntry {
   name: string;
@@ -62,15 +77,24 @@ export interface Fact {
   last: string;
 }
 
+export interface Route {
+  goal: string;
+  steps: string[];
+}
+
 export interface Match {
   entry: ScreenEntry;
   dist: number;
 }
 
+const FILES = ["manifest", "screens", "transitions", "facts", "routes"] as const;
+
 export class Knowledge {
+  manifest: Manifest | null = null;
   screens: ScreenEntry[] = [];
   transitions: Transition[] = [];
   facts: Fact[] = [];
+  routes: Route[] = [];
 
   private constructor(
     readonly dir: string,
@@ -78,54 +102,55 @@ export class Knowledge {
     private readonly shot: { width: number; height: number },
   ) {}
 
-  /** fresh：不读已有文件，从空白开始（save 时覆盖） */
+  /** 读取已有知识；目录不存在就是空的。fresh：不读，从空白开始 */
   static async load(dir: string, shot: { width: number; height: number }, fresh = false): Promise<Knowledge> {
     const k = new Knowledge(dir, shot);
-    const read = async <T>(f: string, empty: T): Promise<T> => {
-      if (fresh) return empty;
+    if (fresh) return k;
+    const read = async (f: string) => {
       try {
-        return JSON.parse(await readFile(join(dir, f), "utf8")) as T;
+        return JSON.parse(await readFile(join(dir, `${f}.json`), "utf8"));
       } catch {
-        return empty;
+        return undefined;
       }
     };
-    k.screens = await read("screens.json", []);
-    k.transitions = await read("transitions.json", []);
-    k.facts = await read("facts.json", []);
+    const [manifest, screens, transitions, facts, routes] = await Promise.all(FILES.map(read));
+    k.manifest = manifest ?? null;
+    k.screens = screens ?? [];
+    k.transitions = transitions ?? [];
+    k.facts = facts ?? [];
+    k.routes = routes ?? [];
     return k;
   }
 
-  async save(): Promise<void> {
+  /** 只由 build-knowledge.ts 调用 */
+  async save(manifest: Manifest): Promise<void> {
+    this.manifest = manifest;
     await mkdir(this.dir, { recursive: true });
-    await writeFile(join(this.dir, "screens.json"), JSON.stringify(this.screens, null, 1));
-    await writeFile(join(this.dir, "transitions.json"), JSON.stringify(this.transitions, null, 1));
-    await writeFile(join(this.dir, "facts.json"), JSON.stringify(this.facts, null, 1));
+    const data = { manifest, screens: this.screens, transitions: this.transitions, facts: this.facts, routes: this.routes };
+    for (const f of FILES) await writeFile(join(this.dir, `${f}.json`), JSON.stringify(data[f], null, 1) + "\n");
   }
 
-  // ─────────────── 界面库 ───────────────
+  get version(): string | null {
+    return this.manifest?.version ?? null;
+  }
 
-  /** 按指纹找最像的已知界面；距离超过 MATCH_DIST 返回 null */
+  // ─────────────── 界面库：查询（跑局时用） ───────────────
+
+  /** 按指纹找最像的已知界面；距离超过 maxDist 返回 null */
   identify(hash: string, maxDist = MATCH_DIST): Match | null {
-    let best: Match | null = null;
-    for (const entry of this.screens) {
-      for (const h of entry.hashes) {
-        const dist = hamming(hash, h);
-        if (dist <= maxDist && (!best || dist < best.dist)) best = { entry, dist };
-      }
-    }
-    return best;
+    return this.candidates(hash, 1, maxDist)[0] ?? null;
   }
 
   /**
-   * 候选界面：每个界面取最近的指纹，距离在 MATCH_DIST 内、且不比最好的远 CANDIDATE_SPREAD 以上，最多 3 个。
+   * 候选界面：每个界面取最近的指纹，距离在 maxDist 内、且不比最好的远 CANDIDATE_SPREAD 以上，最多 limit 个。
    * 指纹分辨不出引导手指这类小变化（比如"战斗"和"战斗 + 引导点仲間"只差 5～15），所以把相近的都给 AI。
    */
-  candidates(hash: string, limit = 3): Match[] {
+  candidates(hash: string, limit = 3, maxDist = MATCH_DIST): Match[] {
     const all: Match[] = [];
     for (const entry of this.screens) {
       let dist = Infinity;
       for (const h of entry.hashes) dist = Math.min(dist, hamming(hash, h));
-      if (dist <= MATCH_DIST) all.push({ entry, dist });
+      if (dist <= maxDist) all.push({ entry, dist });
     }
     all.sort((a, b) => a.dist - b.dist);
     return all.filter((m) => m.dist <= all[0].dist + CANDIDATE_SPREAD).slice(0, limit);
@@ -136,10 +161,59 @@ export class Knowledge {
     return this.screens.find((s) => s.name === name || s.aliases.includes(name));
   }
 
-  /** 统一界面名：已知的别名换成规范名 */
-  canonical(name: string): string {
-    return this.byName(name)?.name ?? name;
+  /**
+   * 把 AI 给的界面名换成规范名（不修改知识）：名字或别名已知 → 规范名；
+   * 名字新但指纹和某个同类型界面几乎一样 → 那个界面的名字；否则原样返回。
+   */
+  resolveName(hash: string, name: string, type: string): string {
+    const e = this.byName(name);
+    if (e) return e.name;
+    const near = this.identify(hash, MERGE_DIST);
+    return near && near.entry.type === type ? near.entry.name : name;
   }
+
+  /**
+   * 能不能不问 AI、直接等待：指纹几乎就是已知的加载画面，见过至少 2 次，且以前在它上面基本都选了 wait。
+   */
+  isKnownLoading(hash: string): Match | null {
+    const m = this.identify(hash, LOADING_DIST);
+    if (!m || m.entry.type !== "loading" || m.entry.seen < 2) return null;
+    const total = Object.values(m.entry.actions).reduce((a, b) => a + b, 0);
+    return (m.entry.actions.wait ?? 0) / Math.max(1, total) >= 0.8 ? m : null;
+  }
+
+  /** 这个界面上以前做过的操作和结果，给 AI 参考；按次数多的在前 */
+  transitionsFrom(from: string, limit = 6): string[] {
+    return this.transitions
+      .filter((t) => t.from === from)
+      .sort((a, b) => b.ok + b.fail - (a.ok + a.fail))
+      .slice(0, limit)
+      .map((t) => {
+        const where = t.x !== null ? `(${Math.round(t.x)},${Math.round(t.y ?? 0)})` : "";
+        const to = Object.entries(t.to)
+          .sort((a, b) => b[1] - a[1])
+          .map(([n, c]) => (n === from ? `留在原界面×${c}` : `「${n}」×${c}`))
+          .join("、");
+        return `${t.type}${where}「${t.target}」→ ${to}（成功 ${t.ok}/${t.ok + t.fail}）`;
+      });
+  }
+
+  /** 和当前界面相关的经验在前，其余按确认次数；最多 n 条 */
+  relevantFacts(screen: string | null, n = 6): string[] {
+    const rank = (f: Fact) => f.count * 10 + (f.last > f.first ? 1 : 0);
+    const forScreen = screen ? this.facts.filter((f) => f.scope === "screen" && f.screen === screen) : [];
+    const general = this.facts.filter((f) => f.scope === "fact");
+    return [...forScreen.sort((a, b) => rank(b) - rank(a)), ...general.sort((a, b) => rank(b) - rank(a))]
+      .slice(0, n)
+      .map((f) => (f.scope === "screen" ? `[${f.screen}] ${f.text}` : f.text));
+  }
+
+  /** 通关路线，每条一行 */
+  routeLines(): string[] {
+    return this.routes.map((r) => `${r.goal}：${r.steps.join(" → ")}`);
+  }
+
+  // ─────────────── 生成（build-knowledge.ts 用） ───────────────
 
   /**
    * 记下一帧：AI 认定它是 name / type，动作是 actionType。返回规范名。
@@ -158,26 +232,11 @@ export class Knowledge {
       e = { name, type, aliases: [], hashes: [], seen: 0, actions: {} };
       this.screens.push(e);
     }
-    if (e.hashes.every((h) => hamming(h, hash) > 3)) {
-      e.hashes.push(hash);
-      if (e.hashes.length > MAX_HASHES) e.hashes.shift();
-    }
+    addHash(e, hash);
     e.seen += 1;
     e.actions[actionType] = (e.actions[actionType] ?? 0) + 1;
     return e.name;
   }
-
-  /**
-   * 能不能不问 AI、直接等待：指纹几乎就是已知的加载画面，见过至少 2 次，且以前在它上面基本都选了 wait。
-   */
-  isKnownLoading(hash: string): Match | null {
-    const m = this.identify(hash, LOADING_DIST);
-    if (!m || m.entry.type !== "loading" || m.entry.seen < 2) return null;
-    const total = Object.values(m.entry.actions).reduce((a, b) => a + b, 0);
-    return (m.entry.actions.wait ?? 0) / Math.max(1, total) >= 0.8 ? m : null;
-  }
-
-  // ─────────────── 跳转图 ───────────────
 
   private cell(x: number | null, y: number | null): string {
     if (x === null || y === null) return "";
@@ -207,41 +266,19 @@ export class Knowledge {
     else t.fail += 1;
   }
 
-  /** 这个界面上以前做过的操作和结果，给 AI 参考；按次数多的在前 */
-  transitionsFrom(from: string, limit = 6): string[] {
-    return this.transitions
-      .filter((t) => t.from === from)
-      .sort((a, b) => b.ok + b.fail - (a.ok + a.fail))
-      .slice(0, limit)
-      .map((t) => {
-        const where = t.x !== null ? `(${Math.round(t.x)},${Math.round(t.y ?? 0)})` : "";
-        const to = Object.entries(t.to)
-          .sort((a, b) => b[1] - a[1])
-          .map(([n, c]) => (n === from ? `留在原界面×${c}` : `「${n}」×${c}`))
-          .join("、");
-        return `${t.type}${where}「${t.target}」→ ${to}（成功 ${t.ok}/${t.ok + t.fail}）`;
-      });
-  }
-
-  // ─────────────── 经验 ───────────────
-
-  addFact(scope: "fact" | "screen", key: string | null, text: string, screen: string | null): void {
-    const now = new Date().toISOString();
+  addFact(scope: "fact" | "screen", key: string | null, text: string, screen: string | null, at: string): void {
     const norm = (s: string) => s.replace(/[\s，。、,.!！：:；;（）()「」]/g, "");
     const scr = scope === "screen" ? screen : null;
     const same = this.facts.find(
-      (f) =>
-        f.scope === scope &&
-        f.screen === scr &&
-        ((key !== null && f.key === key) || norm(f.text) === norm(text)),
+      (f) => f.scope === scope && f.screen === scr && ((key !== null && f.key === key) || norm(f.text) === norm(text)),
     );
     if (same) {
       same.text = text; // 同一个 key 以新的为准
       same.count += 1;
-      same.last = now;
+      same.last = at;
       return;
     }
-    this.facts.push({ scope, screen: scr, key, text, count: 1, first: now, last: now });
+    this.facts.push({ scope, screen: scr, key, text, count: 1, first: at, last: at });
     if (this.facts.length > MAX_FACTS) {
       // 丢掉被确认次数最少、最久没更新的
       this.facts.sort((a, b) => b.count - a.count || b.last.localeCompare(a.last));
@@ -249,13 +286,52 @@ export class Knowledge {
     }
   }
 
-  /** 和当前界面相关的经验在前，其余按确认次数；最多 n 条 */
-  relevantFacts(screen: string | null, n = 6): string[] {
-    const rank = (f: Fact) => f.count * 10 + (f.last > f.first ? 1 : 0);
-    const forScreen = screen ? this.facts.filter((f) => f.scope === "screen" && f.screen === screen) : [];
-    const general = this.facts.filter((f) => f.scope === "fact");
-    return [...forScreen.sort((a, b) => rank(b) - rank(a)), ...general.sort((a, b) => rank(b) - rank(a))]
-      .slice(0, n)
-      .map((f) => (f.scope === "screen" ? `[${f.screen}] ${f.text}` : f.text));
+  /** 把 members 合并成一个界面 into（into 必须在 members 里，且都是同一类型）；跳转和经验里的名字一起改 */
+  mergeScreens(into: string, members: string[]): void {
+    const target = this.screens.find((s) => s.name === into)!;
+    const others = this.screens.filter((s) => s !== target && members.includes(s.name));
+    for (const o of others) {
+      for (const h of o.hashes) addHash(target, h);
+      for (const a of [o.name, ...o.aliases]) if (!target.aliases.includes(a)) target.aliases.push(a);
+      target.seen += o.seen;
+      for (const [a, c] of Object.entries(o.actions)) target.actions[a] = (target.actions[a] ?? 0) + c;
+    }
+    target.aliases = target.aliases.slice(0, MAX_ALIASES);
+    this.screens = this.screens.filter((s) => !others.includes(s));
+
+    const rename = (n: string) => (members.includes(n) ? into : n);
+    const merged: Transition[] = [];
+    for (const t of this.transitions) {
+      const from = rename(t.from);
+      const to: Record<string, number> = {};
+      for (const [n, c] of Object.entries(t.to)) to[rename(n)] = (to[rename(n)] ?? 0) + c;
+      const same = merged.find((m) => m.from === from && m.key === t.key);
+      if (same) {
+        same.ok += t.ok;
+        same.fail += t.fail;
+        for (const [n, c] of Object.entries(to)) same.to[n] = (same.to[n] ?? 0) + c;
+      } else merged.push({ ...t, from, to });
+    }
+    this.transitions = merged;
+    for (const f of this.facts) if (f.screen) f.screen = rename(f.screen);
+  }
+
+  /** 把几条经验合成一条，文字用 text */
+  mergeFacts(group: Fact[], text: string): void {
+    const keep = group[0];
+    keep.text = text;
+    keep.key = group.find((f) => f.key !== null)?.key ?? null;
+    keep.count = group.reduce((a, f) => a + f.count, 0);
+    keep.first = group.map((f) => f.first).sort()[0];
+    keep.last = group.map((f) => f.last).sort().at(-1)!;
+    const drop = new Set(group.slice(1));
+    this.facts = this.facts.filter((f) => !drop.has(f));
+  }
+}
+
+function addHash(e: ScreenEntry, hash: string): void {
+  if (e.hashes.every((h) => hamming(h, hash) > 3)) {
+    e.hashes.push(hash);
+    if (e.hashes.length > MAX_HASHES) e.hashes.shift();
   }
 }

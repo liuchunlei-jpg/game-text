@@ -3,7 +3,7 @@
  * 和原来的决策逐帧对比动作是否一致、速度和用量。不操作游戏。
  *
  * 用法：
- *   npx tsx src/compare.ts goals/arifure-mvp.yaml sessions/<时间>-run [--models claude-sonnet-5-5,claude-haiku-5-5] [--effort low]
+ *   npx tsx src/compare.ts goals/arifure-mvp.yaml <局的目录> [--models claude-sonnet-5-5,claude-haiku-5-5] [--effort low]
  *
  * 结果在 <run 目录>/compare-<模型>/：NNNN.json、NNNN.mark.png
  */
