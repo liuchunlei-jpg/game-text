@@ -1,89 +1,73 @@
-# game-text：把游戏画面翻译成文字的实验场
+# game-text：AI 自动玩 G123 网页游戏
 
-目标：验证**不用大模型**，只靠 OCR + 术语表 + 颜色规则，能把 G123 游戏截图翻译成多少"可操作的文字"。
+一个看截图、用鼠标键盘操作的 AI agent：每一步把游戏截图交给 Claude，Claude 描述画面并给出下一个动作，
+程序用 Playwright 执行，循环直到达成目标。和游戏引擎无关，不往游戏里注入任何代码；
+只旁听平台上报（`/reports`）来判断等级等进度。
 
-衡量方法不靠人工标注：你正常玩一遍游戏，工具记下每次点击的位置和"点击前的画面"，
-然后自动检查每次点击的位置上，翻译结果里有没有对应的文字元素。
+当前进展：新账号自动升到 2 级已稳定跑通（约 2 分钟、9 次 AI 调用）。
+设计、实测记录和后续计划见 [AGENT_PLAN.md](AGENT_PLAN.md)。
 
-## 安装（macOS）
+## 准备
 
-需要 [uv](https://docs.astral.sh/uv/) 和本机的 Google Chrome。
-
-```bash
-cd ~/projects/game-text
-uv sync                      # 安装依赖；macOS 上会自动装 ocrmac（调用系统 Vision 做 OCR）
-```
-
-没有 Chrome 的话：`uv run playwright install chromium`，录制时加 `--channel none`。
-
-## 三步实验
-
-### 1. 录制试玩
+- Node.js 22+、本机安装的 Google Chrome
+- 已登录的 Claude Code（`claude` 命令）：默认通过 `claude -p` 调用，走订阅额度，不需要 API Key
+- stg 环境的 Basic 认证：复制 `agent/.env.example` 为 `agent/.env` 并填写（不会被提交）
 
 ```bash
-uv run python -m gt.capture "https://g123.jp/game/xxxx"
+cd agent
+npm install
 ```
 
-- 弹出浏览器后正常玩：新手引导、领奖、进商城……每次点击都会被记录
-- 按 **F8** 只截图不点击（补拍某个界面）
-- 关掉浏览器窗口结束
-- 登录状态保存在 `.profile/`，下次不用重新登录
-- 结果在 `sessions/<时间>/`：`frames/` 是截图，`events.jsonl` 是点击记录
-
-### 2. 生成覆盖率报告
+## 运行
 
 ```bash
-uv run python -m gt.report sessions/<时间>
-open sessions/<时间>/report/index.html
+cd agent
+npm run play                                   # 按 goals/arifure-mvp.yaml 自动玩，新账号
+npx tsx src/main.ts goals/arifure-mvp.yaml --max-steps 15 --max-cost 1   # 测试时限制步数和花费
 ```
 
-每次点击会被判成三类：
+常用参数：`--profile <目录>` 继续同一个账号；`--keep` 结束后不关浏览器；`--no-knowledge` 不用跨局知识（做对比用）。
+按 Ctrl+C 会在当前这一步做完后停止，并照常写总结。
 
-| 判定 | 含义 | 怎么改进 |
-|---|---|---|
-| ✅ 已翻译 | 点在 OCR 文字上，术语表里有 | 已经可以用 |
-| 🟡 有文字未收录 | 点在 OCR 文字上，但术语表没有 | 补术语表 |
-| ❌ 无文字 | 点击处没有文字（多半是图标） | 需要图标库或小模型 |
+每局的产物在 `agent/sessions/<时间>-run/`：
 
-报告默认只分析游戏 iframe 区域（去掉 G123 平台外壳），加 `--full` 分析整页。
+| 文件 | 内容 |
+|---|---|
+| `NNNN.png` | 送给模型的截图 |
+| `NNNN.mark.png` | 标注图：蓝点是模型认出的元素，红圈是执行的动作 |
+| `NNNN.json` | 这一步的完整上下文、决策、执行结果 |
+| `run.json` | 总结：步数、AI 调用次数、花费、停止原因、平台上报 |
+| `memory.json` | 本局记忆：每步记录、子目标、阶段总结 |
 
-### 3. 补术语表，重跑
+## 其他工具
 
-`report/glossary_suggestions.yaml` 里是所有没收录的文字，按出现次数排序。
-填好中文和类型，合并进 `glossary.yaml`，再跑一次 `gt.report`（OCR 结果有缓存，很快）。
+| 命令 | 用途 |
+|---|---|
+| `npm run manual` | 手动操作游戏（点击、长按、拖动），也可以让 AI 看当前画面给建议，用来调试 |
+| `npx tsx src/think.ts <goal.yaml> 截图.png...` | 对已有截图离线问一次 AI，不操作游戏 |
+| `npx tsx src/compare.ts <goal.yaml> sessions/<局>` | 用别的模型回放一局，逐帧对比决策、速度和用量 |
+| `npx tsx src/seed-knowledge.ts <goal.yaml>` | 用历史存档重建跨局知识 |
+| `npm run shot` | 打开游戏、截图、记录页面布局 |
+| `npm run typecheck` | 类型检查 |
 
-`report/icons/` 里是 ❌ 点击位置的截图小块，就是将来图标库的素材。
-
-## 单独翻译截图
-
-```bash
-uv run python -m gt.translate 截图.png              # 文字冒险格式
-uv run python -m gt.translate 截图.png --json       # 结构化 JSON
-uv run python -m gt.translate 截图.png --remember 主城   # 记住这个界面，以后能认出来
-```
-
-## 自测（不需要真实游戏）
-
-```bash
-uv run python tools/selftest.py
-```
-
-用 `tools/fake_game/` 里的假游戏（跨域 iframe + 1.1 倍缩放）跑一遍录制 → 翻译 → 报告。
-
-## 代码结构
+## 目录
 
 ```
-gt/capture.py    录制：Playwright 打开游戏，捕获 iframe 内的点击，保存点击前的画面
-gt/ocr.py        OCR：macOS 用系统 Vision，其他平台用 RapidOCR（都在本地，免费）
-gt/translate.py  翻译：OCR → 术语表（逐段最长匹配）→ 红点 / 置灰检测 → 区域布局 → 文字
-gt/report.py     评测：逐次点击判定命中，生成 HTML 报告、术语建议、图标素材
-glossary.yaml    日文 → 中文术语表（约 120 条常见游戏 UI 词）
-memory/          记住的界面（--remember 写入）
+AGENT_PLAN.md            方案、实测记录、里程碑
+agent/
+  goals/*.yaml           每个游戏 / 目标一份配置：网址、目标、上限、模型、视口、付费关键词、提示
+  knowledge/<game>/      跨局知识（界面库、跳转图、经验），普通 JSON，可以手动改或删掉重来
+  src/
+    main.ts              主循环
+    brain.ts             提示词、调用 Claude、把输出换成动作
+    schema.ts            模型每一步的输出结构
+    browser.ts           打开游戏、执行动作
+    frames.ts            等画面稳定、帧差、标注图
+    macro.ts             连续点击（剧情对话、战斗）
+    guard.ts             硬规则守卫：付费拦截、坐标越界
+    signals.ts           旁听平台上报（等级、金币、钻石）
+    stuck.ts             卡住检测和逐级自救
+    hash.ts              画面指纹（dHash）
+    memory/run.ts        本局记忆
+    memory/knowledge.ts  跨局知识
 ```
-
-## 已知局限（v0）
-
-- 弹窗识别、遮罩识别还没做，目前只靠"お知らせ"这类文字判断
-- 置灰和红点是颜色规则，换了美术风格可能要调阈值（`translate.py` 里的 `looks_disabled`、`find_red_dots`）
-- 界面识别只用感知哈希，动态内容多的界面可能认不准
-- macOS Vision 后端未在本机以外测试过；如果识别框位置不对，先用 `--ocr rapidocr` 对比
