@@ -11,7 +11,7 @@
  * - route.json        通关路线：从这个目标成功的局总结出来的流程
  * - replay.json       回放脚本（replay.ts）；status.json 步骤标签；verify.json 最近一次验证的摘要（verify.ts）
  *
- * 生成知识用的局不在这里，在 runs/<appId>/<goalId>/pretrain/ 和 demos/（不提交，见 paths.ts）。
+ * 生成知识用的局不在这里，在 runs/<appId>/<goalId>/demos/ 和 train/（不提交，见 paths.ts）。
  *
  * 只由 build-knowledge.ts 在本地生成；跑局（main.ts）时只读，不写回。
  * 全是 JSON，可以直接打开看、手动改，用 git 管版本。
@@ -45,7 +45,7 @@ export interface Manifest {
   curatedBy: string | null;
   counts: { screens: number; transitions: number; facts: number; routes: number };
   /**
-   * 每个目标用了哪些局（pretrain/<时间>-run 或 demos/<时间>-run，至少有一步成功的）、每个 step 用了哪些局（这一步成功的），
+   * 每个目标用了哪些局（相对 runs/<appId>/<goalId>/，如 demos/<时间>-run、train/<时间>/round-1/explore/<时间>-run，至少有一步成功的）、每个 step 用了哪些局（这一步成功的），
    * 有没有生成路线
    */
   goals: Record<string, { sources: string[]; steps?: Record<string, string[]>; route: boolean }>;

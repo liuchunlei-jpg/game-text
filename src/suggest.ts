@@ -7,8 +7,8 @@
  * text、success 不在建议范围内：success 是验收标准，agent 不能自己改。
  *
  * 产物（knowledge/<appId>/），没有这类建议就不写（删掉上次的）：
- *   suggested.hints.md  在 games/<appId>.hints.md 上改好的完整文件，每条前有「预训练建议 #n」的注释，可以直接 diff
- *   suggested.yaml      在 games/<appId>.yaml 上改好上限的完整文件（保留注释），每处修改前有「预训练建议 #n」的注释
+ *   suggested.hints.md  在 games/<appId>.hints.md 上改好的完整文件，每条前有「训练建议 #n」的注释，可以直接 diff
+ *   suggested.yaml      在 games/<appId>.yaml 上改好上限的完整文件（保留注释），每处修改前有「训练建议 #n」的注释
  *   suggestions.md      每条建议的内容、理由、依据（链接到那一局的回放）
  */
 import { existsSync } from "node:fs";
@@ -270,7 +270,7 @@ const nextLine = (src: string, off: number) => {
 };
 const indentOf = (src: string, off: number) => off - lineStart(src, off);
 const sp = (n: number) => " ".repeat(n);
-const note = (n: number[]) => `# 预训练建议 ${n.map((x) => `#${x}`).join(" ")}（见 suggestions.md）`;
+const note = (n: number[]) => `# 训练建议 ${n.map((x) => `#${x}`).join(" ")}（见 suggestions.md）`;
 
 /** 这个映射里键的缩进 */
 function keyIndent(src: string, node: YAMLMap): number {
@@ -348,7 +348,7 @@ export function suggestedHints(src: string, appId: string, list: Suggestion[]): 
   const byScope = new Map<string, Suggestion[]>();
   for (const s of list.filter((s) => s.kind === "hints")) byScope.set(s.scope, [...(byScope.get(s.scope) ?? []), s]);
   for (const [scope, items] of byScope) {
-    const block = [`<!-- 预训练建议 ${items.map((s) => `#${s.n}`).join(" ")}（见 suggestions.md） -->`, ...items.map((s) => `- ${s.hint}`)];
+    const block = [`<!-- 训练建议 ${items.map((s) => `#${s.n}`).join(" ")}（见 suggestions.md） -->`, ...items.map((s) => `- ${s.hint}`)];
     const want = normSection(sectionName(scope));
     const head = lines.findIndex((l) => /^##\s/.test(l) && normSection(l.slice(3)) === want);
     if (head < 0) {
@@ -375,7 +375,7 @@ function markdown(appId: string, list: Suggestion[], knowledgeDir: string, runs:
   const lines = [
     `# ${appId}：配置修改建议`,
     "",
-    `补提示的建议改在同目录的 \`suggested.hints.md\` 里，和 \`games/${appId}.hints.md\` 做 diff；改上限的建议改在 \`suggested.yaml\` 里，和 \`games/${appId}.yaml\` 做 diff。每处修改前有「预训练建议 #n」的注释。`,
+    `补提示的建议改在同目录的 \`suggested.hints.md\` 里，和 \`games/${appId}.hints.md\` 做 diff；改上限的建议改在 \`suggested.yaml\` 里，和 \`games/${appId}.yaml\` 做 diff。每处修改前有「训练建议 #n」的注释。`,
     `要采用就把需要的部分合并回 games/ 下的文件（注释可以删掉），再跑 \`npm run check-games\`。`,
     "",
   ];
@@ -393,11 +393,13 @@ function markdown(appId: string, list: Suggestion[], knowledgeDir: string, runs:
 }
 
 /** 生成并写出建议；返回建议条数。AI 失败时只给 limits 建议 */
-export async function writeSuggestions(game: Game, config: Config, knowledgeDir: string, runs: SuggestRun[], facts: string[]): Promise<number> {
+export async function writeSuggestions(game: Game, config: Config, knowledgeDir: string, runs: SuggestRun[], facts: string[]): Promise<{ count: number; costUsd: number }> {
   console.log("\n配置修改建议：");
   const items: Omit<Suggestion, "n">[] = [];
+  let costUsd = 0;
   try {
     const h = await hintSuggestions(game, config, runs, facts);
+    costUsd = h.costUsd;
     items.push(...h.items);
     console.log(`  AI 提示建议 ${h.items.length} 条，等价 $${h.costUsd.toFixed(4)}`);
   } catch (err) {
@@ -433,5 +435,5 @@ export async function writeSuggestions(game: Game, config: Config, knowledgeDir:
     console.log(`  #${s.n} [${s.scope}] ${what}`);
   }
   console.log(`  写到 ${knowledgeDir}：${written.join("、")}`);
-  return list.length;
+  return { count: list.length, costUsd };
 }

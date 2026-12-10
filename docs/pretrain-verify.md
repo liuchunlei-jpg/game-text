@@ -1,6 +1,6 @@
 # 预训练与验证：两阶段方案
 
-> 状态：方案已确认，待实现（2026-12-09）
+> 状态：已实现（2026-12-10）。"预训练"在代码和命令里叫**训练**：`npm run train`，代码在 `src/train/`，和原方案的差异见第 5 节
 > 现状和实测记录见 [AGENT_PLAN.md](../AGENT_PLAN.md)
 
 ## 1. 两个阶段
@@ -93,7 +93,12 @@ knowledge/<appId>/                               提交
     replay.json       回放脚本，按 step 切段
     status.json       每一步的状态、学了几轮、花费
     pretrain.html     预训练报告：每步状态、配置建议和依据、未掌握步骤的失败原因
-runs/<appId>/<goalId>/pretrain/                  不提交：这次预训练的所有局（探索 + 自测）
+runs/<appId>/<goalId>/train/<时间>/             不提交：一次训练
+  control.json        参数、进程、每一轮结果、每一步状态、花费（管理页面读它）
+  round-<n>/explore/  探索局
+  round-<n>/selftest/ 自测局 + 自测报告
+  verify/             最终验证
+  report.html         训练报告（原方案的 pretrain.html，放在训练目录里，不提交）
 ```
 
 ## 4. 验证
@@ -134,10 +139,18 @@ runs/<appId>/<goalId>/pretrain/                  不提交：这次预训练的�
    - `replay.ts`：回放脚本按 step 切段，`Replayer` 按当前 step 取对应的段
    - 用现有的 levelup 局验证：生成出来的结果和现在一致
 2. **验证命令和最终报告** ✅ 已完成（2026-12-09）：`verify --runs N`，汇总报告（第 4 节）。不依赖预训练改造，可以先用起来。
-3. **预训练循环**
-   - `main.ts` 新增探索模式：已掌握的步骤回放，从第一个未掌握的步骤开始问 AI
-   - 自测、逐步判定、`status.json`、停止条件
-   - 命令改名为 `npm run pretrain`
+3. **训练循环** ✅ 已完成（2026-12-10）：`npm run train -- <appId> <goalId>`
+   - `src/train/control.ts` 控制（轮数、预算、停止、状态、最终验证、报告），`iterate.ts` 一轮（探索 → 提炼 → 自测），`verify.ts` 验证和自测（从 `src/verify.ts` 移来）
+   - `main.ts` 新增 `--purpose explore|selftest|verify` 和 `--replay-steps`：探索时只回放已掌握的步骤，其余每步问 AI
+   - `build-knowledge.ts` 不再跑局，拆成 `collectRuns`（人类演示 + 所有训练的探索局、自测局）和 `distill`（提炼）
+
+   和原方案的差异：
+   - 轮数按整个训练算（`--rounds`，默认 3），不按每一步单独计数：后面的步骤要等前面的掌握了才学得到，单独计数意义不大
+   - 判定需要 AI / 未掌握在最后一轮（或预算用完）时做；已经可回放的步骤，自测里走到的局都成功、都没调用 AI 就保持
+   - 回放脚本只用这一步**没走回放**的成功局生成（回放的帧没有动作可学），每一步只用最近一次学到它的训练的局（加人类演示）；没有新局的步骤沿用旧脚本
+   - 配置建议只在训练结束、还有没掌握的步骤时生成一次；"需要 AI"写在 `status.json`，没有新增 yaml 字段（原方案的 `replay: false`）
+   - 再训练默认沿用上次已掌握的步骤，`--fresh` 从头学
+   - 之前的预训练局已迁移到 `train/<首局时间>/round-1/explore/`，`control.json` 里标了 `legacy`
 4. **yaml 建议、"需要 AI"的标签、预训练报告**：`suggested.yaml`、`pretrain.html`，配置里加"需要 AI"字段
 5. **在 tracking 上实测**：跑一次完整预训练，再跑验证，把结果补进 AGENT_PLAN.md
 

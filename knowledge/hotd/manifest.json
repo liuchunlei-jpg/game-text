@@ -12,13 +12,13 @@
  "goals": {
   "levelup": {
    "sources": [
-    "pretrain/20261209-155627-run",
-    "pretrain/20261209-161659-run"
+    "train/20261209-155627/round-1/explore/20261209-155627-run",
+    "train/20261209-155627/round-1/explore/20261209-161659-run"
    ],
    "steps": {
     "levelup": [
-     "pretrain/20261209-155627-run",
-     "pretrain/20261209-161659-run"
+     "train/20261209-155627/round-1/explore/20261209-155627-run",
+     "train/20261209-155627/round-1/explore/20261209-161659-run"
     ]
    },
    "route": true

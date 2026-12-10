@@ -11,14 +11,16 @@
  *   --keep                    结束后不关浏览器
  *   --no-knowledge            不用跨局知识（knowledge/<appId>/），用来对比；也不回放
  *   --no-replay               不按回放脚本（knowledge/<appId>/<goalId>/replay.json）执行，每步都问 AI，用来对比
- *   --for-knowledge           这一局是给生成知识用的：产物写到 runs/<appId>/<goalId>/pretrain/（由 build-knowledge.ts 传入）
- *   --out <目录>              这一局的目录建在这个目录下（由 verify.ts 传入，多局放在同一个验证目录里）
+ *   --purpose <用途>          online（默认，正式运行）；训练传入 explore（探索：不回放，除非 --replay-steps）、
+ *                             selftest（自测）、verify（验证），只影响回放和 run.json 里记的用途
+ *   --replay-steps <id,id>    探索时只回放这些步骤（训练里已掌握的），其余步骤每步都问 AI
+ *   --out <目录>              这一局的目录建在这个目录下（训练、验证传入）
  *
  * 跨局知识只读：由 build-knowledge.ts 从存档离线生成，跑局时不写回。
- * 正式运行时，有回放脚本就先按脚本走（不调用 AI），对不上才问 AI；给生成知识用的局不回放。
+ * 正式运行时，有回放脚本就先按脚本走（不调用 AI），对不上才问 AI；探索局不回放（--replay-steps 列出的步骤除外）。
  *
  * 按 Ctrl+C 会在当前这一步做完后停下，并照常写总结。
- * 产物在 runs/<appId>/<goalId>/sessions/<时间>-run/（摸底、正式运行，不用于生成知识）或 runs/<appId>/<goalId>/pretrain/<时间>-run/（--for-knowledge），路径见 paths.ts：
+ * 产物在 runs/<appId>/<goalId>/sessions/<时间>-run/（不加 --out 时；不用于生成知识），训练的局在训练目录下，路径见 paths.ts：
  * NNNN.png（送给模型的图）、NNNN.mark.png（标注）、NNNN.json、run.json、memory.json、report.html（HTML 回放，见 report.ts）
  */
 import { mkdir, writeFile } from "node:fs/promises";
@@ -102,13 +104,16 @@ async function main() {
       keep: { type: "boolean", default: false },
       "no-knowledge": { type: "boolean", default: false },
       "no-replay": { type: "boolean", default: false },
-      "for-knowledge": { type: "boolean", default: false },
+      purpose: { type: "string", default: "online" },
+      "replay-steps": { type: "string" },
       out: { type: "string" },
     },
   });
   const [appId, goalId] = positionals;
   if (!appId || !goalId) {
-    console.error("用法：npx tsx src/main.ts <appId> <goalId> [--max-steps N] [--max-cost USD] [--profile dir] [--keep] [--no-knowledge] [--no-replay] [--for-knowledge]");
+    console.error(
+      "用法：npx tsx src/main.ts <appId> <goalId> [--max-steps N] [--max-cost USD] [--profile dir] [--keep] [--no-knowledge] [--no-replay] [--purpose online|explore|selftest|verify] [--replay-steps id,id] [--out 目录]",
+    );
     process.exit(1);
   }
   /** 当前这一步的配置（分步目标换步时换成下一步的，见 enterStep） */
@@ -119,12 +124,14 @@ async function main() {
   const scale = config.browser.scale;
 
   const backend = makeBackend(config);
-  const purpose = values["for-knowledge"] ? "knowledge" : "online";
-  const parentDir = values.out
-    ? resolve(values.out)
-    : purpose === "knowledge"
-      ? runsDir(config.appId, config.goalId, "pretrain")
-      : runsDir(config.appId, config.goalId, "sessions");
+  const purpose = values.purpose as string;
+  if (!["online", "explore", "selftest", "verify"].includes(purpose)) {
+    console.error(`--purpose 只能是 online、explore、selftest、verify：${purpose}`);
+    process.exit(1);
+  }
+  /** 探索时只回放这些步骤；null：按用途决定（探索不回放，其他都回放） */
+  const replayOnly = values["replay-steps"] !== undefined ? new Set(values["replay-steps"].split(",").filter(Boolean)) : null;
+  const parentDir = values.out ? resolve(values.out) : runsDir(config.appId, config.goalId, "sessions");
   const outDir = join(parentDir, `${timestamp()}-run`);
   await mkdir(outDir, { recursive: true });
   const startedAt = Date.now();
@@ -136,13 +143,14 @@ async function main() {
         height: config.browser.viewport.height * scale,
       });
   const replay =
-    knowledge && purpose === "online" && !values["no-replay"]
+    knowledge && !values["no-replay"] && (purpose !== "explore" || replayOnly?.size)
       ? await loadReplay(join(goalKnowledgeDir(config.appId, config.goalId), "replay.json"))
       : null;
   /** 每个 step 一个回放器（用到才建）；没有这一段的 step 为 null，全程问 AI */
   const replayers = new Map<string, Replayer>();
   const replayerFor = (i: number): Replayer | null => {
     const id = config.steps[i].id;
+    if (purpose === "explore" && !replayOnly?.has(id)) return null;
     const seg = replay?.segments.find((s) => s.goalStep === id);
     if (!seg) return null;
     if (!replayers.has(id)) replayers.set(id, new Replayer(seg));
@@ -171,7 +179,7 @@ async function main() {
   console.log(
     replay
       ? `回放脚本（${replay.builtAt}）：${replay.segments.map((s) => `${multi ? `${s.goalStep} ` : ""}${s.steps.length} 步（来自 ${s.sources.length} 局）`).join("，")}，对不上才问 AI`
-      : purpose === "online" && knowledge && !values["no-replay"]
+      : purpose !== "explore" && knowledge && !values["no-replay"]
         ? "回放脚本：这个目标还没有（用 build-knowledge.ts 生成）"
         : "回放脚本：不用",
   );
@@ -784,8 +792,10 @@ async function main() {
   const summary = {
     appId: config.appId,
     goalId: config.goalId,
-    /** online：正式运行；knowledge：给生成知识用的局 */
+    /** online：正式运行；explore / selftest / verify：训练的探索局、自测局、验证局（早期的 knowledge：生成知识用的局） */
     purpose,
+    /** 探索局里回放的步骤（训练里已掌握的） */
+    replayStepIds: replayOnly ? [...replayOnly] : undefined,
     backend: backend.name,
     model: config.model.name,
     /** 截图像素尺寸：build-knowledge.ts 用它换算坐标 */

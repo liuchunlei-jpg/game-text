@@ -24,13 +24,23 @@ button:disabled{opacity:.5;cursor:default}
 table{border-collapse:collapse;width:100%;background:var(--card)}
 th,td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
 th{font-weight:600;background:var(--bg);white-space:nowrap}
+th[rowspan]{vertical-align:middle}
+th .src{font:400 10.5px/1.35 Menlo,monospace;color:var(--dim);white-space:normal;margin-top:2px}
+.nm{white-space:nowrap}
+.who{display:block;width:max-content;margin:3px auto 0;padding:0 6px;border-radius:9px;font-size:11px;font-weight:500;line-height:17px;white-space:nowrap}
+th:not(.c) .who{margin-left:0}
+.who.ai{background:#dcfce7;color:#166534}.who.prog{background:#e0e7ff;color:#3730a3}.who.mix{background:#f3e8ff;color:#6b21a8}.who.human{background:#ffedd5;color:#9a3412}
+@media (prefers-color-scheme:dark){.who.ai{background:#14532d;color:#bbf7d0}.who.prog{background:#312e81;color:#c7d2fe}.who.mix{background:#4c1d95;color:#e9d5ff}.who.human{background:#7c2d12;color:#fed7aa}}
+#overview thead th{white-space:normal;min-width:64px}
+#overview td,#overview th{padding:5px 6px}
+th.group{border-bottom:2px solid var(--acc)}
 tr.sel td{background:var(--hl)}
 #overview tbody tr{cursor:pointer}
-#overview td.c{text-align:center;white-space:nowrap}
+#overview td.c,#overview th.c{text-align:center;white-space:nowrap}
 .icon{display:inline-block;vertical-align:middle;width:18px;height:18px;line-height:18px;border-radius:50%;text-align:center;font-size:12px;font-weight:700;color:#fff}
 .icon.ok{background:var(--ok)}.icon.warn{background:var(--warn)}.icon.todo{background:transparent;border:1.5px dashed var(--todo);color:var(--todo);line-height:15px}.icon.na{background:transparent;color:var(--todo)}
 .badge{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;line-height:20px;white-space:nowrap;border:1px solid currentColor}
-.st0{color:var(--bad)}.st1,.st2{color:var(--dim)}.st3,.st4,.st5{color:var(--warn)}.st6{color:var(--ok)}
+.st0{color:var(--bad)}.st1,.st2{color:var(--dim)}.st3,.st4,.st5,.st6{color:var(--warn)}.st7{color:var(--ok)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin:12px 0}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .grid{display:grid;grid-template-columns:minmax(280px,1fr) minmax(320px,1.4fr);gap:12px}
@@ -79,6 +89,7 @@ dialog input,dialog select{font:inherit;padding:3px 6px;border:1px solid var(--l
   <h2>总览</h2>
   <table id="overview"></table>
   <div class="legend"><span><span class="icon ok">✓</span> 已具备</span><span><span class="icon warn">!</span> 有，但要注意</span><span><span class="icon todo"></span> 还没有</span><span>鼠标停在图标上看详情，点一行看这款游戏</span></div>
+  <div class="legend"><span>表头标签：谁来产出</span><span><span class="who ai" style="display:inline-block;margin:0">AI 自动</span> 不需要人</span><span><span class="who prog" style="display:inline-block;margin:0">程序自动</span> 不调用 AI</span><span><span class="who mix" style="display:inline-block;margin:0">AI 建议·人审</span> AI 提建议，人审核后合并</span><span><span class="who human" style="display:inline-block;margin:0">人工</span> 要人来做</span></div>
   <div id="detail"></div>
 </main>
 
@@ -104,7 +115,42 @@ dialog input,dialog select{font:inherit;padding:3px 6px;border:1px solid var(--l
 
 <script>
 const S = { games: [], kinds: {}, tasks: [], sel: decodeURIComponent(location.hash.slice(1)) || null, logTask: null, logTotal: 0, yamlApp: null, runningIds: new Set() };
-const CHECK = [["hints","提示"],["demo","人类演示"],["explore","自我探索"],["memory","界面库/跳转图/经验"],["route","通关路线"],["replay","回放脚本"],["status","步骤标签"],["verify","验证"]];
+const CHECK = [["hints","提示"],["demo","人类演示"],["train","训练"],["memory","界面库/跳转图/经验"],["route","通关路线"],["replay","回放脚本"],["status","步骤标签"],["verify","验证"]];
+/** 总览表头里每列的源数据路径（知识那几列相对 knowledge/<app>/） */
+const SRC = {
+  game: "games/<app>.yaml",
+  goal: "yaml 的 goals",
+  stage: "由各列推出",
+  hints: "games/<app>.hints.md",
+  demo: "runs/<app>/<goal>/demos/",
+  train: "runs/<app>/<goal>/train/<时间>/ control.json",
+  knowledge: "knowledge/<app>/",
+  memory: "screens · transitions · facts · manifest .json",
+  route: "<goal>/route.json",
+  replay: "<goal>/replay.json",
+  status: "<goal>/status.json",
+  verify: "knowledge/<app>/<goal>/verify.json",
+  running: "内存，不存文件",
+};
+/** 每列由谁产出：ai AI 自动；prog 程序自动（不调用 AI）；mix AI 提建议、人审核；human 要人做 */
+const WHO = {
+  game: "human", goal: "human", stage: "prog",
+  hints: "mix", demo: "human", train: "ai",
+  memory: "ai", route: "ai", replay: "prog", status: "prog",
+  verify: "ai",
+};
+const WHO_TEXT = { ai: "AI 自动", prog: "程序自动", mix: "AI 建议·人审", human: "人工" };
+const WHO_TIP = {
+  ai: "AI 自动完成，不需要人",
+  prog: "程序自动完成，不调用 AI",
+  mix: "AI 提建议（训练结束时写 suggested.*），人审核后合并",
+  human: "需要人来做",
+};
+const who = (key) => (WHO[key] ? `<span class="who ${WHO[key]}" title="${WHO_TIP[WHO[key]]}">${WHO_TEXT[WHO[key]]}</span>` : "");
+/** 表头：名字不换行；路径可以在 / 和 · 后面换行，列才不会被撑宽 */
+const th = (name, key) => `<span class="nm">${name}</span>${who(key)}<div class="src">${esc(SRC[key] || "").replace(/\//g, "/<wbr>").replace(/ · /g, " ·<wbr> ")}</div>`;
+/** 总览里归到「知识」大表头下的列 */
+const KNOWLEDGE_COLS = ["memory", "route", "replay", "status"];
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const icon = (st, title) => `<span class="icon ${st}" title="${esc(title)}">${st === "ok" ? "✓" : st === "warn" ? "!" : st === "na" ? "–" : ""}</span>`;
 const badge = (stage) => `<span class="badge st${stage.order}">${esc(stage.text)}</span>`;
@@ -133,7 +179,13 @@ function select(appId) {
 
 // ───────────── 总览 ─────────────
 function renderOverview() {
-  const head = `<thead><tr><th>游戏</th><th>目标</th><th>阶段</th>${CHECK.map(([, n]) => `<th class="c">${n}</th>`).join("")}<th>在跑</th></tr></thead>`;
+  // 知识这几列（都在 knowledge/ 下、由程序从局里生成）上面加一个大表头，其他列跨两行
+  const inK = (k) => KNOWLEDGE_COLS.includes(k);
+  const rs = (t, cls = "") => `<th rowspan="2"${cls ? ` class="${cls}"` : ""}>${t}</th>`;
+  const first = CHECK.findIndex(([k]) => inK(k));
+  const top = CHECK.map(([k, n], i) => (!inK(k) ? rs(th(n, k), "c") : i === first ? `<th colspan="${KNOWLEDGE_COLS.length}" class="c group" title="程序从局里生成，提交">${th("知识", "knowledge")}</th>` : "")).join("");
+  const sub = CHECK.filter(([k]) => inK(k)).map(([k, n]) => `<th class="c">${th(n, k)}</th>`).join("");
+  const head = `<thead><tr>${rs(th("游戏", "game"))}${rs(th("目标", "goal"))}${rs(th("阶段", "stage"))}${top}${rs(th("在跑", "running"))}</tr><tr>${sub}</tr></thead>`;
   const rows = S.games.map((g) => {
     const running = S.tasks.filter((t) => t.running && t.appId === g.appId);
     const run = (goalId) => running.filter((t) => !goalId || t.goalId === goalId || !t.goalId).map((t) => `<span title="${esc(t.name)}"><span class="spin"></span> ${esc(t.name.split("（")[0])}</span>`).join("<br>");
@@ -146,7 +198,7 @@ function renderOverview() {
       const by = Object.fromEntries(goal.checklist.map((c) => [c.key, c]));
       return `<tr class="${cls}" onclick="select('${esc(g.appId)}')">` +
         (i === 0 ? `<td rowspan="${g.goals.length}"><b>${esc(g.appId)}</b></td>` : "") +
-        `<td>${esc(goal.name)} <span class="dim small">${esc(goal.id)}</span></td><td>${badge(goal.stage)}</td>` +
+        `<td><span class="nm">${esc(goal.name)}</span> <span class="dim small">${esc(goal.id)}</span></td><td>${badge(goal.stage)}</td>` +
         CHECK.map(([k, n]) => `<td class="c">${by[k] ? icon(by[k].state, n + "：" + by[k].text) : ""}</td>`).join("") +
         `<td class="small">${run(goal.id)}</td></tr>`;
     }).join("");
@@ -163,6 +215,21 @@ function runRows(runs, limit) {
       `<td>${r.steps}</td><td>${r.llmCalls}</td><td>${r.minutes}</td><td>$${r.costUsd}</td>` +
       `<td>${r.hasReport ? `<a href="${file(r.path + "/report.html")}" target="_blank">回放</a>` : ""}</td></tr>`).join("") +
     `</table>${runs.length > limit ? `<div class="dim small">只显示最近 ${limit} 局，共 ${runs.length} 局</div>` : ""}`;
+}
+
+const TRAIN_STATE = { running: "训练中", done: "已结束", stopped: "已停止", failed: "出错", crashed: "异常退出" };
+const TRAIN_CLASS = { running: "warn", done: "ok", stopped: "dim", failed: "bad", crashed: "bad" };
+function trainRows(ts) {
+  if (!ts.length) return '<div class="dim small">没有</div>';
+  return `<table class="small"><tr><th>时间</th><th>状态</th><th>轮</th><th>步骤</th><th>花费</th><th>验证</th><th></th></tr>` +
+    ts.slice(0, 10).map((t) => {
+      const steps = Object.entries(t.steps).map(([id, st]) => `${esc(id)}：${esc(st)}`).join("<br>") || '<span class="dim">—</span>';
+      const v = t.verify ? `<span class="${t.verify.done ? "ok" : "bad"}">${t.verify.passed}/${t.verify.total}</span>${t.verify.alerts ? ` <span class="warn">${t.verify.alerts} 异常</span>` : ""}` : '<span class="dim">—</span>';
+      return `<tr><td>${esc(t.at)}</td><td class="${TRAIN_CLASS[t.state]}" title="${esc(t.reason || "")}">${t.legacy ? "旧预训练局" : TRAIN_STATE[t.state]}` +
+        `${t.reason && !t.legacy ? `<div class="dim">${esc(t.reason)}</div>` : ""}</td>` +
+        `<td>${t.round}/${t.rounds}</td><td>${steps}</td><td>$${t.spentUsd.toFixed(2)}${t.budget ? ` / $${t.budget}` : ""}</td><td>${v}</td>` +
+        `<td>${t.hasReport ? `<a href="${file(t.path + "/report.html")}" target="_blank">报告</a>` : ""}</td></tr>`;
+    }).join("") + `</table>`;
 }
 
 function verifyRows(vs) {
@@ -188,11 +255,11 @@ function goalCard(g, goal) {
   const route = goal.route ? `<details><summary>通关路线（${goal.route.length} 段）</summary><ol class="route">${goal.route.map((r) => `<li>${esc(typeof r === "string" ? r : JSON.stringify(r))}</li>`).join("")}</ol></details>` : "";
   return `<div class="card goal">
     <h3>${esc(goal.name)} <span class="dim small">${esc(goal.id)}</span> ${badge(goal.stage)}
-      <span class="row actions">${btn("probe", "AI 摸底")}${btn("run", "正式跑一局")}${btn("pretrain", "预训练")}${btn("verify", "验证 3 局")}</span></h3>
+      <span class="row actions">${btn("probe", "AI 摸底")}${btn("run", "正式跑一局")}${btn("train", "训练")}${btn("verify", "验证 3 局")}</span></h3>
     <div class="grid" style="margin-top:10px"><div>${checklist}</div><div>${steps}</div></div>
     ${route}
     <details ${goal.verifies.length ? "open" : ""}><summary>验证（${goal.verifies.length}）</summary>${verifyRows(goal.verifies)}</details>
-    <details><summary>预训练局（${goal.pretrain.length}）</summary>${runRows(goal.pretrain, 10)}</details>
+    <details ${goal.trains.some((t) => t.state === "running") ? "open" : ""}><summary>训练（${goal.trains.length}）</summary>${trainRows(goal.trains)}</details>
     <details><summary>摸底 / 正式局（${goal.sessions.length}）</summary>${runRows(goal.sessions, 10)}</details>
     <details><summary>人类演示（${goal.demos.length}）</summary>${runRows(goal.demos, 10)}</details>
   </div>`;
@@ -237,9 +304,9 @@ async function runTask(kind, appId = "", goalId = "") {
   const warn = {
     probe: `用 AI 跑一局 ${where}（不回放），会打开浏览器、消耗 AI 额度。`,
     run: `正式跑一局 ${where}，会打开浏览器。`,
-    pretrain: `预训练 ${where}：会清空 knowledge/${appId}/${goalId}/runs/，再跑 3 局并重新生成知识。耗时较长，消耗 AI 额度。`,
+    train: `训练 ${where}：每轮探索 2 局 → 提炼知识 → 自测 2 局，最多 3 轮，花费上限 $30，最后验证 3 局。会打开浏览器，耗时较长，消耗 AI 额度。`,
     verify: `验证 ${where}：跑 3 局，每局一个新账号。`,
-    rebuild: `用 ${appId} 现有的局重新生成知识（会调用一次 AI 整理）。`,
+    rebuild: `用 ${appId} 现有的局（人类演示 + 所有训练）重新生成知识，调用 AI 整理并生成配置建议。`,
   }[kind];
   if (warn && !confirm(warn + "\n\n确定开始？")) return;
   try {

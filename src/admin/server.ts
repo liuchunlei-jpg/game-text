@@ -4,7 +4,7 @@
  * 用法：npm run admin [-- --port 4123]，然后打开 http://127.0.0.1:4123
  *
  * - 每款游戏走到哪个阶段、已经有哪些东西（每次请求现读 games/、knowledge/、runs/）
- * - 在页面上启动摸底、正式跑一局、预训练、重新生成知识、验证、检查配置，看实时日志，可以停止
+ * - 在页面上启动摸底、正式跑一局、训练、重新生成知识、验证、检查配置，看实时日志，可以停止
  * - 编辑游戏的 yaml、提示 hints.md（保存前两个文件一起校验，有错不写入）、新增游戏
  * - 打开 runs/、knowledge/ 下的报告和截图
  *
@@ -36,9 +36,9 @@ interface KindDef {
 const KINDS: Record<string, KindDef> = {
   probe: { name: "AI 摸底", goal: true, args: (a, g) => ["src/main.ts", a, g, "--no-replay"] },
   run: { name: "正式跑一局", goal: true, args: (a, g) => ["src/main.ts", a, g] },
-  pretrain: { name: "预训练（清空 runs，跑 3 局，生成知识）", goal: true, args: (a, g) => ["src/build-knowledge.ts", a, g] },
-  rebuild: { name: "重新生成知识（不跑局）", goal: false, args: (a) => ["src/build-knowledge.ts", a, "--no-play"] },
-  verify: { name: "验证 3 局", goal: true, args: (a, g) => ["src/verify.ts", a, g, "--runs", "3"] },
+  train: { name: "训练（探索 → 提炼 → 自测，最多 3 轮，预算 $30，最后验证 3 局）", goal: true, args: (a, g) => ["src/train/control.ts", a, g] },
+  rebuild: { name: "重新生成知识（不跑局）", goal: false, args: (a) => ["src/build-knowledge.ts", a] },
+  verify: { name: "验证 3 局", goal: true, args: (a, g) => ["src/train/verify.ts", a, g, "--runs", "3"] },
   check: { name: "检查所有配置", goal: false, args: () => ["src/check-games.ts"] },
 };
 

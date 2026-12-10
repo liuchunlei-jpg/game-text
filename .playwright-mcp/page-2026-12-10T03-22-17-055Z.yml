@@ -1,0 +1,451 @@
+- generic [active] [ref=f6e1]:
+  - banner [ref=f6e2]:
+    - heading "游戏接入管理" [level=1] [ref=f6e3]
+    - generic [ref=f6e73]: 读取失败：Failed to fetch
+    - button "检查所有配置" [ref=f6e4] [cursor=pointer]
+    - button "新增游戏" [ref=f6e5] [cursor=pointer]
+  - main [ref=f6e6]:
+    - heading "总览" [level=2] [ref=f6e7]
+    - table [ref=f6e8]:
+      - rowgroup [ref=f6e74]:
+        - row [ref=f6e75]:
+          - columnheader "游戏 人工 games/<app>.yaml" [ref=f6e76]:
+            - text: 游戏
+            - generic "需要人来做" [ref=f6e77]: 人工
+            - generic [ref=f6e78]: games/<app>.yaml
+          - columnheader "目标 人工 yaml 的 goals" [ref=f6e79]:
+            - text: 目标
+            - generic "需要人来做" [ref=f6e80]: 人工
+            - generic [ref=f6e81]: yaml 的 goals
+          - columnheader "阶段 程序自动 由各列推出" [ref=f6e82]:
+            - text: 阶段
+            - generic "程序自动完成，不调用 AI" [ref=f6e83]: 程序自动
+            - generic [ref=f6e84]: 由各列推出
+          - columnheader "提示 AI 建议·人审 games/<app>.hints.md" [ref=f6e85]:
+            - text: 提示
+            - generic "AI 提建议（预训练写 suggested.*），人审核后合并" [ref=f6e86]: AI 建议·人审
+            - generic [ref=f6e87]: games/<app>.hints.md
+          - columnheader "人类演示 人工 runs/<app>/<goal>/demos/" [ref=f6e88]:
+            - text: 人类演示
+            - generic "需要人来做" [ref=f6e89]: 人工
+            - generic [ref=f6e90]: runs/<app>/<goal>/demos/
+          - columnheader "自我探索 AI 自动 runs/<app>/<goal>/pretrain/ 或 sessions/" [ref=f6e91]:
+            - text: 自我探索
+            - generic "AI 自动完成，不需要人" [ref=f6e92]: AI 自动
+            - generic [ref=f6e93]: runs/<app>/<goal>/pretrain/ 或 sessions/
+          - columnheader "知识 AI 自动 knowledge/<app>/" [ref=f6e94]:
+            - text: 知识
+            - generic "AI 自动完成，不需要人" [ref=f6e95]: AI 自动
+            - generic [ref=f6e96]: knowledge/<app>/
+          - columnheader "验证 AI 自动 knowledge/<app>/<goal>/verify.json" [ref=f6e97]:
+            - text: 验证
+            - generic "AI 自动完成，不需要人" [ref=f6e98]: AI 自动
+            - generic [ref=f6e99]: knowledge/<app>/<goal>/verify.json
+          - columnheader "在跑 内存，不存文件" [ref=f6e100]:
+            - text: 在跑
+            - generic [ref=f6e101]: 内存，不存文件
+        - row [ref=f6e102]:
+          - columnheader "界面库/跳转图/经验 AI 自动 screens · transitions · facts · manifest .json" [ref=f6e103]:
+            - text: 界面库/跳转图/经验
+            - generic "AI 自动完成，不需要人" [ref=f6e104]: AI 自动
+            - generic [ref=f6e105]: screens · transitions · facts · manifest .json
+          - columnheader "通关路线 AI 自动 <goal>/route.json" [ref=f6e106]:
+            - text: 通关路线
+            - generic "AI 自动完成，不需要人" [ref=f6e107]: AI 自动
+            - generic [ref=f6e108]: <goal>/route.json
+          - columnheader "回放脚本 程序自动 <goal>/replay.json" [ref=f6e109]:
+            - text: 回放脚本
+            - generic "程序自动完成，不调用 AI" [ref=f6e110]: 程序自动
+            - generic [ref=f6e111]: <goal>/replay.json
+          - columnheader "步骤标签 程序自动 <goal>/status.json" [ref=f6e112]:
+            - text: 步骤标签
+            - generic "程序自动完成，不调用 AI" [ref=f6e113]: 程序自动
+            - generic [ref=f6e114]: <goal>/status.json
+      - rowgroup [ref=f6e115]:
+        - row [ref=f6e116] [cursor=pointer]:
+          - cell "arifure" [ref=f6e117]
+          - cell "升级 levelup" [ref=f6e118]
+          - cell "待复验" [ref=f6e119]
+          - cell "✓" [ref=f6e121]:
+            - generic "提示：游戏 4 条" [ref=f6e122]: ✓
+          - cell "人类演示：还没有（录制工具待实现）" [ref=f6e123]
+          - cell "✓" [ref=f6e125]:
+            - generic "自我探索：预训练 3 局，成功 3" [ref=f6e126]: ✓
+          - cell "✓" [ref=f6e127]:
+            - generic "界面库/跳转图/经验：版本 20261209-113840" [ref=f6e128]: ✓
+          - cell "✓" [ref=f6e129]:
+            - generic "通关路线：9 段" [ref=f6e130]: ✓
+          - cell "✓" [ref=f6e131]:
+            - generic "回放脚本：7 步，0 条画面规则" [ref=f6e132]: ✓
+          - cell "步骤标签：没有（预训练还没实现这一项）" [ref=f6e133]
+          - cell "!" [ref=f6e135]:
+            - generic "验证：2026-12-09 16:54：1/1 局通过，上线要求 3/3 且无异常" [ref=f6e136]: "!"
+          - cell [ref=f6e137]
+        - row [ref=f6e138] [cursor=pointer]:
+          - cell "打点校验全流程 tracking" [ref=f6e139]
+          - cell "摸底中" [ref=f6e140]
+          - cell "✓" [ref=f6e142]:
+            - generic "提示：游戏 4 条，目标/步骤 2 条" [ref=f6e143]: ✓
+          - cell "人类演示：还没有（录制工具待实现）" [ref=f6e144]
+          - cell "!" [ref=f6e146]:
+            - generic "自我探索：只有摸底局 1 局（成功 0），还没预训练" [ref=f6e147]: "!"
+          - cell "!" [ref=f6e148]:
+            - generic "界面库/跳转图/经验：游戏有知识，但这个目标没有参与生成" [ref=f6e149]: "!"
+          - cell "通关路线：没有 route.json" [ref=f6e150]
+          - cell "回放脚本：没有 replay.json" [ref=f6e152]
+          - cell "步骤标签：没有（预训练还没实现这一项）" [ref=f6e154]
+          - cell "验证：还没验证" [ref=f6e156]
+          - cell [ref=f6e158]
+        - row [ref=f6e159] [cursor=pointer]:
+          - cell "hotd" [ref=f6e160]
+          - cell "升级 levelup" [ref=f6e161]
+          - cell "待复验" [ref=f6e162]
+          - cell "✓" [ref=f6e164]:
+            - generic "提示：游戏 4 条" [ref=f6e165]: ✓
+          - cell "人类演示：还没有（录制工具待实现）" [ref=f6e166]
+          - cell "✓" [ref=f6e168]:
+            - generic "自我探索：预训练 2 局，成功 2" [ref=f6e169]: ✓
+          - cell "✓" [ref=f6e170]:
+            - generic "界面库/跳转图/经验：版本 20261209-162724" [ref=f6e171]: ✓
+          - cell "✓" [ref=f6e172]:
+            - generic "通关路线：7 段" [ref=f6e173]: ✓
+          - cell "✓" [ref=f6e174]:
+            - generic "回放脚本：2 步，1 条画面规则" [ref=f6e175]: ✓
+          - cell "步骤标签：没有（预训练还没实现这一项）" [ref=f6e176]
+          - cell "!" [ref=f6e178]:
+            - generic "验证：2026-12-09 16:38：1/1 局通过，上线要求 3/3 且无异常" [ref=f6e179]: "!"
+          - cell [ref=f6e180]
+        - row [ref=f6e181] [cursor=pointer]:
+          - cell "打点校验全流程 tracking" [ref=f6e182]
+          - cell "待摸底" [ref=f6e183]
+          - cell "✓" [ref=f6e185]:
+            - generic "提示：游戏 4 条" [ref=f6e186]: ✓
+          - cell "人类演示：还没有（录制工具待实现）" [ref=f6e187]
+          - cell "自我探索：还没跑过" [ref=f6e189]
+          - cell "!" [ref=f6e191]:
+            - generic "界面库/跳转图/经验：游戏有知识，但这个目标没有参与生成" [ref=f6e192]: "!"
+          - cell "通关路线：没有 route.json" [ref=f6e193]
+          - cell "回放脚本：没有 replay.json" [ref=f6e195]
+          - cell "步骤标签：没有（预训练还没实现这一项）" [ref=f6e197]
+          - cell "验证：还没验证" [ref=f6e199]
+          - cell [ref=f6e201]
+        - row [ref=f6e202] [cursor=pointer]:
+          - cell "kusuriya" [ref=f6e203]
+          - cell "升级 levelup" [ref=f6e204]
+          - cell "摸底中" [ref=f6e205]
+          - cell "!" [ref=f6e207]:
+            - generic "提示：7 条，其中 2 条待确认" [ref=f6e208]: "!"
+          - cell "人类演示：还没有（录制工具待实现）" [ref=f6e209]
+          - cell "!" [ref=f6e211]:
+            - generic "自我探索：只有摸底局 6 局（成功 0），还没预训练" [ref=f6e212]: "!"
+          - cell "界面库/跳转图/经验：还没生成" [ref=f6e213]
+          - cell "通关路线：没有 route.json" [ref=f6e215]
+          - cell "回放脚本：没有 replay.json" [ref=f6e217]
+          - cell "步骤标签：没有（预训练还没实现这一项）" [ref=f6e219]
+          - cell "验证：还没验证" [ref=f6e221]
+          - cell [ref=f6e223]
+        - row [ref=f6e224] [cursor=pointer]:
+          - cell "打点校验全流程 tracking" [ref=f6e225]
+          - cell "待摸底" [ref=f6e226]
+          - cell "!" [ref=f6e228]:
+            - generic "提示：7 条，其中 2 条待确认" [ref=f6e229]: "!"
+          - cell "人类演示：还没有（录制工具待实现）" [ref=f6e230]
+          - cell "自我探索：还没跑过" [ref=f6e232]
+          - cell "界面库/跳转图/经验：还没生成" [ref=f6e234]
+          - cell "通关路线：没有 route.json" [ref=f6e236]
+          - cell "回放脚本：没有 replay.json" [ref=f6e238]
+          - cell "步骤标签：没有（预训练还没实现这一项）" [ref=f6e240]
+          - cell "验证：还没验证" [ref=f6e242]
+          - cell [ref=f6e244]
+        - row [ref=f6e245] [cursor=pointer]:
+          - cell "shakugan" [ref=f6e246]
+          - cell "—" [ref=f6e247]
+          - cell "没有配置" [ref=f6e248]
+          - cell "没有 games/shakugan.yaml，只有知识或 runs/ 下的局" [ref=f6e250]
+          - cell [ref=f6e251]
+        - row [ref=f6e252] [cursor=pointer]:
+          - cell "vividarmy" [ref=f6e253]
+          - cell "升级 levelup" [ref=f6e254]
+          - cell "摸底中" [ref=f6e255]
+          - cell "提示：还没写（games/vividarmy.hints.md）" [ref=f6e257]
+          - cell "人类演示：还没有（录制工具待实现）" [ref=f6e259]
+          - cell "!" [ref=f6e261]:
+            - generic "自我探索：只有摸底局 1 局（成功 0），还没预训练" [ref=f6e262]: "!"
+          - cell "界面库/跳转图/经验：还没生成" [ref=f6e263]
+          - cell "通关路线：没有 route.json" [ref=f6e265]
+          - cell "回放脚本：没有 replay.json" [ref=f6e267]
+          - cell "步骤标签：没有（预训练还没实现这一项）" [ref=f6e269]
+          - cell "验证：还没验证" [ref=f6e271]
+          - cell [ref=f6e273]
+        - row [ref=f6e274] [cursor=pointer]:
+          - cell "打点校验全流程 tracking" [ref=f6e275]
+          - cell "待摸底" [ref=f6e276]
+          - cell "提示：还没写（games/vividarmy.hints.md）" [ref=f6e278]
+          - cell "人类演示：还没有（录制工具待实现）" [ref=f6e280]
+          - cell "自我探索：还没跑过" [ref=f6e282]
+          - cell "界面库/跳转图/经验：还没生成" [ref=f6e284]
+          - cell "通关路线：没有 route.json" [ref=f6e286]
+          - cell "回放脚本：没有 replay.json" [ref=f6e288]
+          - cell "步骤标签：没有（预训练还没实现这一项）" [ref=f6e290]
+          - cell "验证：还没验证" [ref=f6e292]
+          - cell [ref=f6e294]
+    - generic [ref=f6e50]:
+      - generic [ref=f6e51]:
+        - generic [ref=f6e52]: ✓
+        - text: 已具备
+      - generic [ref=f6e53]:
+        - generic [ref=f6e54]: "!"
+        - text: 有，但要注意
+      - generic [ref=f6e55]: 还没有
+      - generic [ref=f6e57]: 鼠标停在图标上看详情，点一行看这款游戏
+    - generic [ref=f6e58]:
+      - generic [ref=f6e59]: 表头标签：谁来产出
+      - generic [ref=f6e60]:
+        - generic [ref=f6e61]: AI 自动
+        - text: 不需要人
+      - generic [ref=f6e62]:
+        - generic [ref=f6e63]: 程序自动
+        - text: 不调用 AI
+      - generic [ref=f6e64]:
+        - generic [ref=f6e65]: AI 建议·人审
+        - text: AI 提建议，人审核后合并
+      - generic [ref=f6e66]:
+        - generic [ref=f6e67]: 人工
+        - text: 要人来做
+    - generic [ref=f6e295]:
+      - heading "arifure 待复验" [level=2] [ref=f6e296]:
+        - text: arifure
+        - generic [ref=f6e297]: 待复验
+      - generic [ref=f6e298]:
+        - generic [ref=f6e299]:
+          - generic [ref=f6e300]:
+            - heading "配置" [level=3] [ref=f6e301]
+            - button "编辑 yaml" [ref=f6e302] [cursor=pointer]
+            - button "重新生成知识" [ref=f6e303] [cursor=pointer]
+          - generic [ref=f6e305]:
+            - generic [ref=f6e306]: 网址
+            - link "https://h5.stg.g123.jp/game/arifure" [ref=f6e307] [cursor=pointer]:
+              - /url: https://h5.stg.g123.jp/game/arifure
+            - generic [ref=f6e308]: 模型
+            - generic [ref=f6e309]: cli · claude-opus-5-5
+            - generic [ref=f6e310]: 屏幕
+            - generic [ref=f6e311]: 竖屏
+            - generic [ref=f6e312]: 知识
+            - generic [ref=f6e313]: 版本 20261209-113840：界面 10、跳转 11、经验 1
+            - generic [ref=f6e314]: 配置建议
+            - generic [ref=f6e315]: 没有
+        - generic [ref=f6e316]:
+          - generic [ref=f6e317]:
+            - heading "提示" [level=3] [ref=f6e318]
+            - generic [ref=f6e319]: games/arifure.hints.md · 共 6 条
+            - button "编辑提示" [ref=f6e320] [cursor=pointer]
+          - generic [ref=f6e321]: "## 通用"
+          - list [ref=f6e322]:
+            - listitem [ref=f6e323]: "- 没有引导手指时，战斗不会自动攻击：要用 repeat 连续点击战场中间的空地，角色才会攻击。"
+            - listitem [ref=f6e324]: "- 战斗打不过（敌人血量几乎不掉）时，通常会有引导让你去强化队伍（比如底部的「仲間」），按引导走。"
+            - listitem [ref=f6e325]: "- 剧情对话用 repeat 点对话框推进，对话框右下角有红色箭头。"
+            - listitem [ref=f6e326]: "- 画面上看不到角色等级，等级由系统从平台上报里告诉你。"
+          - generic [ref=f6e327]: "## tracking / switch-server"
+          - list [ref=f6e328]:
+            - listitem [ref=f6e329]: "- 这款游戏的设置里没有变更服务器。入口在左上角头像 → 个人信息界面的「サーバー」按钮，点开是「サーバー選択」列表（S1、S2…）。"
+            - listitem [ref=f6e330]: "- 当前所在的服务器标着「ログイン」，选另一个服务器。"
+      - generic [ref=f6e331]:
+        - heading "升级 levelup 待复验 AI 摸底 正式跑一局 预训练 验证 3 局" [level=3] [ref=f6e332]:
+          - text: 升级
+          - generic [ref=f6e333]: levelup
+          - generic [ref=f6e334]: 待复验
+          - generic [ref=f6e335]:
+            - button "AI 摸底" [ref=f6e336] [cursor=pointer]
+            - button "正式跑一局" [ref=f6e337] [cursor=pointer]
+            - button "预训练" [ref=f6e338] [cursor=pointer]
+            - button "验证 3 局" [ref=f6e339] [cursor=pointer]
+        - generic [ref=f6e340]:
+          - generic [ref=f6e342]:
+            - generic [ref=f6e343]: ✓
+            - generic [ref=f6e344]: 提示
+            - generic [ref=f6e345]: 游戏 4 条
+            - generic [ref=f6e347]: 人类演示
+            - generic [ref=f6e348]: 还没有（录制工具待实现）
+            - generic [ref=f6e349]: ✓
+            - generic [ref=f6e350]: 自我探索
+            - generic [ref=f6e351]: 预训练 3 局，成功 3
+            - generic [ref=f6e352]: ✓
+            - generic [ref=f6e353]: 界面库/跳转图/经验
+            - generic [ref=f6e354]: 版本 20261209-113840
+            - generic [ref=f6e355]: ✓
+            - generic [ref=f6e356]: 通关路线
+            - generic [ref=f6e357]: 9 段
+            - generic [ref=f6e358]: ✓
+            - generic [ref=f6e359]: 回放脚本
+            - generic [ref=f6e360]: 7 步，0 条画面规则
+            - generic [ref=f6e362]: 步骤标签
+            - generic [ref=f6e363]: 没有（预训练还没实现这一项）
+            - generic [ref=f6e364]: "!"
+            - generic [ref=f6e365]: 验证
+            - generic [ref=f6e366]: 2026-12-09 16:54：1/1 局通过，上线要求 3/3 且无异常
+          - table [ref=f6e368]:
+            - rowgroup [ref=f6e369]:
+              - row [ref=f6e370]:
+                - columnheader "步骤" [ref=f6e371]
+                - columnheader "提示" [ref=f6e372]
+                - columnheader "走通过" [ref=f6e373]
+                - columnheader "回放" [ref=f6e374]
+                - columnheader "标签" [ref=f6e375]
+                - columnheader "最近验证" [ref=f6e376]
+              - row [ref=f6e377]:
+                - cell "升级 levelup" [ref=f6e378]
+                - cell "—" [ref=f6e379]
+                - cell "✓" [ref=f6e380]
+                - cell "7 步" [ref=f6e381]
+                - cell "—" [ref=f6e382]
+                - cell "1/1" [ref=f6e383]
+        - group [ref=f6e384]:
+          - generic "通关路线（9 段）" [ref=f6e385] [cursor=pointer]
+        - group [ref=f6e386]:
+          - generic "验证（3）" [ref=f6e387] [cursor=pointer]
+          - table [ref=f6e388]:
+            - rowgroup [ref=f6e389]:
+              - row [ref=f6e390]:
+                - columnheader "时间" [ref=f6e391]
+                - columnheader "结论" [ref=f6e392]
+                - columnheader "异常" [ref=f6e393]
+                - columnheader "知识版本" [ref=f6e394]
+                - columnheader [ref=f6e395]
+              - row [ref=f6e396]:
+                - cell "2026-12-09 16:54" [ref=f6e397]
+                - cell "完成（1/1）" [ref=f6e398]
+                - cell "无" [ref=f6e399]
+                - cell "20261209-113840" [ref=f6e400]
+                - cell [ref=f6e401]:
+                  - link "报告" [ref=f6e402] [cursor=pointer]:
+                    - /url: /files/runs/arifure/levelup/sessions/20261209-165401-verify/report.html
+              - row [ref=f6e403]:
+                - cell "2026-12-09 15:49" [ref=f6e404]
+                - cell "完成（1/1）" [ref=f6e405]
+                - cell "无" [ref=f6e406]
+                - cell "20261209-113840" [ref=f6e407]
+                - cell [ref=f6e408]:
+                  - link "报告" [ref=f6e409] [cursor=pointer]:
+                    - /url: /files/runs/arifure/levelup/sessions/20261209-154910-verify/report.html
+              - row [ref=f6e410]:
+                - cell "2026-12-09 15:46" [ref=f6e411]
+                - cell "完成（1/1）" [ref=f6e412]
+                - cell "1" [ref=f6e413]
+                - cell "20261209-113840" [ref=f6e414]
+                - cell [ref=f6e415]:
+                  - link "报告" [ref=f6e416] [cursor=pointer]:
+                    - /url: /files/runs/arifure/levelup/sessions/20261209-154655-verify/report.html
+        - group [ref=f6e417]:
+          - generic "预训练局（3）" [ref=f6e418] [cursor=pointer]
+        - group [ref=f6e419]:
+          - generic "摸底 / 正式局（13）" [ref=f6e420] [cursor=pointer]
+        - group [ref=f6e421]:
+          - generic "人类演示（0）" [ref=f6e422] [cursor=pointer]
+      - generic [ref=f6e423]:
+        - heading "打点校验全流程 tracking 摸底中 AI 摸底 正式跑一局 预训练 验证 3 局" [level=3] [ref=f6e424]:
+          - text: 打点校验全流程
+          - generic [ref=f6e425]: tracking
+          - generic [ref=f6e426]: 摸底中
+          - generic [ref=f6e427]:
+            - button "AI 摸底" [ref=f6e428] [cursor=pointer]
+            - button "正式跑一局" [ref=f6e429] [cursor=pointer]
+            - button "预训练" [ref=f6e430] [cursor=pointer]
+            - button "验证 3 局" [ref=f6e431] [cursor=pointer]
+        - generic [ref=f6e432]:
+          - generic [ref=f6e434]:
+            - generic [ref=f6e435]: ✓
+            - generic [ref=f6e436]: 提示
+            - generic [ref=f6e437]: 游戏 4 条，目标/步骤 2 条
+            - generic [ref=f6e439]: 人类演示
+            - generic [ref=f6e440]: 还没有（录制工具待实现）
+            - generic [ref=f6e441]: "!"
+            - generic [ref=f6e442]: 自我探索
+            - generic [ref=f6e443]: 只有摸底局 1 局（成功 0），还没预训练
+            - generic [ref=f6e444]: "!"
+            - generic [ref=f6e445]: 界面库/跳转图/经验
+            - generic [ref=f6e446]: 游戏有知识，但这个目标没有参与生成
+            - generic [ref=f6e448]: 通关路线
+            - generic [ref=f6e449]: 没有 route.json
+            - generic [ref=f6e451]: 回放脚本
+            - generic [ref=f6e452]: 没有 replay.json
+            - generic [ref=f6e454]: 步骤标签
+            - generic [ref=f6e455]: 没有（预训练还没实现这一项）
+            - generic [ref=f6e457]: 验证
+            - generic [ref=f6e458]: 还没验证
+          - table [ref=f6e460]:
+            - rowgroup [ref=f6e461]:
+              - row [ref=f6e462]:
+                - columnheader "步骤" [ref=f6e463]
+                - columnheader "提示" [ref=f6e464]
+                - columnheader "走通过" [ref=f6e465]
+                - columnheader "回放" [ref=f6e466]
+                - columnheader "标签" [ref=f6e467]
+                - columnheader "最近验证" [ref=f6e468]
+              - row [ref=f6e469]:
+                - cell "1. 创角 createrole" [ref=f6e470]
+                - cell "—" [ref=f6e471]
+                - cell "还没有" [ref=f6e472]
+                - cell "没有" [ref=f6e473]
+                - cell "—" [ref=f6e474]
+                - cell "—" [ref=f6e475]
+              - row [ref=f6e476]:
+                - cell "2. 完成第一个任务 first-quest" [ref=f6e477]
+                - cell "—" [ref=f6e478]
+                - cell "还没有" [ref=f6e479]
+                - cell "没有" [ref=f6e480]
+                - cell "—" [ref=f6e481]
+                - cell "—" [ref=f6e482]
+              - row [ref=f6e483]:
+                - cell "3. 升级 levelup" [ref=f6e484]
+                - cell "—" [ref=f6e485]
+                - cell "还没有" [ref=f6e486]
+                - cell "没有" [ref=f6e487]
+                - cell "—" [ref=f6e488]
+                - cell "—" [ref=f6e489]
+              - row [ref=f6e490]:
+                - cell "4. 刷新 refresh （只等上报）" [ref=f6e491]
+                - cell "—" [ref=f6e492]
+                - cell "还没有" [ref=f6e493]
+                - cell "不需要" [ref=f6e494]
+                - cell "—" [ref=f6e495]
+                - cell "—" [ref=f6e496]
+              - row [ref=f6e497]:
+                - cell "5. 切换服 switch-server" [ref=f6e498]
+                - cell "2" [ref=f6e499]
+                - cell "还没有" [ref=f6e500]
+                - cell "没有" [ref=f6e501]
+                - cell "—" [ref=f6e502]
+                - cell "—" [ref=f6e503]
+              - row [ref=f6e504]:
+                - cell "6. 异常流程：注册不创角 anomaly-register （只等上报）" [ref=f6e505]
+                - cell "—" [ref=f6e506]
+                - cell "还没有" [ref=f6e507]
+                - cell "不需要" [ref=f6e508]
+                - cell "—" [ref=f6e509]
+                - cell "—" [ref=f6e510]
+              - row [ref=f6e511]:
+                - cell "7. 异常流程：刷新 anomaly-refresh （只等上报）" [ref=f6e512]
+                - cell "—" [ref=f6e513]
+                - cell "还没有" [ref=f6e514]
+                - cell "不需要" [ref=f6e515]
+                - cell "—" [ref=f6e516]
+                - cell "—" [ref=f6e517]
+              - row [ref=f6e518]:
+                - cell "8. 异常流程：刷新后创角 anomaly-createrole" [ref=f6e519]
+                - cell "—" [ref=f6e520]
+                - cell "还没有" [ref=f6e521]
+                - cell "没有" [ref=f6e522]
+                - cell "—" [ref=f6e523]
+                - cell "—" [ref=f6e524]
+        - group [ref=f6e525]:
+          - generic "验证（0）" [ref=f6e526] [cursor=pointer]
+        - group [ref=f6e527]:
+          - generic "预训练局（0）" [ref=f6e528] [cursor=pointer]
+        - group [ref=f6e529]:
+          - generic "摸底 / 正式局（1）" [ref=f6e530] [cursor=pointer]
+        - group [ref=f6e531]:
+          - generic "人类演示（0）" [ref=f6e532] [cursor=pointer]
+  - generic [ref=f6e69] [cursor=pointer]:
+    - generic [ref=f6e70]: 任务
+    - generic [ref=f6e71]: 还没有任务
+    - generic [ref=f6e72]: ▲

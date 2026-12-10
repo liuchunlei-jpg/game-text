@@ -37,6 +37,15 @@ function kindOf(s: Json): Kind {
   return "ai";
 }
 
+/** run.json 的 purpose */
+const PURPOSE: Record<string, string> = {
+  online: "正式运行",
+  knowledge: "生成知识（早期预训练）",
+  explore: "训练 · 探索",
+  selftest: "训练 · 自测",
+  verify: "验证",
+};
+
 const esc = (v: unknown) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -206,7 +215,7 @@ export async function writeReport(dir: string): Promise<string> {
     ["耗时", run.minutes !== undefined ? `${esc(run.minutes)} 分钟` : ""],
     ["花费", run.costUsd !== undefined ? `$${esc(run.costUsd)}` : ""],
     ["开始", esc(localTime(run.startedAt))],
-    ["用途", esc(run.purpose === "knowledge" ? "生成知识" : run.purpose === "online" ? "正式运行" : run.purpose)],
+    ["用途", esc(PURPOSE[run.purpose] ?? run.purpose)],
     ["模型", esc([run.model, run.backend].filter(Boolean).join(" · "))],
     ["知识", esc(run.knowledge?.version ?? (run.knowledge === null ? "未使用" : ""))],
     ["回放", replayText(run.replay)],

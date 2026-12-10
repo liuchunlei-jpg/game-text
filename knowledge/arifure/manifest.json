@@ -12,9 +12,9 @@
  "goals": {
   "levelup": {
    "sources": [
-    "pretrain/20261209-102535-run",
-    "pretrain/20261209-102741-run",
-    "pretrain/20261209-103024-run"
+    "train/20261209-102535/round-1/explore/20261209-102535-run",
+    "train/20261209-102535/round-1/explore/20261209-102741-run",
+    "train/20261209-102535/round-1/explore/20261209-103024-run"
    ],
    "route": true
   }

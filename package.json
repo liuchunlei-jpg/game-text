@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "start": "tsx src/main.ts",
-    "verify": "tsx src/verify.ts",
+    "verify": "tsx src/train/verify.ts",
+    "train": "tsx src/train/control.ts",
     "knowledge": "tsx src/build-knowledge.ts",
     "report": "tsx src/report.ts",
     "admin": "tsx src/admin/server.ts",

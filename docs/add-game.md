@@ -4,7 +4,7 @@
 
 新增游戏不改 `src/`，只新增三样东西：配置 `games/<appId>.yaml`、提示 `games/<appId>.hints.md`（人写），知识目录 `knowledge/<appId>/`（程序生成）。跑出来的原始局在 `runs/<appId>/`，不提交。下文以 appId = `foo` 为例。
 
-下面的每一步都可以在管理页面里做（`npm run admin`）：新增游戏、编辑 yaml、启动摸底 / 预训练 / 验证、看每款游戏走到哪一步、还缺什么。文中的命令是同一件事的命令行写法。
+下面的每一步都可以在管理页面里做（`npm run admin`）：新增游戏、编辑 yaml、启动摸底 / 训练 / 验证、看每款游戏走到哪一步、还缺什么。文中的命令是同一件事的命令行写法。
 
 ## 1. 准备（只做一次）
 
@@ -47,7 +47,7 @@ goals:
 写法约定：
 
 - `text` 只写这个目标 / 这一步要达成什么；按引导走、领奖励、不付费这些通用规矩已经在 system 提示词里，不要重复
-- 和默认值一样的字段不写。`limits` 先不写（默认 300 步、$15、60 分钟），等第 8 步按预训练的建议收紧
+- 和默认值一样的字段不写。`limits` 先不写（默认 300 步、$15、60 分钟），等第 8 步按训练给出的建议收紧
 - 注释只写这款游戏特有的原因
 
 写完运行：
@@ -78,7 +78,7 @@ AI 第一次玩新游戏，常卡在人一眼就懂的地方。kusuriya 的两�
 
 所以先由人用新账号玩一遍，从打开游戏一直玩到目标达成（`levelup` 就是升到 2 级），边玩边记下第 5 步要写的内容。一般 5～15 分钟。
 
-**录制（待实现）**：计划新增 `npm run demo -- foo levelup`。它打开浏览器让人玩，系统记录每次点击的位置、点之前的截图和平台上报，存到 `runs/foo/levelup/demos/<时间>-run/`，格式和 AI 跑的局相同。预训练已经会读这个目录：示范局和 AI 局一起生成界面库和回放脚本，示范局不会被清空。工具做好之前，直接用浏览器打开 `url` 玩，只记提示。
+**录制（待实现）**：计划新增 `npm run demo -- foo levelup`。它打开浏览器让人玩，系统记录每次点击的位置、点之前的截图和平台上报，存到 `runs/foo/levelup/demos/<时间>-run/`，格式和 AI 跑的局相同。生成知识已经会读这个目录：示范局和训练的局一起生成界面库和回放脚本，示范局不会被删除。工具做好之前，直接用浏览器打开 `url` 玩，只记提示。
 
 ## 5. 人写提示 `games/foo.hints.md`
 
@@ -116,16 +116,25 @@ npm start -- foo levelup --no-replay
 - 战斗是自动还是要手动操作
 - 画面上的 Lv 是账号等级还是局内等级
 
-AI 能稳定走到目标后，再进入预训练。
+AI 能稳定走到目标后，再进入训练。
 
-## 7. 生成跨局知识（预训练）
+## 7. 训练
 
 ```bash
-npm run knowledge -- foo levelup     # 跑 3 局 → 生成知识和回放脚本，约 7 分钟、$1.3
-npm run knowledge -- foo tracking    # 长流程，花费更高
+npm run train -- foo levelup     # 探索 → 提炼 → 自测，最多 3 轮，花费上限 $30，最后验证 3 局
+npm run train -- foo tracking    # 长流程，花费更高；可以先 --budget 调小
 ```
 
-产物在 `knowledge/foo/`：界面库、跳转图、经验，各目标的 `route.json`、`replay.json`，以及配置修改建议。预训练局在 `runs/foo/<goalId>/pretrain/`。
+每一轮：探索 2 局（已掌握的步骤回放，其余问 AI）→ 用这些局生成知识和回放脚本 → 开着回放自测 2 局，每一步判定：
+
+- **可回放**：自测每一局都成功、都没调用 AI，下一轮探索时直接回放
+- **需要 AI**：3 轮后自测都成功，但离不开 AI（比如每局位置都不同的切服、取名）。验证时这一步调用 AI 不算异常
+- **未掌握**：3 轮后自测仍有失败。回到第 5 步补提示（看训练报告里这一步的探索局、自测局），再训练
+
+看 `runs/foo/<goalId>/train/<时间>/report.html`：每一轮的探索、提炼、自测结果和每一步的状态，都能点进每一局的回放。
+产物在 `knowledge/foo/`：界面库、跳转图、经验，各目标的 `route.json`、`replay.json`、`status.json`（步骤标签）、`verify.json`，还有没掌握步骤时的配置修改建议。
+
+再训练时默认沿用已掌握的步骤；游戏更新后用 `--fresh` 从头学。
 
 ## 8. 审核配置建议
 
@@ -136,10 +145,10 @@ diff games/foo.yaml knowledge/foo/suggested.yaml           # 收紧上限
 
 没有这类建议时不生成对应的文件。每条建议的理由和依据（哪一局、哪一帧）在 `knowledge/foo/suggestions.md`。由人决定哪些合并回 `games/`。`text` 和 `success` 不在建议范围内。
 
-改了 hints 就回到第 7 步重新生成。只想调整生成结果、不重跑局时：
+改了 hints 就回到第 7 步重新训练。只想调整生成结果、不重跑局时：
 
 ```bash
-npm run knowledge -- foo --no-play       # 用现有的局重新生成全部知识
+npm run knowledge -- foo                 # 用现有的局重新生成全部知识
 npm run knowledge -- foo --replay-only   # 只重新生成回放脚本
 npm run knowledge -- foo --suggest-only  # 只重新生成 yaml 建议
 ```
@@ -150,10 +159,11 @@ npm run knowledge -- foo --suggest-only  # 只重新生成 yaml 建议
 npm run verify -- foo levelup --runs 3
 ```
 
+训练最后已经验证过 3 局（`runs/foo/levelup/train/<时间>/verify/report.html`）；之后改了知识、或者想复验，单独跑。
 看 `runs/foo/levelup/sessions/<时间>-verify/report.html`；汇总同时写到 `knowledge/foo/levelup/verify.json`，随知识一起提交，作为上线证据：
 
 - 3/3 局完成才算通过
-- 有回放脚本时，正常情况下 AI 调用是 0 次。某一步调用了 AI，说明那一步回放不稳，或者游戏更新了，回到第 5、7 步
+- 标成"可回放"的步骤，正常情况下 AI 调用是 0 次。调用了 AI，说明那一步回放不稳，或者游戏更新了，回到第 5、7 步
 
 ## 10. 提交
 
@@ -162,6 +172,6 @@ npm run verify -- foo levelup --runs 3
 ## 常见问题
 
 - **支付步骤**：要放开 `blockKeywords`，而且 stg 怎么测试支付还没定，hotd、arifure 都先注释掉了。
-- **每局位置都不同的步骤**（切服、取名）：回放很难稳定。预训练方案里的"需要 AI"标签还没实现，见 [pretrain-verify.md](pretrain-verify.md)。
+- **每局位置都不同的步骤**（切服、取名）：回放很难稳定。训练会把它标成"需要 AI"，验证时调用 AI 不算异常，见 [pretrain-verify.md](pretrain-verify.md)。
 - **想改 `src/` 来适配这款游戏**：先考虑改成对所有 G123 游戏通用的逻辑，或者新增 yaml 字段。游戏之间的差异只放在 yaml 和知识里。
 - **改了 `src/config.ts` 的 schema**：运行 `npm run schema` 重新生成 `games/schema.json`。
