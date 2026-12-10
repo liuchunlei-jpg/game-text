@@ -44,6 +44,7 @@ const PURPOSE: Record<string, string> = {
   online: "正式运行",
   knowledge: "生成知识（早期预训练）",
   explore: "训练 · 探索",
+  practice: "训练 · 练习",
   selftest: "训练 · 自测",
   verify: "验证",
   demo: "人类演示",
@@ -87,6 +88,7 @@ function stepBody(s: Json, kind: Kind): string {
     out.push(row("动作", `<b>${esc(a.type)}</b>${esc(pos)} ${esc(extra)} ${a.target ? `「${esc(a.target)}」` : ""}`, "act"));
     out.push(row("理由", esc(a.reason)));
     out.push(row("预期", esc(a.expect)));
+    if (s.why) out.push(row("为什么问 AI", esc(s.why)));
   } else {
     out.push(row("界面", esc(r.screen) + (r.screenType && r.screenType !== "unknown" ? ` <span class="tag">${esc(r.screenType)}</span>` : "")));
     if (s.match) out.push(row("识别", `${esc(s.match.name)} <span class="dim">指纹差 ${esc(s.match.dist)}</span>`));

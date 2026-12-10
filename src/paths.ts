@@ -16,15 +16,15 @@
  *   demos/<时间>-run/        人类演示：程序永远不自动删
  *   train/<时间>/            一次训练（src/train/）：控制、迭代、验证都在这里
  *     control.json           控制：参数、预算、每轮每步的状态、停止原因
- *     round-<n>/explore/     迭代：探索局（已掌握的步骤回放，其余问 AI）
- *     round-<n>/selftest/    迭代：自测局（按验证的方式跑，逐步判定掌握没有）
+ *     round-<n>/practice/    迭代：练习局（开着回放跑，对不上才问 AI；逐步判定掌握没有）+ summary.json、report.html
+ *     round-<n>/explore/     迭代：探索局（--explore N 才有：不回放，每步都问 AI）；以前的训练还有 selftest/（自测局）
  *     verify/                验证：训练结束后的验证局、summary.json、report.html
  *     report.html            训练报告
  *   sessions/<时间>-run|-verify/   正式运行（以前的摸底局也在这里）、单独跑的验证
  *   play/<时间>/             一次 play：每一局、summary.json、report.html；只留记录，不改任何东西（上线后反复跑就是线上回归）
  *   regress/<时间>/          以前的线上回归（npm run g -- regress，已并入 play）
  *
- * 生成知识用 demos/ 和所有训练里每一轮的探索局、自测局（见 build-knowledge.ts 的 collectRuns）；回放脚本每一步只用最近一次学到它的训练。
+ * 生成知识用 demos/ 和所有训练里每一轮的练习局、探索局（见 build-knowledge.ts 的 collectRuns）；回放脚本每一步只用最近一次学到它的训练。
  */
 import { join, resolve } from "node:path";
 
@@ -51,4 +51,7 @@ export const runsDir = (appId: string, goalId: string, kind: RunKind) => join(RU
 
 /** 一次训练的目录 */
 export const trainDir = (appId: string, goalId: string, ts: string) => join(runsDir(appId, goalId, "train"), ts);
-export const roundDir = (train: string, round: number, part: "explore" | "selftest") => join(train, `round-${round}`, part);
+export const roundDir = (train: string, round: number, part: RoundPart) => join(train, `round-${round}`, part);
+/** 一轮里的局：practice 练习局；explore 探索局；selftest 以前的自测局 */
+export type RoundPart = "practice" | "explore" | "selftest";
+export const ROUND_PARTS: RoundPart[] = ["explore", "practice", "selftest"];

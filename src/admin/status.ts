@@ -13,7 +13,7 @@ import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { GAMES_DIR, goalConfig, parseGame, type Game } from "../config.js";
-import { gameHintsPath, gameYamlPath, goalKnowledgeDir, knowledgeDir, KNOWLEDGE_DIR, ROOT_DIR, RUNS_DIR, runsDir } from "../paths.js";
+import { gameHintsPath, gameYamlPath, goalKnowledgeDir, knowledgeDir, KNOWLEDGE_DIR, ROOT_DIR, ROUND_PARTS, RUNS_DIR, runsDir } from "../paths.js";
 import type { TrainControl } from "../train/control.js";
 
 export { ROOT_DIR };
@@ -93,12 +93,12 @@ export interface TrainInfo {
   rounds: number;
   spentUsd: number;
   budget: number;
-  /** 每一步最新的状态（最终状态或最近一轮自测的判定） */
+  /** 每一步最新的状态（最终状态或最近一轮练习的判定） */
   steps: Record<string, string>;
   verify: { passed: number; total: number; done: boolean; alerts: number } | null;
   legacy: boolean;
   hasReport: boolean;
-  /** 所有探索局、自测局 */
+  /** 所有练习局、探索局（以前的训练还有自测局） */
   runs: RunInfo[];
 }
 
@@ -318,7 +318,7 @@ async function readTrains(appId: string, goalId: string): Promise<TrainInfo[]> {
     const c: TrainControl | null = await readJson(join(dir, "control.json"));
     const runs: RunInfo[] = [];
     for (const r of (await listDirs(dir)).filter((x) => /^round-\d+$/.test(x))) {
-      for (const part of ["explore", "selftest"]) runs.push(...(await readRuns(join(dir, r, part))));
+      for (const part of ROUND_PARTS) runs.push(...(await readRuns(join(dir, r, part))));
     }
     const lastJudged = [...(c?.rounds ?? [])].reverse().find((r) => r.steps)?.steps ?? [];
     const steps = Object.fromEntries((c?.final ?? lastJudged).map((j) => [j.id, STEP_LABEL[j.state] ?? j.state]));

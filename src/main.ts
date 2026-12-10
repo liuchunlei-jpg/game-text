@@ -12,8 +12,9 @@
  *   --no-knowledge            不用跨局知识（knowledge/<appId>/），用来对比；也不回放
  *   --no-replay               不按回放脚本（knowledge/<appId>/<goalId>/replay.json）执行，每步都问 AI，用来对比
  *   --no-guides               不认引导标识（knowledge/<appId>/guides/），用来对比
- *   --purpose <用途>          online（默认，正式运行）；训练传入 explore（探索：不回放，除非 --replay-steps）、
- *                             selftest（自测）、verify（验证）、regress（线上回归），只影响回放和 run.json 里记的用途
+ *   --purpose <用途>          online（默认，正式运行）；训练传入 practice（练习：和正式运行一样开着回放，对不上才问 AI）、
+ *                             explore（探索：不回放，除非 --replay-steps）；以前还有 selftest（自测）、verify（验证）、regress（线上回归）。
+ *                             只影响回放和 run.json 里记的用途
  *   --replay-steps <id,id>    探索时只回放这些步骤（训练里已掌握的），其余步骤每步都问 AI
  *   --out <目录>              这一局的目录建在这个目录下（训练、验证传入）
  *
@@ -77,6 +78,13 @@ function timestamp(d = new Date()): string {
 
 const pctText = (d: number) => `${(d * 100).toFixed(1)}%`;
 
+/** 终端颜色：输出到终端才加（训练、play 的子进程继承终端也算）；重定向到文件、设了 NO_COLOR 就不加，FORCE_COLOR 强制加 */
+const COLOR = !process.env.NO_COLOR && (!!process.env.FORCE_COLOR || !!process.stdout.isTTY);
+const AI_LINE = "1;36"; // 调用 AI 的帧：粗体青色
+const AI_REASON = "36"; // AI 给的理由：青色
+const AI_FAIL = "1;31"; // AI 调用失败：粗体红色
+const paint = (code: string, s: string) => (COLOR ? `\x1b[${code}m${s}\x1b[0m` : s);
+
 /** 动作执行后的结果描述（给日志和"最近几步"记忆） */
 function resultText(o: { blocked: string | null; macro: RepeatResult | null; action: Action | null; diff: number; animating: boolean }): string {
   const { macro, diff } = o;
@@ -117,7 +125,7 @@ async function main() {
   const [appId, goalId] = positionals;
   if (!appId || !goalId) {
     console.error(
-      "用法：npx tsx src/main.ts <appId> <goalId> [--max-steps N] [--max-cost USD] [--profile dir] [--keep] [--no-knowledge] [--no-replay] [--no-guides] [--purpose online|explore|selftest|verify|regress] [--replay-steps id,id] [--out 目录]",
+      "用法：npx tsx src/main.ts <appId> <goalId> [--max-steps N] [--max-cost USD] [--profile dir] [--keep] [--no-knowledge] [--no-replay] [--no-guides] [--purpose online|practice|explore|selftest|verify|regress] [--replay-steps id,id] [--out 目录]",
     );
     process.exit(1);
   }
@@ -130,8 +138,8 @@ async function main() {
 
   const backend = makeBackend(config);
   const purpose = values.purpose as string;
-  if (!["online", "explore", "selftest", "verify", "regress"].includes(purpose)) {
-    console.error(`--purpose 只能是 online、explore、selftest、verify、regress：${purpose}`);
+  if (!["online", "practice", "explore", "selftest", "verify", "regress"].includes(purpose)) {
+    console.error(`--purpose 只能是 online、practice、explore、selftest、verify、regress：${purpose}`);
     process.exit(1);
   }
   /** 探索时只回放这些步骤；null：按用途决定（探索不回放，其他都回放） */
@@ -263,6 +271,8 @@ async function main() {
   /** 回放：为了等下一步，已经等了多久；等满了就交给 AI，直到画面再次对上脚本 */
   let replayWaitMs = 0;
   let replayGaveUp = false;
+  /** 回放交给 AI 的原因（replayGaveUp 时有） */
+  let replayGaveUpWhy = "";
   /** 这一段回放走完后，已经等过上报了 */
   let replayEndWaited = false;
   let step = 0;
@@ -282,7 +292,7 @@ async function main() {
   let stepStartLlm = 0;
   let stepStartReplay = 0;
   /** 这一步里调用了 AI 的帧（验证报告用：可回放的步骤调用了 AI，说明游戏可能更新了） */
-  let stepAiFrames: { frame: number; screen: string }[] = [];
+  let stepAiFrames: { frame: number; screen: string; why: string }[] = [];
   const stepResults: {
     id: string;
     name: string;
@@ -641,7 +651,11 @@ async function main() {
         }
         const waited = Date.now() - t0;
         replayWaitMs += waited;
-        if (!found && !stopNow()) replayGaveUp = true;
+        if (!found && !stopNow()) {
+          replayGaveUp = true;
+          const at = replayer.finished ? "画面规则" : `回放第 ${replayer.pos + 1} 步`;
+          replayGaveUpWhy = idle ? `画面不动、对不上${at}` : `等太久对不上${at}`;
+        }
         autoSteps += 1;
         const secs = (waited / 1000).toFixed(1);
         const what = replayer.finished ? "画面规则" : `回放第 ${replayer.pos + 1} 步`;
@@ -713,6 +727,18 @@ async function main() {
     }
 
     // ── 组装记忆，问 AI ──
+    /** 为什么这一帧要问 AI（回放为什么没接住），训练看它决定该学什么 */
+    const why = !replayer
+      ? purpose === "explore"
+        ? "探索不回放"
+        : "这一步没有回放脚本"
+      : replayer.exhausted
+        ? replayer.finished && replayer.rulesOff
+          ? "回放走完了，画面规则都停用了"
+          : "回放走完了"
+        : replayGaveUp
+          ? replayGaveUpWhy || "对不上回放"
+          : "对不上回放";
     const cands: Match[] = knowledge?.candidates(hash) ?? [];
     const match = cands[0] ?? null;
     const screenHint: string[] = [];
@@ -823,15 +849,19 @@ async function main() {
       note: verdict.ok ? undefined : `被拦截：${verdict.reason}`,
     };
     memory.add(rec);
-    stepAiFrames.push({ frame: step, screen });
+    stepAiFrames.push({ frame: step, screen, why });
 
     const secs = decision ? (decision.ms / 1000).toFixed(1) : "-";
     const met = st ? { yes: "✓", no: "✗", unknown: "?" }[st.prevExpectMet] : "";
+    // 调用了 AI 的行在终端里高亮（失败标红），一眼分出哪些步花了钱
     console.log(
-      `#${name} [${st?.screen.type ?? "error"}] ${screen}${st && screen !== st.screen.name ? `（AI 叫它「${st.screen.name}」）` : ""}` +
-        ` | 上步预期${met} | ${describeAction(action)} ${st?.action.target ?? error ?? ""} | ${result} | Lv${signals.level ?? "?"} | ${secs}s | 累计 $${cost.toFixed(3)}`,
+      paint(
+        st ? AI_LINE : AI_FAIL,
+        `#${name} [${st?.screen.type ?? "error"}] ${screen}${st && screen !== st.screen.name ? `（AI 叫它「${st.screen.name}」）` : ""}` +
+          ` | 上步预期${met} | ${describeAction(action)} ${st?.action.target ?? error ?? ""} | ${result} | Lv${signals.level ?? "?"} | ${secs}s | 累计 $${cost.toFixed(3)}`,
+      ),
     );
-    if (st?.action.reason) console.log(`        理由：${st.action.reason}`);
+    if (st?.action.reason) console.log(paint(AI_REASON, `        理由：${st.action.reason}`));
 
     // ── 卡住检测与自救 ──
     let recovered: Frame | null = null;
@@ -844,6 +874,7 @@ async function main() {
       frame: { stable: frame.stable, ms: frame.ms },
       hash,
       match: match ? { name: match.entry.name, dist: match.dist } : null,
+      why,
       situation,
       decision,
       error,
@@ -861,7 +892,7 @@ async function main() {
   const summary = {
     appId: config.appId,
     goalId: config.goalId,
-    /** online：正式运行；explore / selftest / verify：训练的探索局、自测局、验证局（早期的 knowledge：生成知识用的局） */
+    /** online：正式运行；practice / explore：训练的练习局、探索局；selftest / verify：以前的自测局、验证局（早期的 knowledge：生成知识用的局） */
     purpose,
     /** 探索局里回放的步骤（训练里已掌握的） */
     replayStepIds: replayOnly ? [...replayOnly] : undefined,

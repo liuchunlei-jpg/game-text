@@ -7,9 +7,13 @@
  * 按目标的 step 切段（没写 steps 的目标只有一段，id 就是 goalId）：每段只用这一步成功了的局，
  * 失败局里成功的步骤也算，所以长流程不用整局成功也能学到前面的步骤。
  *
- * 生成（build-knowledge.ts，不调用 AI）：每局取出这一步里 AI 做的非等待动作（等待由回放时"等画面对上"代替），
+ * 生成（build-knowledge.ts，不调用 AI）：每局取出这一步里做的非等待动作（等待由回放时"等画面对上"代替），
  * 用最长公共子序列把各局对齐（动作类型相同、坐标相近、指纹相近才算同一步），保留过半数局都有的步骤。
  * 存在 knowledge/<appId>/<goalId>/replay.json。
+ *
+ * 训练就是这样把调用 AI 的帧学成回放：练习局开着回放跑，回放做的步和 AI 补的步合起来是这一局完整的动作序列，一起对齐。
+ * 回放接不住、AI 补上的动作，过半数局都有就成了脚本里新的一步（插在它前后的回放步之间）；位置、次数随机的学成画面规则。
+ * 回放做了、但多数局里没再出现的步骤（游戏变了、走了别的路）会掉出脚本。
  *
  * 画面规则：游戏里次数、顺序、时机随机的地方（掷几次骰子才触发事件、战斗中反复弹出的「选一张技能卡」、随机插进来的弹窗），
  * 按顺序对不齐。满足下面任一条的界面不排进固定顺序，记成一条规则：看到它就做这个动作（位置取中位数），不按顺序、不限次数：
@@ -108,9 +112,8 @@ export interface ReplayRun {
   /** 这一局里成功了的 step id：固定步骤和画面规则都从这些步学 */
   okSteps: Set<string>;
   /**
-   * 这一局里成功了、但只拿来学画面规则的 step id（这一步走过回放、或者是正式运行的局）：
-   * 其中 AI 做的步学成规则（比如每局都会碰到、位置却不固定的弹窗），回放做的步不学；
-   * 不排进固定顺序（回放过的局步骤不全，会打乱对齐）
+   * 这一局里成功了、但只拿来学画面规则的 step id（正式运行的局、不是最近一次训练的局）：
+   * 其中 AI 做的步学成规则（比如每局都会碰到、位置却不固定的弹窗），回放做的步不学；不排进固定顺序
    */
   ruleSteps?: Set<string>;
 }
@@ -142,11 +145,11 @@ interface RunFrame {
 }
 
 /**
- * 一局里某个 step 中 AI 做的非等待动作，每帧一条。
+ * 一局里某个 step 中做的非等待动作，每帧一条。
  * 帧的 step 看 goalStep；早期的局没有这个字段，算作 firstStep。
  */
 interface RunFrames {
-  /** AI 做的非等待动作 */
+  /** 做的非等待动作：AI（或人）做的；withReplay 时还有回放做的（固定步骤、画面规则、引导标识） */
   acts: RunFrame[];
   /** 这一步的所有帧（含加载、回放做的步；没做动作的 action 为 null），算规则阈值用 */
   all: { screen: string; hash: string; action: Action | null }[];
@@ -155,7 +158,8 @@ interface RunFrames {
 /** 原始局的界面名 → 知识库里的规范名 */
 export type Canon = (name: string) => string;
 
-async function runFrames(dir: string, goalStep: string, firstStep: string, canon: Canon): Promise<RunFrames> {
+/** withReplay：回放做的动作也算（用来对齐固定步骤的局）；只学规则的局只算 AI 做的 */
+async function runFrames(dir: string, goalStep: string, firstStep: string, canon: Canon, withReplay: boolean): Promise<RunFrames> {
   const files = (await readdir(dir)).filter((f) => /^\d{4}\.json$/.test(f)).sort();
   const out: RunFrames = { acts: [], all: [] };
   for (const f of files) {
@@ -166,12 +170,13 @@ async function runFrames(dir: string, goalStep: string, firstStep: string, canon
     const raw: string = j.record?.screen ?? "";
     const screen = raw ? canon(raw) : "";
     const did = j.action && j.verdict?.ok !== false && j.action.type !== "wait" ? (j.action as Action) : null;
-    // 回放的帧只算做了动作、画面也变了的：在等画面对上（没做动作）的帧界面名是猜的，常常就是下一步 AI 要处理的画面；
+    // 动作序列：AI（或人）做的；对齐固定步骤的局还算回放做的（画面变化小的也算，比如对话框换一句）
+    const a = !j.auto || (withReplay && j.auto === "replay") ? did : null;
+    if (a) out.acts.push({ screen, target: j.record?.target ?? "", action: a, hash });
+    // 算规则阈值的帧：回放的只算做了动作、画面也变了的。在等画面对上（没做动作）的帧界面名是猜的，常常就是下一步 AI 要处理的画面；
     // 做了没反应的多半是认错了画面。这两种算成"别的界面"都会把规则阈值压得太紧
     if (j.auto === "replay" && (!did || !(j.diff >= RULE_REPLAY_CHANGED))) continue;
     out.all.push({ screen, hash, action: j.auto === "loading" ? null : did });
-    const a = j.auto ? null : did;
-    if (a) out.acts.push({ screen, target: j.record?.target ?? "", action: a, hash });
   }
   return out;
 }
@@ -323,8 +328,8 @@ function mergeActions(actions: Action[]): Action {
 
 /** 用一个 step 成功了的局生成这一段 */
 async function buildSegment(goalStep: string, firstStep: string, runDirs: string[], ruleDirs: string[], canon: Canon): Promise<ReplaySegment> {
-  const frames = await Promise.all(runDirs.map((d) => runFrames(d, goalStep, firstStep, canon)));
-  const extra = await Promise.all(ruleDirs.map((d) => runFrames(d, goalStep, firstStep, canon)));
+  const frames = await Promise.all(runDirs.map((d) => runFrames(d, goalStep, firstStep, canon, true)));
+  const extra = await Promise.all(ruleDirs.map((d) => runFrames(d, goalStep, firstStep, canon, false)));
   const rules = findRules([...frames, ...extra]);
   // 规则会做的动作不排进固定顺序；规则界面上和多数不一样的少数动作仍然排进去。人类演示的帧也按动作和画面判断
   let slots: Slot[] = [];

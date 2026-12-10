@@ -1,7 +1,7 @@
 /**
  * 生成跨局知识（npm run g -- knowledge <appId>；训练每一轮的"提炼"也调用这里的 distill）。跑局时知识只读，新知识只由这里生成。
  *
- *   1. 收集局（collectRuns）：每个目标的人类演示（runs/<appId>/<goalId>/demos/）+ 所有训练里每一轮的探索局、自测局
+ *   1. 收集局（collectRuns）：每个目标的人类演示（runs/<appId>/<goalId>/demos/）+ 所有训练里每一轮的练习局、探索局（以前的训练还有自测局）
  *   2. 汇总（不调用 AI）：用**所有目标**局里成功的步骤 → 界面库、跳转图、经验（游戏本身的知识，各目标共用）
  *   3. AI 整理（只发文字，一次调用）：合并同义界面、合并重复经验、给每个有成功步骤的目标总结通关路线；程序校验后才采用
  *   4. 打印和当前版本的差异，写到 knowledge/<appId>/（共用部分）和 knowledge/<appId>/<goalId>/route.json
@@ -28,7 +28,7 @@ import { goalConfig, loadGame, type Config, type Game } from "./config.js";
 import { writeGuides } from "./guide-build.js";
 import { dhashFile } from "./hash.js";
 import { bumpManifest, Knowledge, type Fact, type Manifest } from "./memory/knowledge.js";
-import { goalKnowledgeDir, knowledgeDir, RUNS_DIR, runsDir } from "./paths.js";
+import { goalKnowledgeDir, knowledgeDir, ROUND_PARTS, RUNS_DIR, runsDir } from "./paths.js";
 import { buildReplay, loadReplay, saveReplay, type Canon, type ReplayRun } from "./replay.js";
 import { StepSchema } from "./schema.js";
 import { writeSuggestions } from "./suggest.js";
@@ -41,14 +41,12 @@ export interface RunInfo extends ReplayRun {
   stepIds: string[];
   /** 整局成功（所有步骤都完成） */
   success: boolean;
-  /** 成功了、而且没走回放（AI 或人做的）的步骤：只有这些能生成回放脚本（回放的帧没有动作可学） */
-  learnedSteps: Set<string>;
   /** 属于哪次训练（train/ 下的目录名）；人类演示为 null */
   train: string | null;
   startedAt: string;
 }
 
-/** manifest 里记的来源局：相对 runs/<appId>/<goalId>/，比如 demos/<时间>-run、train/<时间>/round-1/explore/<时间>-run */
+/** manifest 里记的来源局：相对 runs/<appId>/<goalId>/，比如 demos/<时间>-run、train/<时间>/round-1/practice/<时间>-run */
 const runLabel = (appId: string, r: RunInfo) => relative(join(RUNS_DIR, appId, r.goal), r.dir);
 
 function timestamp(d = new Date()): string {
@@ -66,10 +64,7 @@ async function runInfo(goal: string, stepIds: string[], dir: string, train: stri
   const okSteps = Array.isArray(raw.goalSteps)
     ? new Set<string>(raw.goalSteps.filter((s: any) => s.ok && stepIds.includes(s.id)).map((s: any) => s.id))
     : new Set(success ? stepIds : []);
-  const learnedSteps = Array.isArray(raw.goalSteps)
-    ? new Set<string>(raw.goalSteps.filter((s: any) => okSteps.has(s.id) && !s.replaySteps).map((s: any) => s.id))
-    : new Set(typeof raw.replaySteps === "number" && raw.replaySteps > 0 ? [] : okSteps);
-  return { goal, dir, stepIds, okSteps, learnedSteps, train, success, startedAt: raw.startedAt ?? new Date().toISOString() };
+  return { goal, dir, stepIds, okSteps, train, success, startedAt: raw.startedAt ?? new Date().toISOString() };
 }
 
 // ───────────────────────────── 汇总 ─────────────────────────────
@@ -299,20 +294,21 @@ const canonOf = (k: Knowledge): Canon => (name) => k.byName(name)?.name ?? name;
 
 /** 每个有成功步骤的目标生成回放脚本（按 step 切段）；canon 把各局的界面名换成规范名，画面规则才能跨局凑到一起 */
 async function writeReplays(appId: string, useful: RunInfo[], canon: Canon): Promise<void> {
-  console.log("\n回放脚本（每段只用这一步成功、而且没走回放的局对齐，过半数局都有的步骤才保留；画面规则还参考回放过的局、正式运行的局里 AI 做的步）：");
+  console.log("\n回放脚本（每段用这一步成功了的局对齐：回放做的步和 AI 补的步合起来，过半数局都有的步骤才保留；画面规则还参考正式运行的局里 AI 做的步）：");
   for (const goal of new Set(useful.map((r) => r.goal))) {
     const runs = useful.filter((x) => x.goal === goal);
     const stepIds = runs[0].stepIds;
-    // 每一步只用最近一次学到它的训练的局（加上人类演示）：旧训练的局可能是游戏更新前的
+    // 每一步只用最近一次有成功局的训练（加上人类演示）：旧训练的局可能是游戏更新前的。
+    // 练习局开着回放，回放做的步也算进动作序列，所以每次训练的局都是完整的，脚本跟着最新的局走
     const latest = new Map<string, string | undefined>();
-    for (const id of stepIds) latest.set(id, runs.filter((x) => x.train && x.learnedSteps.has(id)).map((x) => x.train!).sort().at(-1));
-    const pick = (x: RunInfo) => new Set([...x.learnedSteps].filter((id) => x.train === null || x.train === latest.get(id)));
+    for (const id of stepIds) latest.set(id, runs.filter((x) => x.train && x.okSteps.has(id)).map((x) => x.train!).sort().at(-1));
+    const pick = (x: RunInfo) => new Set([...x.okSteps].filter((id) => x.train === null || x.train === latest.get(id)));
     // 只学规则的局也只用最近一次训练开始以后的（目录名开头是时间，和训练目录名同一格式）
     const fresh = (x: RunInfo, id: string) => !latest.get(id) || basename(x.dir).slice(0, 15) >= latest.get(id)!;
     const ruleOnly = (x: RunInfo, seq: Set<string>) => new Set([...x.okSteps].filter((id) => !seq.has(id) && fresh(x, id)));
     const inputs: ReplayRun[] = runs.map((x) => {
       const okSteps = pick(x);
-      // 训练里这一步走过回放的局（自测局）：AI 做的步只学规则
+      // 旧训练的局：只用 AI 做的步学规则（最近一次训练开始以后的才算）
       return { dir: x.dir, okSteps, ruleSteps: x.train === null ? new Set<string>() : ruleOnly(x, okSteps) };
     });
     const sessions = await sessionRuns(appId, goal, stepIds);
@@ -386,7 +382,7 @@ async function runDirs(dir: string): Promise<string[]> {
 }
 
 /**
- * 生成知识用的局：每个目标的人类演示（demos/）+ 所有训练里每一轮的探索局、自测局。
+ * 生成知识用的局：每个目标的人类演示（demos/）+ 所有训练里每一轮的练习局、探索局（以前的训练还有自测局）。
  * 配置里没有的目标不算。验证局、正式运行的局（sessions/）不在这里：只在生成回放脚本时拿来学画面规则（见 sessionRuns）。
  * 游戏大改版、旧训练的局不想要了：删掉 runs/<appId>/<goalId>/train/ 下旧的训练目录再生成。
  */
@@ -400,7 +396,7 @@ export async function collectRuns(appId: string, game: Game): Promise<RunInfo[]>
       const rounds = (await readdir(dir).catch(() => [] as string[])).filter((d) => /^round-\d+$/.test(d));
       rounds.sort((a, b) => Number(a.slice(6)) - Number(b.slice(6)));
       for (const r of rounds) {
-        for (const part of ["explore", "selftest"]) {
+        for (const part of ROUND_PARTS) {
           for (const d of await runDirs(join(dir, r, part))) all.push(await runInfo(goal, stepIds, d, train));
         }
       }

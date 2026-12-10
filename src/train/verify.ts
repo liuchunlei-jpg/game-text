@@ -1,19 +1,19 @@
 /**
- * 拿知识跑（npm run g -- play）、自测：用当前知识（只读）跑一个目标 N 局，汇总成报告。
+ * 拿知识跑（npm run g -- play）、训练的练习：用当前知识（只读）跑一个目标 N 局，汇总成报告。
  *   play：人看着验证；上线前加 --publish，汇总写进 knowledge/ 作为上线证据；上线后反复 play 就是线上回归（只留记录，不改任何东西）。
  *         跑法、判定、报告都一样，区别只在结果记到哪
- *   自测：训练每一轮提炼之后，开着回放跑几局，按步骤判定掌握了没有（judgeSteps）。
+ *   练习：训练每一轮开着回放跑几局，衡量调用 AI 的情况，按步骤判定掌握了没有（judgeSteps）。以前的训练是提炼之后的自测。
  *
  * 用法：
  *   npx tsx src/train/verify.ts <appId> <goalId> [--runs 1] [--publish] [--max-steps N] [--max-cost USD]
  *   npx tsx src/train/verify.ts --report <目录>      只重新生成报告（不跑局）
  *
  * play 在 runs/<appId>/<goalId>/play/<时间>/，加 --publish 的在 sessions/<时间>-verify/（管理页面的「验证」列读它）；
- * 训练的验证在 train/<时间>/verify/，自测在 train/<时间>/round-<n>/selftest/；以前的线上回归在 regress/<时间>/（都不提交）：
+ * 训练的验证在 train/<时间>/verify/，练习在 train/<时间>/round-<n>/practice/；以前的线上回归在 regress/<时间>/（都不提交）：
  *   <时间>-run/     每一局（和 npm run g -- play 的局一样，有自己的 report.html）
  *   summary.json    机器可读的汇总
  *   report.html     报告：结论 → 异常提示 → 每一步 → 每一局
- * 最近一次验证的汇总另存一份到 knowledge/<appId>/<goalId>/verify.json（提交）：上线证据，换一台机器也看得到。自测不存。
+ * 最近一次验证的汇总另存一份到 knowledge/<appId>/<goalId>/verify.json（提交）：上线证据，换一台机器也看得到。练习不存。
  *
  * 结论：N 局全部完成才算完成。
  * 异常提示：有回放脚本、标成"可回放"的步骤调用了 AI，说明画面和训练时不一样了，游戏可能更新了。
@@ -41,11 +41,11 @@ export type StepState = StepLabel | "learning";
 export const LABEL_TEXT: Record<StepState, string> = { replayable: "可回放", "needs-ai": "需要 AI", unlearned: "未掌握", learning: "学习中" };
 
 /** 跑局的用途（main.ts --purpose） */
-export type Purpose = "explore" | "selftest" | "verify" | "regress" | "online";
+export type Purpose = "practice" | "explore" | "selftest" | "verify" | "regress" | "online";
 
-/** 成批跑局的用途：verify 发布（上线证据）、play 拿知识跑、selftest 自测；regress 是以前的线上回归（只为重新生成旧报告） */
-export type BatchPurpose = "verify" | "selftest" | "regress" | "play";
-export const BATCH_TEXT: Record<BatchPurpose, string> = { verify: "上线验证", selftest: "自测", regress: "线上回归", play: "跑局" };
+/** 成批跑局的用途：verify 发布（上线证据）、play 拿知识跑、practice 训练的练习局；selftest 以前的自测、regress 以前的线上回归（只为重新生成旧报告） */
+export type BatchPurpose = "verify" | "practice" | "selftest" | "regress" | "play";
+export const BATCH_TEXT: Record<BatchPurpose, string> = { verify: "上线验证", practice: "练习", selftest: "自测", regress: "线上回归", play: "跑局" };
 
 export interface StepDef {
   id: string;
@@ -68,7 +68,8 @@ export interface StepRun {
   llmCalls: number;
   replaySteps: number;
   hasReplay: boolean;
-  aiFrames: { frame: number; screen: string }[];
+  /** 调用了 AI 的帧；why：回放为什么没接住（早期的局没有） */
+  aiFrames: { frame: number; screen: string; why?: string }[];
   events: string[];
 }
 
@@ -335,9 +336,17 @@ export function renderReport(v: VerifySummary): string {
           const d = v.steps[i];
           if (!s.reached) return `<tr class="na"><td>${i + 1}. ${esc(d.name)}</td><td colspan="5">没走到</td></tr>`;
           const how = !d.act ? "只等上报" : `回放 ${s.replaySteps} 步 · AI ${s.llmCalls} 次${s.hasReplay ? "" : "（无回放脚本）"}`;
+          // 调用了 AI 的帧：回放接不住的地方，点进这一局的回放看
+          const ai = s.aiFrames.length
+            ? `<div class="aiframes">` +
+              s.aiFrames
+                .map((f) => `<a href="${esc(r.dir)}/report.html#s${f.frame}" title="${esc(f.why ?? "")}">#${f.frame} ${esc(f.screen)}${f.why ? `<span class="dim">（${esc(f.why)}）</span>` : ""}</a>`)
+                .join("") +
+              `</div>`
+            : "";
           return (
             `<tr><td>${i + 1}. ${esc(d.name)}</td><td class="${s.ok ? "ok" : "bad"}">${s.ok ? "✓" : "✗"} ${esc(s.reason)}</td>` +
-            `<td>${s.steps} 步 · ${s.minutes} 分钟 · $${s.costUsd}</td><td>${esc(how)}</td><td>${eventList(s.events)}</td></tr>`
+            `<td>${s.steps} 步 · ${s.minutes} 分钟 · $${s.costUsd}</td><td>${esc(how)}${ai}</td><td>${eventList(s.events)}</td></tr>`
           );
         })
         .join("");
@@ -377,6 +386,7 @@ td:first-child{white-space:nowrap}
 th{font-weight:600;background:var(--bg)}
 .run{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0}
 .run table{background:transparent}
+.aiframes{margin-top:4px;font-size:12px;max-height:160px;overflow:auto}.aiframes a{display:block;color:inherit}
 .ev{font-size:12px;font-family:Menlo,monospace;background:var(--bg);border-radius:3px;padding:0 4px;white-space:nowrap}
 a{color:inherit}
 </style>
@@ -399,7 +409,7 @@ ${runCards || '<p class="dim">没有局。</p>'}
 `;
 }
 
-/** 写 summary.json、report.html；验证的另存 knowledge/<appId>/<goalId>/verify.json（自测、线上回归不存） */
+/** 写 summary.json、report.html；验证的另存 knowledge/<appId>/<goalId>/verify.json（练习、线上回归不存） */
 export async function writeVerifyReport(verifyDir: string, planned: number | null, purpose: BatchPurpose = "verify"): Promise<VerifySummary> {
   const v = await summarize(verifyDir, planned, purpose);
   await writeFile(join(verifyDir, "summary.json"), JSON.stringify(v, null, 2) + "\n");
@@ -416,7 +426,7 @@ export interface StepJudgement {
 }
 
 /**
- * 按自测结果判定每一步（训练每一轮之后）：
+ * 按练习结果判定每一步（训练每一轮之后）：
  *   不调用 AI 的步骤（act: false）            → replayable（不用学）
  *   每一局都走到、都成功、都没调用 AI          → replayable（掌握了）
  *   否则：不是最后一轮 → learning（下一轮接着学）
@@ -432,7 +442,7 @@ export function judgeSteps(v: VerifySummary, prev: Record<string, StepState>, la
     const reached = ss.filter((s) => s.reached).length;
     const ok = ss.filter((s) => s.ok).length;
     const ai = ss.filter((s) => s.reached && s.llmCalls > 0).length;
-    const stat = `自测 ${n} 局：走到 ${reached}，成功 ${ok}，调用 AI ${ai}`;
+    const stat = `${BATCH_TEXT[v.purpose ?? "practice"]} ${n} 局：走到 ${reached}，成功 ${ok}，调用 AI ${ai}`;
     if (!d.act) return { id: d.id, state: "replayable", note: "只等上报，不用学" };
     if (prev[d.id] === "replayable" && reached > 0 && reached < n && ok === reached && ai === 0) {
       return { id: d.id, state: "replayable", note: `${stat}（之前已掌握，走到的局都成功；没走到的不算）` };
