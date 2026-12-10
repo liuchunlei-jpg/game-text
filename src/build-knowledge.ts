@@ -1,5 +1,5 @@
 /**
- * 生成跨局知识（npm run knowledge -- <appId>；训练每一轮的"提炼"也调用这里的 distill）。跑局时知识只读，新知识只由这里生成。
+ * 生成跨局知识（npm run g -- knowledge <appId>；训练每一轮的"提炼"也调用这里的 distill）。跑局时知识只读，新知识只由这里生成。
  *
  *   1. 收集局（collectRuns）：每个目标的人类演示（runs/<appId>/<goalId>/demos/）+ 所有训练里每一轮的探索局、自测局
  *   2. 汇总（不调用 AI）：用**所有目标**局里成功的步骤 → 界面库、跳转图、经验（游戏本身的知识，各目标共用）
@@ -17,7 +17,7 @@
  * 用法：npx tsx src/build-knowledge.ts <appId>                 用现有的局重新生成全部知识
  *       npx tsx src/build-knowledge.ts <appId> --replay-only   只重新生成回放脚本（不调用 AI；知识版本号照样更新）
  *       npx tsx src/build-knowledge.ts <appId> --suggest-only  只重新生成配置建议
- * 跑局学习用 npm run train（src/train/）。
+ * 跑局学习用 npm run g -- train（src/train/）。
  */
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join, relative, resolve } from "node:path";
@@ -378,7 +378,7 @@ export interface DistillResult {
 /**
  * 用现有的局生成知识：汇总 → AI 整理 → 写入 knowledge/<appId>/ → 回放脚本 → 配置建议（suggest 为 true 时）。
  * only：replay 只重新生成回放脚本（不调用 AI，更新版本号）；suggest 只重新生成配置建议。
- * 训练每一轮提炼时调用（只在最后一轮生成配置建议），也可以单独运行（npm run knowledge）。
+ * 训练每一轮提炼时调用（只在最后一轮生成配置建议），也可以单独运行（npm run g -- knowledge）。
  */
 export async function distill(appId: string, opts: { suggest: boolean; only?: "replay" | "suggest" } = { suggest: true }): Promise<DistillResult> {
   const game = await loadGame(appId);
@@ -415,7 +415,7 @@ export async function distill(appId: string, opts: { suggest: boolean; only?: "r
     console.error(
       all.length
         ? `所有局一步都没有成功：不生成知识，现有知识不变。局在 ${join(RUNS_DIR, appId)}，可以查看失败原因`
-        : `${join(RUNS_DIR, appId)} 下没有训练局和人类演示：先训练（npm run train -- ${appId} <goalId>）`,
+        : `${join(RUNS_DIR, appId)} 下没有训练局和人类演示：先训练（npm run g -- train ${appId} <goalId>）`,
     );
     if (all.length && opts.suggest) await suggest(await Knowledge.load(dir, shot));
     return { ok: false, version: null, costUsd };
@@ -499,7 +499,7 @@ async function main() {
   if (!appId || extra) {
     console.error(
       "用法：npx tsx src/build-knowledge.ts <appId> [--replay-only | --suggest-only]\n" +
-        "  用现有的局（人类演示 + 所有训练）重新生成知识；跑局学习改用 npm run train -- <appId> <goalId>",
+        "  用现有的局（人类演示 + 所有训练）重新生成知识；跑局学习改用 npm run g -- train <appId> <goalId>",
     );
     process.exit(1);
   }

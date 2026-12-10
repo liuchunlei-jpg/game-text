@@ -52,7 +52,7 @@ npm install
 
 ### 写法约定
 
-`npm run check-games` 会检查这些；字段的完整说明在 `games/schema.json`（yaml 第一行的 `# yaml-language-server: $schema=./schema.json` 让 VS Code 的 YAML 插件补全、悬停说明、标红写错的键）。
+`npm run g -- check` 会检查这些；字段的完整说明在 `games/schema.json`（yaml 第一行的 `# yaml-language-server: $schema=./schema.json` 让 VS Code 的 YAML 插件补全、悬停说明、标红写错的键）。
 
 - 不认识的键直接报错（拼错 `limits`、`viewport` 不会再被悄悄忽略），报错带行号
 - goalId、步骤 id 用小写字母、数字，`-` 连接，比如 `switch-server`
@@ -76,7 +76,7 @@ npm run admin        # 打开 http://127.0.0.1:4123
 - 总览最后一列「在跑」：代表上线后实际的线上回归过程。显示最近一次线上回归的结果（读 `runs/<appId>/<goalId>/regress/`）。倒数第二列「状态」由各列推出。跑过线上回归的目标，状态变成「线上正常」，失败或有异常时是「线上回归失败」「线上有异常」
 - 详情：配置、hints（待确认的高亮）、每一步有没有走通过 / 有没有回放 / 标签 / 最近验证结果，训练、验证报告和各类局的链接
 
-在终端里用 `npm run train` 启动的训练，页面上看得到进度（读 `control.json`）；停止要回到那个终端按 Ctrl+C。
+在终端里用 `npm run g -- train` 启动的训练，页面上看得到进度（读 `control.json`）；停止要回到那个终端按 Ctrl+C。
 
 ## 命令
 
@@ -93,16 +93,12 @@ npm run g -- run arifure levelup            # 正式跑一局（不属于某一�
 npm run g -- knowledge arifure              # 不跑局，重新生成知识（不属于某一步）
 ```
 
-`g` 只是转给下面这些原来的命令，参数原样传过去，两种写法都可以：
+参数原样传给对应的脚本（`src/steps.ts` 里的 `run`），各命令的参数见下面各节。例如：
 
 ```bash
-npm run train -- arifure levelup         # 本地：训练这个目标（探索 → 提炼 → 自测，反复几轮，最后验证）
-npm run knowledge -- arifure             # 本地：不跑局，用现有的局重新生成知识（调整生成逻辑时用）
-npm run knowledge -- arifure --replay-only  # 本地：只重新生成回放脚本（不调用 AI，其他知识不变）
-npm run knowledge -- arifure --suggest-only # 本地：只重新生成配置修改建议（一次 AI 调用，其他知识不变）
-npm start -- arifure levelup             # 线上：自动玩一局，跨局知识只读
-npm run verify -- arifure levelup --runs 3  # 线上：验证，跑 N 局（默认 1）→ 最终报告
-npm run regress -- arifure levelup --runs 3 # 上线后：线上回归，跑法同验证，只留记录和报告
+npm run g -- knowledge arifure --replay-only   # 只重新生成回放脚本（不调用 AI，其他知识不变）
+npm run g -- knowledge arifure --suggest-only  # 只重新生成配置修改建议（一次 AI 调用，其他知识不变）
+npm run g -- verify --report <验证目录>         # 只重新生成验证报告，不跑局
 ```
 
 存储按生命周期分三处（见下面的「目录」和 `src/paths.ts`）：人写的 `games/`、程序生成的 `knowledge/`（这两处提交），原始局 `runs/`（截图大，不提交）。
@@ -111,7 +107,7 @@ npm run regress -- arifure levelup --runs 3 # 上线后：线上回归，跑法�
   `knowledge/<appId>/<goalId>/` 下是这个目标自己的：通关路线 `route.json`、回放脚本 `replay.json`、步骤标签 `status.json`、最近一次验证 `verify.json`
 - 原始局：`runs/<appId>/<goalId>/` 下分 `demos/`（人类演示）、`train/<时间>/`（每次训练的控制、探索局、自测局、验证）、`sessions/`（摸底、正式运行、单独跑的验证）、`regress/<时间>/`（每次线上回归）
 
-### npm start：自动玩
+### npm run g -- run：自动玩
 
 每次开一个新账号，直到达成目标、超出步数 / 花费 / 时间上限，或卡住且自救无效。
 跨局知识**只读**，不会被修改；只用当前目标的通关路线。
@@ -137,10 +133,10 @@ npm run regress -- arifure levelup --runs 3 # 上线后：线上回归，跑法�
 | `run.json` | 总结：appId、goalId、用途、知识版本、回放脚本、步数、AI 调用次数、回放步数、花费、停止原因、平台上报 |
 | `memory.json` | 本局记忆：每步记录、子目标、阶段总结 |
 
-### npm run verify：验证
+### npm run g -- verify：验证
 
 用当前知识（只读）跑一个目标 N 局，每局一个新账号，汇总成最终报告。产物在 `runs/<appId>/<goalId>/sessions/<时间>-verify/`（训练最后的验证在 `train/<时间>/verify/`）：
-每一局的目录（和 `npm start` 的局一样）、`summary.json`（机器可读）、`report.html`（最终报告）。
+每一局的目录（和 `npm run g -- run` 的局一样）、`summary.json`（机器可读）、`report.html`（最终报告）。
 最近一次验证的 `summary.json` 另存一份到 `knowledge/<appId>/<goalId>/verify.json` 并提交：这是上线证据，换一台机器也看得到。
 它记着验证时用的知识版本，知识重新生成（包括只重新生成回放脚本）后版本变了，管理页面就会提示"需要重新验证"。
 
@@ -150,9 +146,9 @@ npm run regress -- arifure levelup --runs 3 # 上线后：线上回归，跑法�
 - **每一步**：每局通过没有、用的是回放还是 AI
 - **每一局**：每一步的结果、用量、看到的平台上报
 
-步骤标签来自 `knowledge/<appId>/<goalId>/status.json`（训练生成，见下面的 `npm run train`）：标成"需要 AI"的步骤调用 AI 不算异常。
+步骤标签来自 `knowledge/<appId>/<goalId>/status.json`（训练生成，见下面的 `npm run g -- train`）：标成"需要 AI"的步骤调用 AI 不算异常。
 
-### npm run regress：线上回归
+### npm run g -- regress：线上回归
 
 上线后反复跑，确认目标仍然能完成。跑法、结论、异常提示和报告都和验证一样，区别是**只留记录和报告，不改任何东西**：
 
@@ -161,14 +157,14 @@ npm run regress -- arifure levelup --runs 3 # 上线后：线上回归，跑法�
 没有这个文件时所有步骤都按"可回放"处理。参数：`--max-steps`、`--max-cost` 传给每一局；`--report <验证目录>` 只重新生成报告。
 按 Ctrl+C 当前这一局照常收尾，不再跑后面的局，照常写报告。
 
-### npm run train：训练
+### npm run g -- train：训练
 
 > 这里的"训练"不是微调：模型权重一个都不改，改的只是 `knowledge/` 下的文件（界面库、经验、路线、回放脚本、步骤标签），都能看、能审核、能用 git 撤销，换模型也照样能用。
 
 一个目标反复"探索 → 提炼 → 自测"，直到每一步都有了最终状态，最后验证（设计见 [docs/pretrain-verify.md](docs/pretrain-verify.md) §3）。每一轮：
 
 1. **探索**：跑 `--explore` 局（默认 2），已掌握的步骤按回放脚本走，其余步骤每步都问 AI
-2. **提炼**：用人类演示 + 所有训练的局重新生成知识（同 `npm run knowledge`，不生成配置建议）
+2. **提炼**：用人类演示 + 所有训练的局重新生成知识（同 `npm run g -- knowledge`，不生成配置建议）
 3. **自测**：开着回放跑 `--selftest` 局（默认 2），按步骤判定：每一局都成功、都没调用 AI → **可回放**；否则下一轮接着学
 
 最多 `--rounds` 轮（默认 3）。轮数用完还没掌握的：自测都成功但用了 AI → **需要 AI**，否则 → **未掌握**。
@@ -180,7 +176,7 @@ npm run regress -- arifure levelup --runs 3 # 上线后：线上回归，跑法�
 `control.json`（参数、进程、每一轮结果、每一步状态、花费，管理页面读它）、`round-<n>/explore/`、`round-<n>/selftest/`（有自测报告）、`verify/`、`report.html`（训练报告）。
 按 Ctrl+C 当前这一局照常收尾，不再跑后面的；`--report <训练目录>` 只重新生成训练报告。训练完确认无误后提交 `knowledge/` 就是发布。
 
-### npm run knowledge：生成跨局知识
+### npm run g -- knowledge：生成跨局知识
 
 不跑局，用现有的局重新生成（训练每一轮的"提炼"也是这一步）：
 
@@ -206,7 +202,7 @@ npm run regress -- arifure levelup --runs 3 # 上线后：线上回归，跑法�
 |---|---|
 | `npx tsx src/compare.ts <appId> <goalId> <局的目录>` | 用别的模型回放一局，逐帧对比决策、速度和用量 |
 | `npm run typecheck` | 类型检查 |
-| `npm run check-games` | 检查所有游戏配置，以及 `games/schema.json` 是不是最新的 |
+| `npm run g -- check` | 检查所有游戏配置，以及 `games/schema.json` 是不是最新的 |
 | `npm run schema` | 重新生成 `games/schema.json` |
 
 ## 目录

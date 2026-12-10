@@ -1,6 +1,6 @@
 # 预训练与验证：两阶段方案
 
-> 状态：已实现（2026-12-10）。"预训练"在代码和命令里叫**训练**：`npm run train`，代码在 `src/train/`，和原方案的差异见第 5 节
+> 状态：已实现（2026-12-10）。"预训练"在代码和命令里叫**训练**：`npm run g -- train`，代码在 `src/train/`，和原方案的差异见第 5 节
 > 现状和实测记录见 [AGENT_PLAN.md](../AGENT_PLAN.md)
 
 ## 1. 两个阶段
@@ -28,7 +28,7 @@
 
 ### 3.1 为什么不再是"跑 3 局就结束"
 
-现在的 `npm run knowledge` 是：固定跑 3 局，每步都问 AI，用整局成功的局生成知识。放到 `tracking` 这种长流程（8 步，上限 400 步）上有三个问题：
+现在的 `npm run g -- knowledge` 是：固定跑 3 局，每步都问 AI，用整局成功的局生成知识。放到 `tracking` 这种长流程（8 步，上限 400 步）上有三个问题：
 
 1. **整局成功才算数**：一局在第 5 步失败，前 4 步做对的部分也被扔掉了。
 2. **前面的步骤反复花钱**：想学第 5 步，每局都得让 AI 从创角重新走一遍。
@@ -105,8 +105,8 @@ runs/<appId>/<goalId>/train/<时间>/             不提交：一次训练
 
 ### 4.1 运行
 
-`npm run verify -- <appId> <goalId> [--runs N]`：跑 N 局（默认 1），每局一个新账号。知识只读，按回放脚本执行。
-`npm run verify -- --report <验证目录>` 只重新生成报告，不跑局。
+`npm run g -- verify <appId> <goalId> [--runs N]`：跑 N 局（默认 1），每局一个新账号。知识只读，按回放脚本执行。
+`npm run g -- verify --report <验证目录>` 只重新生成报告，不跑局。
 
 ### 4.2 最终报告
 
@@ -139,7 +139,7 @@ runs/<appId>/<goalId>/train/<时间>/             不提交：一次训练
    - `replay.ts`：回放脚本按 step 切段，`Replayer` 按当前 step 取对应的段
    - 用现有的 levelup 局验证：生成出来的结果和现在一致
 2. **验证命令和最终报告** ✅ 已完成（2026-12-09）：`verify --runs N`，汇总报告（第 4 节）。不依赖预训练改造，可以先用起来。
-3. **训练循环** ✅ 已完成（2026-12-10）：`npm run train -- <appId> <goalId>`
+3. **训练循环** ✅ 已完成（2026-12-10）：`npm run g -- train <appId> <goalId>`
    - `src/train/control.ts` 控制（轮数、预算、停止、状态、最终验证、报告），`iterate.ts` 一轮（探索 → 提炼 → 自测），`verify.ts` 验证和自测（从 `src/verify.ts` 移来）
    - `main.ts` 新增 `--purpose explore|selftest|verify` 和 `--replay-steps`：探索时只回放已掌握的步骤，其余每步问 AI
    - `build-knowledge.ts` 不再跑局，拆成 `collectRuns`（人类演示 + 所有训练的探索局、自测局）和 `distill`（提炼）
@@ -154,4 +154,4 @@ runs/<appId>/<goalId>/train/<时间>/             不提交：一次训练
 4. **yaml 建议、"需要 AI"的标签、预训练报告**：`suggested.yaml`、`pretrain.html`，配置里加"需要 AI"字段
 5. **在 tracking 上实测**：跑一次完整预训练，再跑验证，把结果补进 AGENT_PLAN.md
 
-`npm start` 保留，用来调试单局。
+`npm run g -- run` 保留，用来调试单局。

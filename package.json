@@ -4,15 +4,9 @@
   "type": "module",
   "scripts": {
     "g": "tsx src/cli.ts",
-    "start": "tsx src/main.ts",
-    "verify": "tsx src/train/verify.ts",
-    "regress": "tsx src/train/verify.ts --regress",
-    "train": "tsx src/train/control.ts",
-    "knowledge": "tsx src/build-knowledge.ts",
     "report": "tsx src/report.ts",
     "admin": "tsx src/admin/server.ts",
     "typecheck": "tsc --noEmit",
-    "check-games": "tsx src/check-games.ts",
     "schema": "tsx src/check-games.ts --write-schema"
   },
   "dependencies": {

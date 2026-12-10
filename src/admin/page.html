@@ -201,7 +201,7 @@ function verifyRows(vs) {
 }
 
 function regressRows(rs) {
-  if (!rs.length) return '<div class="dim small">还没有。上线后用 npm run regress 跑</div>';
+  if (!rs.length) return '<div class="dim small">还没有。上线后用 npm run g -- regress 跑</div>';
   return `<table class="small"><tr><th>时间</th><th>结论</th><th>异常</th><th>AI 次数</th><th>分钟</th><th>花费</th><th>知识版本</th><th></th></tr>` +
     rs.slice(0, 20).map((r) => `<tr><td>${esc(r.at)}</td><td class="${r.done ? "ok" : "bad"}">${r.done ? "完成" : "未完成"}（${r.passed}/${r.total}）</td>` +
       `<td class="${r.alerts ? "warn" : "dim"}">${r.alerts || "无"}</td><td>${r.llmCalls}</td><td>${r.minutes}</td><td>$${r.costUsd}</td><td class="dim">${esc(r.knowledge || "—")}</td>` +

@@ -2,7 +2,7 @@
  * 检查所有游戏配置（games/*.yaml 和对应的 games/*.hints.md），以及编辑器用的 games/schema.json 是不是最新的。
  *
  * 用法：
- *   npm run check-games            检查；有错误或 schema.json 过期时退出码为 1
+ *   npm run g -- check             检查；有错误或 schema.json 过期时退出码为 1
  *   npm run schema                 重新生成 games/schema.json（改了 config.ts 里的 schema 之后运行）
  *
  * 错误：yaml 语法、不认识的键、类型不对、appId 和文件名不一致、目标展开失败；hints.md 的小节不是已有的目标或步骤、提示写在小节外；

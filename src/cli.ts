@@ -3,7 +3,7 @@
  *
  * 用法：npm run g -- <命令> [参数]      不带命令时列出所有步骤和命令
  *
- * 子命令只是转给原来的脚本（npm run train / verify / regress 等照常可用），参数原样传过去。
+ * 子命令转给对应的脚本（见 steps.ts 的 run），参数原样传过去。
  * 子进程和本进程同一个进程组：按 Ctrl+C 时子进程自己收尾，本进程等它退出、用它的退出码退出。
  */
 import { spawn } from "node:child_process";

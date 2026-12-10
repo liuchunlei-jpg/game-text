@@ -376,7 +376,7 @@ function markdown(appId: string, list: Suggestion[], knowledgeDir: string, runs:
     `# ${appId}：配置修改建议`,
     "",
     `补提示的建议改在同目录的 \`suggested.hints.md\` 里，和 \`games/${appId}.hints.md\` 做 diff；改上限的建议改在 \`suggested.yaml\` 里，和 \`games/${appId}.yaml\` 做 diff。每处修改前有「训练建议 #n」的注释。`,
-    `要采用就把需要的部分合并回 games/ 下的文件（注释可以删掉），再跑 \`npm run check-games\`。`,
+    `要采用就把需要的部分合并回 games/ 下的文件（注释可以删掉），再跑 \`npm run g -- check\`。`,
     "",
   ];
   if (!list.length) lines.push("这批局没有提出修改建议。");

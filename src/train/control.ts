@@ -1,5 +1,5 @@
 /**
- * 训练（npm run train）：一个目标反复"探索 → 提炼 → 自测"，直到每一步都有了最终状态，最后验证。设计见 docs/pretrain-verify.md §3。
+ * 训练（npm run g -- train）：一个目标反复"探索 → 提炼 → 自测"，直到每一步都有了最终状态，最后验证。设计见 docs/pretrain-verify.md §3。
  *
  * 用法：
  *   npx tsx src/train/control.ts <appId> <goalId> [--rounds 3] [--explore 2] [--selftest 2] [--verify 3] [--budget 30] [--fresh]
@@ -19,7 +19,7 @@
  *   control.json            参数、进程、每一轮的结果、每一步的状态、花费（管理页面读它）
  *   round-<n>/explore/      探索局
  *   round-<n>/selftest/     自测局 + summary.json、report.html
- *   verify/                 最终验证（同 npm run verify）
+ *   verify/                 最终验证（同 npm run g -- verify）
  *   report.html             训练报告
  * 产出写到 knowledge/<appId>/（提交）：知识、回放脚本、配置建议，以及每轮更新的 <goalId>/status.json（步骤标签）、
  * 最终验证的 <goalId>/verify.json。确认无误后提交 knowledge/ 即发布。

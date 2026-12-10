@@ -1,8 +1,8 @@
 /**
  * 验证、自测、线上回归：用当前知识（只读）跑一个目标 N 局，汇总成报告。
- *   验证：回答"goal 完成了没有"，是上线依据。训练最后一步，也可以单独跑（npm run verify）。
+ *   验证：回答"goal 完成了没有"，是上线依据。训练最后一步，也可以单独跑（npm run g -- verify）。
  *   自测：训练每一轮提炼之后，开着回放跑几局，按步骤判定掌握了没有（judgeSteps）。
- *   线上回归：上线后反复跑，确认目标仍然能完成（npm run regress）。跑法和验证相同；只留局和报告，不改任何东西。
+ *   线上回归：上线后反复跑，确认目标仍然能完成（npm run g -- regress）。跑法和验证相同；只留局和报告，不改任何东西。
  *
  * 用法：
  *   npx tsx src/train/verify.ts <appId> <goalId> [--runs N] [--max-steps N] [--max-cost USD]
@@ -11,7 +11,7 @@
  *
  * 单独跑的验证在 runs/<appId>/<goalId>/sessions/<时间>-verify/，训练的验证在 train/<时间>/verify/，
  * 自测在 train/<时间>/round-<n>/selftest/，线上回归在 regress/<时间>/（都不提交）：
- *   <时间>-run/     每一局（和 npm start 的局一样，有自己的 report.html）
+ *   <时间>-run/     每一局（和 npm run g -- run 的局一样，有自己的 report.html）
  *   summary.json    机器可读的汇总
  *   report.html     报告：结论 → 异常提示 → 每一步 → 每一局
  * 最近一次验证的汇总另存一份到 knowledge/<appId>/<goalId>/verify.json（提交）：上线证据，换一台机器也看得到。自测不存。
