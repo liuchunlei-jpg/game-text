@@ -227,7 +227,7 @@ function goalCard(g, goal) {
     <details ${goal.regresses.length ? "open" : ""}><summary>线上回归（${goal.regresses.length}）</summary>${regressRows(goal.regresses)}</details>
     <details ${goal.verifies.length ? "open" : ""}><summary>验证（${goal.verifies.length}）</summary>${verifyRows(goal.verifies)}</details>
     <details ${goal.trains.some((t) => t.state === "running") ? "open" : ""}><summary>训练（${goal.trains.length}）</summary>${trainRows(goal.trains)}</details>
-    <details><summary>摸底 / 正式局（${goal.sessions.length}）</summary>${runRows(goal.sessions, 10)}</details>
+    <details><summary>正式局（${goal.sessions.length}）</summary>${runRows(goal.sessions, 10)}</details>
     <details><summary>人类演示（${goal.demos.length}）</summary>${runRows(goal.demos, 10)}</details>
   </div>`;
 }

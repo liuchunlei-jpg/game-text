@@ -18,7 +18,7 @@
  *     round-<n>/selftest/    迭代：自测局（按验证的方式跑，逐步判定掌握没有）
  *     verify/                验证：训练结束后的验证局、summary.json、report.html
  *     report.html            训练报告
- *   sessions/<时间>-run|-verify/   摸底、正式运行、单独跑的验证
+ *   sessions/<时间>-run|-verify/   正式运行（以前的摸底局也在这里）、单独跑的验证
  *   regress/<时间>/          一次线上回归（上线后）：每一局、summary.json、report.html；只留记录，不改任何东西
  *
  * 生成知识用 demos/ 和所有训练里每一轮的探索局、自测局（见 build-knowledge.ts 的 collectRuns）；回放脚本每一步只用最近一次学到它的训练。
@@ -38,7 +38,7 @@ export const knowledgeDir = (appId: string) => join(KNOWLEDGE_DIR, appId);
 /** 一个目标自己的知识：route.json、replay.json、status.json、verify.json */
 export const goalKnowledgeDir = (appId: string, goalId: string) => join(KNOWLEDGE_DIR, appId, goalId);
 
-/** demos：人类演示；train：训练；sessions：摸底、正式运行、单独跑的验证；regress：线上回归 */
+/** demos：人类演示；train：训练；sessions：正式运行、单独跑的验证；regress：线上回归 */
 export type RunKind = "demos" | "train" | "sessions" | "regress";
 export const runsDir = (appId: string, goalId: string, kind: RunKind) => join(RUNS_DIR, appId, goalId, kind);
 

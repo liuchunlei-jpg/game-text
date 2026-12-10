@@ -3,7 +3,8 @@
  *
  * 每一步一个子命令（npm run g -- <命令>，见 cli.ts），产出管理页面总览里的几列：
  * 总览的表头按步骤分组，每组下面是这一步产出的列。命令、表头、文档都以这张表为准。
- * 第 1 步（准备）、第 3 步（查攻略）、第 8 步（审核配置建议）、第 10 步（提交）不产出列，不在表里。
+ * 第 1 步（准备）、第 3 步（查攻略）、第 7 步（审核配置建议）、第 9 步（提交）不产出列，不在表里。
+ * 不单独摸底：训练第一轮的探索就是 AI 不回放、自己玩。
  */
 
 /** 谁来产出：ai AI 自动；prog 程序自动（不调用 AI）；mix AI 提建议、人审核；human 要人做 */
@@ -59,21 +60,14 @@ export const STEPS: Step[] = [
     doc: 5,
     name: "写提示",
     command: null,
-    note: "人写 games/<app>.hints.md；训练没掌握的步骤会给出建议（第 8 步审核）",
+    note: "人写 games/<app>.hints.md；训练没掌握的步骤会给出建议（第 7 步审核）",
     columns: [{ key: "hints", name: "提示", who: "mix", src: "games/<app>.hints.md" }],
   },
   {
     doc: 6,
-    name: "摸底",
-    command: { name: "probe", usage: "<app> <goal>", run: ["src/main.ts", "--no-replay"] },
-    note: "AI 不回放跑一局，看有了提示能不能自己玩下去",
-    columns: [{ key: "probe", name: "摸底", who: "ai", src: "runs/<app>/<goal>/sessions/" }],
-  },
-  {
-    doc: 7,
     name: "训练",
     command: { name: "train", usage: "<app> <goal> [--rounds 3] [--budget 30] [--fresh]", run: ["src/train/control.ts"] },
-    note: "探索 → 提炼知识 → 自测，反复几轮，最后验证；知识在 knowledge/<app>/，提交",
+    note: "探索（第一轮就是 AI 自己玩，相当于摸底）→ 提炼知识 → 自测，反复几轮，最后验证；知识在 knowledge/<app>/，提交",
     columns: [
       { key: "train", name: "训练", who: "ai", src: "runs/<app>/<goal>/train/<时间>/control.json" },
       { key: "memory", name: "界面库/跳转图/经验", who: "ai", src: "knowledge/<app>/ screens · transitions · facts · manifest .json" },
@@ -83,14 +77,14 @@ export const STEPS: Step[] = [
     ],
   },
   {
-    doc: 9,
+    doc: 8,
     name: "验证",
     command: { name: "verify", usage: "<app> <goal> [--runs 3]", run: ["src/train/verify.ts"] },
     note: "用当前知识跑 N 局，全部完成才算通过，是上线依据",
     columns: [{ key: "verify", name: "验证", who: "ai", src: "knowledge/<app>/<goal>/verify.json" }],
   },
   {
-    doc: 11,
+    doc: 10,
     name: "线上回归",
     command: { name: "regress", usage: "<app> <goal> [--runs 3]", run: ["src/train/verify.ts", "--regress"] },
     note: "上线后反复跑，确认目标仍然能完成；只留记录和报告，不改任何东西",

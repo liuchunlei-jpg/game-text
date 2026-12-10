@@ -345,7 +345,7 @@ async function runDirs(dir: string): Promise<string[]> {
 
 /**
  * 生成知识用的局：每个目标的人类演示（demos/）+ 所有训练里每一轮的探索局、自测局。
- * 配置里没有的目标不算。验证局、摸底和正式运行的局（sessions/）不用。
+ * 配置里没有的目标不算。验证局、正式运行的局（sessions/）不用。
  * 游戏大改版、旧训练的局不想要了：删掉 runs/<appId>/<goalId>/train/ 下旧的训练目录再生成。
  */
 export async function collectRuns(appId: string, game: Game): Promise<RunInfo[]> {

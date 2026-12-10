@@ -2,7 +2,7 @@
  * 管理页面用的状态扫描：每次请求都现读 games/、knowledge/、runs/，不缓存。路径见 paths.ts。
  *
  * 一款游戏上线要有的东西（见 docs/add-game.md），按目标逐项检查：
- * 按 steps.ts 的步骤顺序：人类演示 → 提示 → 摸底 → 训练（界面库/跳转图/经验、路线、回放、步骤标签）→ 验证；线上回归另外列。
+ * 按 steps.ts 的步骤顺序：人类演示 → 提示 → 训练（界面库/跳转图/经验、路线、回放、步骤标签）→ 验证；线上回归另外列。
  * 训练读 runs/<appId>/<goalId>/train/<时间>/control.json（进程还在不在也看）。
  * 验证以提交的 knowledge/<appId>/<goalId>/verify.json 为准；runs/ 只在本机，有就列出来。
  * 线上回归（上线后）读 runs/<appId>/<goalId>/regress/<时间>/summary.json：只留记录和报告，不写 knowledge/。
@@ -412,14 +412,6 @@ async function goalStatus(appId: string, game: Game, goalId: string, manifest: J
         : item("hints", "提示", "ok", `游戏 ${gameHintLines} 条${goalHints ? `，目标/步骤 ${goalHints} 条` : ""}`),
   );
   const train = trains[0];
-  // 摸底：sessions/ 下的局（摸底和正式运行），训练过就不要求
-  checklist.push(
-    sessions.length
-      ? item("probe", "摸底", okCount(sessions) ? "ok" : "warn", `${sessions.length} 局，成功 ${okCount(sessions)}`)
-      : train
-        ? item("probe", "摸底", "na", "没有单独摸底，已经训练")
-        : item("probe", "摸底", "todo", "还没摸底"),
-  );
   const stepCounts = (st: Record<string, string>) => {
     const n = new Map<string, number>();
     for (const v of Object.values(st)) n.set(v, (n.get(v) ?? 0) + 1);
@@ -490,11 +482,9 @@ async function goalStatus(appId: string, game: Game, goalId: string, manifest: J
           ? { order: 6, text: latestVerify.done ? "待复验" : "验证未通过" }
           : replay
             ? { order: 5, text: "待验证" }
-            : okCount(trainRuns) || okCount(sessions) || okCount(demos)
-              ? { order: 3, text: "待训练" }
-              : allRuns.length
-                ? { order: 2, text: "摸底中" }
-                : { order: 1, text: "待摸底" };
+            : trains.length
+              ? { order: 3, text: "训练未完成" }
+              : { order: 1, text: "待训练" };
 
   return {
     id: goalId,
@@ -561,7 +551,7 @@ export async function gameStatus(appId: string): Promise<GameStatus> {
   const hintLines = lines(game.hints).length;
   const goals = await Promise.all(Object.keys(game.goals).map((id) => goalStatus(appId, game, id, manifest, hintLines, unverifiedHints.length)));
   // 游戏的状态：取走得最远的目标
-  const stage = goals.reduce((best, g) => (g.stage.order > best.order ? g.stage : best), { order: 1, text: "待摸底" });
+  const stage = goals.reduce((best, g) => (g.stage.order > best.order ? g.stage : best), { order: 1, text: "待训练" });
 
   return {
     ...base,
