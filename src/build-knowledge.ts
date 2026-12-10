@@ -28,7 +28,7 @@ import { goalConfig, loadGame, type Config, type Game } from "./config.js";
 import { dhashFile } from "./hash.js";
 import { bumpManifest, Knowledge, type Fact, type Manifest } from "./memory/knowledge.js";
 import { goalKnowledgeDir, knowledgeDir, RUNS_DIR, runsDir } from "./paths.js";
-import { buildReplay, loadReplay, saveReplay, type ReplayRun } from "./replay.js";
+import { buildReplay, loadReplay, saveReplay, type Canon, type ReplayRun } from "./replay.js";
 import { StepSchema } from "./schema.js";
 import { writeSuggestions } from "./suggest.js";
 
@@ -293,8 +293,11 @@ function printDiff(old: Knowledge, next: Knowledge): void {
 
 // ───────────────────────────── 回放脚本 ─────────────────────────────
 
-/** 每个有成功步骤的目标生成回放脚本（按 step 切段） */
-async function writeReplays(appId: string, useful: RunInfo[]): Promise<void> {
+/** 界面名换成知识库里的规范名（别名表来自汇总和 AI 整理） */
+const canonOf = (k: Knowledge): Canon => (name) => k.byName(name)?.name ?? name;
+
+/** 每个有成功步骤的目标生成回放脚本（按 step 切段）；canon 把各局的界面名换成规范名，画面规则才能跨局凑到一起 */
+async function writeReplays(appId: string, useful: RunInfo[], canon: Canon): Promise<void> {
   console.log("\n回放脚本（每段只用这一步成功、而且没走回放的局对齐，过半数局都有的步骤才保留）：");
   for (const goal of new Set(useful.map((r) => r.goal))) {
     const runs = useful.filter((x) => x.goal === goal);
@@ -302,7 +305,7 @@ async function writeReplays(appId: string, useful: RunInfo[]): Promise<void> {
     const latest = new Map<string, string | undefined>();
     for (const id of runs[0].stepIds) latest.set(id, runs.filter((x) => x.train && x.learnedSteps.has(id)).map((x) => x.train!).sort().at(-1));
     const pick = (x: RunInfo) => new Set([...x.learnedSteps].filter((id) => x.train === null || x.train === latest.get(id)));
-    const r = await buildReplay(goal, runs[0].stepIds, runs.map((x) => ({ dir: x.dir, okSteps: pick(x) })));
+    const r = await buildReplay(goal, runs[0].stepIds, runs.map((x) => ({ dir: x.dir, okSteps: pick(x) })), canon);
     // 这些局里没学出来的步骤（比如局被删了），沿用旧回放脚本里的那一段
     const path = join(goalKnowledgeDir(appId, goal), "replay.json");
     const old = await loadReplay(path);
@@ -324,7 +327,7 @@ async function writeReplays(appId: string, useful: RunInfo[]): Promise<void> {
       for (const r of seg.rules) {
         const a = r.action;
         const where = "x" in a ? `(${a.x},${a.y})` : "";
-        console.log(`      规则：看到「${r.screen}」就 ${a.type}${where}（各局共点了 ${r.count} 次，指纹差阈值 ${r.dist}）`);
+        console.log(`      规则：看到「${r.screen}」就 ${a.type}${where}（各局共做了 ${r.count} 次，指纹差阈值 ${r.dist}）`);
       }
     }
   }
@@ -421,7 +424,7 @@ export async function distill(appId: string, opts: { suggest: boolean; only?: "r
     return { ok: false, version: null, costUsd };
   }
   if (opts.only === "replay") {
-    await writeReplays(appId, useful);
+    await writeReplays(appId, useful, canonOf(await Knowledge.load(dir, shot)));
     // 回放脚本变了，跑局的表现就可能变：知识版本号要变，验证结果才看得出过期
     const version = await bumpManifest(dir, timestamp());
     if (version) console.log(`\n知识版本更新为 ${version}`);
@@ -480,7 +483,7 @@ export async function distill(appId: string, opts: { suggest: boolean; only?: "r
     counts: { screens: k.screens.length, transitions: k.transitions.length, facts: k.facts.length, routes: k.routes.length },
     goals,
   });
-  await writeReplays(appId, useful);
+  await writeReplays(appId, useful, canonOf(k));
   if (opts.suggest) await suggest(k);
   console.log(`\n已写入 ${dir}（版本 ${version}）。确认无误后提交 knowledge/ 即发布；不满意用 git 撤销。`);
   return { ok: true, version, costUsd };

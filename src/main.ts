@@ -519,7 +519,7 @@ async function main() {
         const diff = failed ? 0 : await frameDiff(frame, after);
         const changed = diff >= BIG_CHANGE || macro?.stopReason === "big_change";
         if (pick) replayer.done(pick.index);
-        else replayer.ruleDone(changed);
+        const ruleOff = !pick && replayer.ruleDone(rule!.rule, changed);
         const animating = !frame.stable && !after.stable && diff < BIG_CHANGE;
         const result = resultText({ blocked: failed, macro, action, diff, animating });
         const shown = scaleAction(action, scale);
@@ -527,7 +527,7 @@ async function main() {
         const how = !pick ? "" : pick.offset === 0 ? "" : pick.offset < 0 ? "（重试）" : `（跳过 ${pick.offset} 步）`;
         const label = pick
           ? `回放第 ${pick.index + 1}/${total} 步${how}`
-          : `画面规则「${rs.screen}」第 ${replayer.ruleExecs} 次${replayer.rulesOff ? "（连续几次点了没反应，停用规则）" : ""}`;
+          : `画面规则「${rs.screen}」第 ${replayer.ruleExecs} 次${ruleOff ? "（这条规则连续几次做了没反应，停用）" : ""}`;
         const rec: StepRecord = {
           step,
           auto: "replay",
@@ -821,6 +821,8 @@ async function main() {
             rules: r.segment.rules?.length ?? 0,
             ruleExecs: r.ruleExecs,
             rulesOff: r.rulesOff,
+            /** 中途停用的规则（连续做了没反应） */
+            offRules: [...r.offRules],
           })),
         }
       : null,
