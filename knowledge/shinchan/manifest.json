@@ -1,25 +1,32 @@
 {
  "appId": "shinchan",
- "version": "20261210-164239",
- "builtAt": "2026-12-10T08:42:39.557Z",
+ "version": "20261210-174304",
+ "builtAt": "2026-12-10T09:30:28.292Z",
  "curatedBy": "deepseek-flash",
  "counts": {
-  "screens": 13,
-  "transitions": 27,
-  "facts": 19,
+  "screens": 32,
+  "transitions": 63,
+  "facts": 27,
   "routes": 1
  },
  "goals": {
   "levelup": {
    "sources": [
-    "demos/20261210-130944-run"
+    "demos/20261210-130944-run",
+    "train/20261210-165538/round-1/explore/20261210-165539-run",
+    "train/20261210-171614/round-1/practice/20261210-171615-run",
+    "train/20261210-171614/round-1/practice/20261210-172214-run"
    ],
    "steps": {
     "levelup": [
-     "demos/20261210-130944-run"
+     "demos/20261210-130944-run",
+     "train/20261210-165538/round-1/explore/20261210-165539-run",
+     "train/20261210-171614/round-1/practice/20261210-171615-run",
+     "train/20261210-171614/round-1/practice/20261210-172214-run"
     ]
    },
    "route": true
   }
- }
+ },
+ "replayBuiltAt": "2026-12-10T09:43:04.356Z"
 }

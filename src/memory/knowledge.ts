@@ -342,7 +342,8 @@ export class Knowledge {
   /** 把几条经验合成一条，文字用 text */
   mergeFacts(group: Fact[], text: string): void {
     const keep = group[0];
-    keep.text = text;
+    // 整理时给 AI 看的经验带「[界面「X」] 」前缀，合并的文字常把它抄进来；界面已经记在 screen 里
+    keep.text = text.replace(/^\s*\[界面「[^」]*」\]\s*/, "");
     keep.key = group.find((f) => f.key !== null)?.key ?? null;
     keep.count = group.reduce((a, f) => a + f.count, 0);
     keep.first = group.map((f) => f.first).sort()[0];

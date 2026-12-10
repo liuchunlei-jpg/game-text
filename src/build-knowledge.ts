@@ -102,6 +102,15 @@ async function aggregate(k: Knowledge, runs: RunInfo[]): Promise<RunPaths[]> {
         n += 1;
         continue;
       }
+      // 回放、引导标识做的步：没有 AI 决策，不学界面和跳转，但要算进流程。练习局大部分步骤是回放走的，
+      // 不算的话流程只剩 AI 补的几步，AI 总结路线时各局一取共同步骤，主干（比如建造）就丢了。等画面对上的等待不算
+      if (j.auto === "replay" && j.record?.target && j.record.actType !== "wait") {
+        const entry = `${j.record.screen}（${j.record.actType} ${j.record.target}）`;
+        if (path.at(-1) !== entry) path.push(entry); // 重试同一步只记一次
+        prev = null;
+        n += 1;
+        continue;
+      }
       // 系统自救步、AI 调用失败的步跳过，前后不算一次跳转
       const parsed = j.decision && j.hash ? StepSchema.safeParse(j.decision.step) : null;
       if (!parsed?.success) {
@@ -167,6 +176,8 @@ const CURATE_SYSTEM = `你在整理一个 AI 自动玩网页游戏用的知识�
    - 有引导手指和没有引导手指算不同界面（该做的操作不同）；类型不同的绝不能合并。
    - 拿不准就不合并。
 2. 内容重复的经验，合成一条；明显错误或没用的经验删掉。合并时不要编造原文没有的信息，坐标保留原文里的数字。
+   只合并同一个界面的经验（开头的「[界面「X」]」相同，或者都没有）；合并后的文字不要带这个前缀。
+   几条经验对同一件事说法互相矛盾（坐标对不上、做法不同）时，留证据多的（确认次数多的），其余删掉。
 3. 根据每个目标"成功局的流程"，给这个目标总结一条通关路线：每一步写「界面：该做的操作」，界面用合并后的名字；只写这个目标各局共同的步骤，不写坐标；连续的加载等待合成一步。
    分步目标（流程按"第 N 步"分开列出）：按步骤顺序写，每一行开头加步骤名和竖线，比如「创角｜角色选择：点确认」；没列出的步骤不写。
 
@@ -241,6 +252,11 @@ function applyCuration(k: Knowledge, c: Curation, goals: Set<string>): void {
   for (const g of groups) {
     if (g.facts.length < 2 || g.facts.some((f) => !f || touched.has(f))) {
       console.log(`  ✗ 不合并经验 ${g.ids.join(",")}：编号不对或重复`);
+      continue;
+    }
+    // 合并后挂在第一条的界面上：界面不同的合在一起，会把一个界面的经验挂到另一个界面上
+    if (new Set(g.facts.map((f) => `${f!.scope}|${f!.screen}`)).size > 1) {
+      console.log(`  ✗ 不合并经验 ${g.ids.join(",")}：属于不同界面`);
       continue;
     }
     g.facts.forEach((f) => touched.add(f!));

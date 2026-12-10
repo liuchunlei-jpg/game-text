@@ -18,6 +18,11 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { loadCv, searchVariants, templateOf, variantsOf, type CV, type GuideDef, type GuidesFile, type Variant } from "./guide.js";
 
+/**
+ * 自动生成图标先关掉：GrabCut 抠图慢，抠出来的常连着背景（auto-hand-2 是手指连着一栋楼），跑局时的帮助也不大。
+ * 关掉时生成知识会删掉已有的自动图标（人工图标保留）；AI 每步框引导标识的标注照常记录，以后优化了改回 true 就能用上。
+ */
+const AUTO_GUIDES = false;
 /** 每种标识最多几个图标 */
 const MAX_PER_KIND = 3;
 /** 一个图标至少要认出几个别的候选（不算自己），才算反复出现的标识 */
@@ -314,6 +319,8 @@ export async function buildGuideIcons(frames: LabeledFrame[], screenWidth: numbe
   for (const vs of variants) for (const v of vs) freeVariant(v);
   const guides: BuiltGuide[] = [];
   const count = new Map<Kind, number>();
+  /** 每种标识已经要了的图标认得出的帧：后面的图标要多认出别的帧才要（它本来就是挑来补前面认不出的） */
+  const covered = new Map<Kind, Set<LabeledFrame>>();
   for (const [i, c] of chosen.entries()) {
     const pos: typeof results[number] = [];
     const neg: number[] = [];
@@ -335,6 +342,15 @@ export async function buildGuideIcons(frames: LabeledFrame[], screenWidth: numbe
       log.push(`    ${name}：正样本 ${pos.length}，比最像的负样本（${negQ.toFixed(1)}）更像的只有 ${good.length} 个，不要`);
       continue;
     }
+    const seen = covered.get(c.kind) ?? new Set<LabeledFrame>();
+    const extra = good.filter((p) => !seen.has(p.f)).length;
+    if (seen.size && extra === 0) {
+      log.push(`    ${name}：认得出的 ${good.length} 个正样本前面的图标都认得出，多余，不要`);
+      continue;
+    }
+    const note = seen.size ? `，前面的图标认不出的 ${extra} 个：${good.filter((p) => !seen.has(p.f)).map((p) => p.f.png.split("/").slice(-2).join("/")).join("、")}` : "";
+    for (const p of good) seen.add(p.f);
+    covered.set(c.kind, seen);
     const worst = good.at(-1)!.diff;
     const threshold = Math.round(Math.min(negQ - NEG_MARGIN, Number.isFinite(negQ) ? (worst + negQ) / 2 : worst + 2) * 10) / 10;
     // 转了角度：比转着找时最像的负样本还像才算（留 ROTATED_MARGIN），也不比不转时松
@@ -350,7 +366,7 @@ export async function buildGuideIcons(frames: LabeledFrame[], screenWidth: numbe
     count.set(c.kind, n);
     const id = `auto-${c.kind}-${n}`;
     log.push(
-      `    ${name} → ${id}：正样本 ${pos.length}（认得出 ${good.length}，最不像的 ${worst.toFixed(1)}），负样本 ${neg.length}（最像的 ${neg[0]?.toFixed(1) ?? "无"}），阈值 ${threshold}（转了角度 ${rotatedThreshold}），点击偏移 ${offset ? `(${offset.x}, ${offset.y})` : "无（点图标中心）"}`,
+      `    ${name} → ${id}：正样本 ${pos.length}（认得出 ${good.length}${note}，最不像的 ${worst.toFixed(1)}），负样本 ${neg.length}（最像的 ${neg[0]?.toFixed(1) ?? "无"}），阈值 ${threshold}（转了角度 ${rotatedThreshold}），点击偏移 ${offset ? `(${offset.x}, ${offset.y})` : "无（点图标中心）"}`,
     );
     guides.push({
       def: {
@@ -384,6 +400,11 @@ const KIND_NAME: Record<Kind, string> = { hand: "手指", ring: "光圈", arrow:
  * dirs：所有用来学的局（探索、自测、正式运行……，只用其中 AI 标注过的帧）。
  */
 export async function writeGuides(guidesDir: string, dirs: string[]): Promise<void> {
+  if (!AUTO_GUIDES) {
+    console.log("\n引导标识：自动生成已关闭（guide-build.ts 的 AUTO_GUIDES），只保留人工图标");
+    await dropAutoGuides(guidesDir);
+    return;
+  }
   const frames = await labeledFrames(dirs);
   console.log("\n引导标识（从 AI 框出的标识自动生成图标，不调用 AI）：");
   if (!frames.length) {
@@ -417,10 +438,32 @@ export async function writeGuides(guidesDir: string, dirs: string[]): Promise<vo
   }
   const all = [...manualDefs, ...r.guides.map((g) => g.def)];
   if (!all.length) {
+    // 旧的 guides.json 里还记着刚删掉的自动图标，不删的话跑局时会去读不存在的图
+    await rm(join(guidesDir, "guides.json"), { force: true });
     console.log("  没有可用的引导图标");
     return;
   }
   const file = { builtAt: new Date().toISOString(), screenWidth, guides: all };
   await writeFile(join(guidesDir, "guides.json"), JSON.stringify(file, null, 1) + "\n");
   console.log(`  共 ${all.length} 个图标（人工 ${manualDefs.length}，自动 ${r.guides.length}）`);
+}
+
+/** 删掉自动图标，只留人工图标；一个都不剩就删掉 guides.json（跑局时就不认引导标识） */
+async function dropAutoGuides(guidesDir: string): Promise<void> {
+  let old: GuidesFile | null = null;
+  try {
+    old = JSON.parse(await readFile(join(guidesDir, "guides.json"), "utf8"));
+  } catch {
+    return;
+  }
+  for (const f of await readdir(guidesDir)) if (/^auto-.*\.png$/.test(f)) await rm(join(guidesDir, f));
+  const manual = (old?.guides ?? []).filter((g) => !g.auto);
+  if (manual.length === old?.guides?.length) return;
+  if (!manual.length) {
+    await rm(join(guidesDir, "guides.json"), { force: true });
+    console.log("  删掉了自动图标，没有人工图标，跑局时不认引导标识");
+    return;
+  }
+  await writeFile(join(guidesDir, "guides.json"), JSON.stringify({ ...old, guides: manual }, null, 1) + "\n");
+  console.log(`  删掉了自动图标，留下人工图标 ${manual.length} 个`);
 }
