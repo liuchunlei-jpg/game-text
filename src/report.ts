@@ -16,10 +16,11 @@ import { basename, join, resolve } from "node:path";
 /* eslint-disable @typescript-eslint/no-explicit-any -- 存档 JSON 跨版本格式不完全一致，按可选字段读 */
 type Json = any;
 
-type Kind = "ai" | "error" | "replay" | "replay-wait" | "loading" | "recover" | "blocked";
+type Kind = "ai" | "human" | "error" | "replay" | "replay-wait" | "loading" | "recover" | "blocked";
 
 const KIND_LABEL: Record<Kind, string> = {
   ai: "AI",
+  human: "人类演示",
   error: "AI 失败",
   blocked: "被拦截",
   replay: "回放脚本",
@@ -32,6 +33,7 @@ function kindOf(s: Json): Kind {
   if (s.auto === "loading") return "loading";
   if (s.auto === "recover") return "recover";
   if (s.auto === "replay") return s.replay?.index !== undefined || s.replay?.rule ? "replay" : "replay-wait";
+  if (s.source === "human") return "human";
   if (s.error || !s.decision) return "error";
   if (s.verdict && s.verdict.ok === false) return "blocked";
   return "ai";
@@ -44,6 +46,7 @@ const PURPOSE: Record<string, string> = {
   explore: "训练 · 探索",
   selftest: "训练 · 自测",
   verify: "验证",
+  demo: "人类演示",
   regress: "线上回归",
 };
 
@@ -89,6 +92,7 @@ function stepBody(s: Json, kind: Kind): string {
     if (s.match) out.push(row("识别", `${esc(s.match.name)} <span class="dim">指纹差 ${esc(s.match.dist)}</span>`));
     if (kind === "replay") out.push(row("脚本", `${esc(r.note)} <span class="dim">指纹差 ${esc(s.replay.dist)}</span>`));
     out.push(row("动作", `<b>${esc(r.action)}</b>`, "act"));
+    if (kind === "human" && s.idleMs >= 1000) out.push(row("之前停了", `${(s.idleMs / 1000).toFixed(1)} 秒`));
   }
 
   if (s.error) out.push(row("错误", esc(s.error), "bad"));
@@ -232,7 +236,7 @@ export async function writeReport(dir: string): Promise<string> {
 <title>回放 ${esc(name)} ${esc(basename(dir))}</title>
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--fg:#1d2129;--dim:#86909c;--line:#e5e6eb;--ok:#16a34a;--bad:#dc2626;--sel:#2563eb;
---ai:#2563eb;--error:#dc2626;--blocked:#ea580c;--replay:#16a34a;--replay-wait:#86efac;--loading:#c9cdd4;--recover:#a855f7}
+--ai:#2563eb;--human:#0891b2;--error:#dc2626;--blocked:#ea580c;--replay:#16a34a;--replay-wait:#86efac;--loading:#c9cdd4;--recover:#a855f7}
 @media (prefers-color-scheme:dark){:root{--bg:#17181a;--card:#222326;--fg:#e5e6eb;--dim:#8a8f98;--line:#33353a;--loading:#4b4f57;--replay-wait:#2f6f45}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans",sans-serif}

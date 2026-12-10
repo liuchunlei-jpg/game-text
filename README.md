@@ -85,6 +85,7 @@ npm run admin        # 打开 http://127.0.0.1:4123
 ```bash
 npm run g                                   # 列出所有步骤、命令和每一步产出的列
 npm run g -- check                          # 2. 写配置：检查所有游戏的配置
+npm run g -- demo arifure levelup           # 4. 人示范：在录制页上玩一局，录下来（见 docs/add-game.md 第 4 步）
 npm run g -- train arifure levelup          # 6. 训练（第一轮探索就是 AI 自己玩，不用单独摸底）
 npm run g -- verify arifure levelup --runs 3   # 8. 验证
 npm run g -- regress arifure levelup --runs 3  # 10. 线上回归
@@ -226,7 +227,7 @@ knowledge/<appId>/     程序生成的（提交），跑局时只读
     status.json        步骤标签：每一步可回放 / 需要 AI / 未掌握（训练生成）
     verify.json        最近一次验证的汇总（上线证据）
 runs/<appId>/<goalId>/ 原始局（截图大，不提交）
-  demos/               人类演示，程序从不删除
+  demos/               人类演示（npm run g -- demo 录的），程序从不删除
   train/<时间>/        一次训练：control.json、round-<n>/explore/、round-<n>/selftest/、verify/、report.html
   sessions/            正式运行的局，单独跑的验证 <时间>-verify/
   regress/<时间>/      一次线上回归：每一局、summary.json、report.html（只留记录，不改任何东西）
@@ -234,6 +235,7 @@ src/
   cli.ts               统一命令入口 npm run g，按步骤转给各脚本
   steps.ts             接入步骤表：每一步的子命令、产出的列（命令、管理页面表头都按它）
   main.ts              主循环
+  demo.ts、demo.html   录制人类演示：录制页显示游戏画面，把人的操作转发给游戏并录下来
   config.ts            游戏配置的 schema、读配置（报错带行号），按 goalId / 步骤展开
   check-games.ts       检查所有游戏配置、生成 games/schema.json
   brain.ts             提示词、调用 Claude、把输出换成动作

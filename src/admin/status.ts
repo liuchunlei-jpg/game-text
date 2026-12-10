@@ -402,7 +402,7 @@ async function goalStatus(appId: string, game: Game, goalId: string, manifest: J
   checklist.push(
     demos.length
       ? item("demo", "人类演示", okCount(demos) ? "ok" : "warn", `${demos.length} 局，成功 ${okCount(demos)}`)
-      : item("demo", "人类演示", "todo", "还没有（录制工具待实现）"),
+      : item("demo", "人类演示", "todo", `还没有（npm run g -- demo ${appId} ${goalId}）`),
   );
   checklist.push(
     gameHintLines + goalHints === 0

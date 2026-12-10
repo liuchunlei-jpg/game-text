@@ -52,8 +52,8 @@ export const STEPS: Step[] = [
   {
     doc: 4,
     name: "人示范",
-    command: { name: "demo", usage: "<app> <goal>", run: null },
-    note: "人用新账号玩一遍；录制工具待实现，现在只记提示",
+    command: { name: "demo", usage: "<app> <goal> [--port 8130]", run: ["src/demo.ts"] },
+    note: "人用新账号在录制页上玩一遍，系统转发并录下每个动作；示范局和训练的局一起生成回放脚本",
     columns: [{ key: "demo", name: "人类演示", who: "human", src: "runs/<app>/<goal>/demos/" }],
   },
   {

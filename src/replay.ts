@@ -104,6 +104,9 @@ const nearPos = (a: Action, b: Action) => {
   const [p, q] = [pos(a), pos(b)];
   return !p || !q || (Math.abs(p[0] - q[0]) <= SAME_POS && Math.abs(p[1] - q[1]) <= SAME_POS);
 };
+/** 算同一个动作：类型相同、坐标相近；按键还要是同一个键 */
+const sameAction = (a: Action, b: Action) =>
+  a.type === b.type && nearPos(a, b) && (a.type !== "key" || (b.type === "key" && a.key === b.key));
 
 interface RunFrame {
   screen: string;
@@ -141,12 +144,12 @@ async function runFrames(dir: string, goalStep: string, firstStep: string): Prom
   return out;
 }
 
-/** 连续两步动作一样（同类型、坐标相近，比如第一下没点中又点一次）合成一步 */
+/** 连续两步动作一样（同类型、坐标相近、同一个键，比如第一下没点中又点一次）合成一步 */
 function mergeFrames(frames: RunFrame[]): RunStep[] {
   const out: RunStep[] = [];
   for (const fr of frames) {
     const last = out.at(-1);
-    if (last && last.action.type === fr.action.type && nearPos(last.action, fr.action)) {
+    if (last && sameAction(last.action, fr.action)) {
       last.hashes.push(fr.hash);
       continue;
     }
@@ -188,7 +191,7 @@ interface Slot {
 
 const slotMatches = (s: Slot, r: RunStep) => {
   const a = s.items[0].action;
-  return a.type === r.action.type && nearPos(a, r.action) && Math.min(...r.hashes.map((h) => minDist(h, s.items.flatMap((i) => i.hashes)))) <= ALIGN_DIST;
+  return sameAction(a, r.action) && Math.min(...r.hashes.map((h) => minDist(h, s.items.flatMap((i) => i.hashes)))) <= ALIGN_DIST;
 };
 
 /** 最长公共子序列：把一局的步骤并进已有的槽；对不上的步骤插成新槽 */
@@ -252,8 +255,9 @@ async function buildSegment(goalStep: string, firstStep: string, runDirs: string
   const steps = slots
     .filter((s) => s.runs.size >= need)
     .map((s) => ({
-      screen: s.items[0].screen,
-      target: s.items[0].target,
+      // 人类演示的帧没有界面名：优先用 AI 局里的名字和目标
+      screen: (s.items.find((i) => i.screen) ?? s.items[0]).screen,
+      target: (s.items.find((i) => i.screen) ?? s.items[0]).target,
       action: merge(s.items),
       hashes: s.items.flatMap((i) => i.hashes),
       support: s.runs.size,

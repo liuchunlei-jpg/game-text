@@ -146,7 +146,7 @@ async function timeline(run: SuggestRun): Promise<string[]> {
     const st = j.decision?.step;
     const n = Number(f.slice(0, 4));
     const goalStep = j.goalStep ?? run.stepIds[0];
-    const src = j.auto === "loading" ? "加载跳过" : j.auto === "replay" ? "回放" : j.auto === "recover" ? "系统自救" : st ? "AI" : "AI 失败";
+    const src = j.auto === "loading" ? "加载跳过" : j.auto === "replay" ? "回放" : j.auto === "recover" ? "系统自救" : j.source === "human" ? "人类演示" : st ? "AI" : "AI 失败";
     const met = st ? { yes: "上步预期✓", no: "上步预期✗", unknown: "" }[st.prevExpectMet as string] : "";
     const flags = [
       met,
