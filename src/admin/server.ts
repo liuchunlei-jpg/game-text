@@ -12,6 +12,7 @@ import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, join, normalize, sep } from "node:path";
 import { ROOT_DIR } from "../paths.js";
+import { STEPS } from "../steps.js";
 import { allStatus, gameStatus } from "./status.js";
 
 const PAGE = join(import.meta.dirname, "page.html");
@@ -54,7 +55,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (m === "GET" && p.startsWith("/files/")) return serveFile(res, decodeURIComponent(p.slice("/files/".length)));
 
   if (m !== "GET") return send(res, 405, { error: "管理页面只展示现状，不做写的动作" });
-  if (p === "/api/status") return send(res, 200, { games: await allStatus() });
+  if (p === "/api/status") return send(res, 200, { games: await allStatus(), steps: STEPS });
   const r = /^\/api\/games\/([a-z0-9][a-z0-9_-]*)$/.exec(p);
   if (r) return send(res, 200, await gameStatus(r[1]));
 

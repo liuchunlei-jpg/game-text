@@ -4,7 +4,21 @@
 
 新增游戏不改 `src/`，只新增三样东西：配置 `games/<appId>.yaml`、提示 `games/<appId>.hints.md`（人写），知识目录 `knowledge/<appId>/`（程序生成）。跑出来的原始局在 `runs/<appId>/`，不提交。下文以 appId = `foo` 为例。
 
-下面的每一步都用命令行做。管理页面（`npm run admin`）暂时只展示现状：每款游戏走到哪一步、还缺什么，以及各类报告；不能在页面上启动任务或改文件。
+下面的每一步都用命令行做，有命令的步骤统一是 `npm run g -- <命令>`（不带命令时列出所有步骤）。步骤、命令和管理页面总览的表头是同一张表（`src/steps.ts`）：
+
+| 步骤 | 命令 | 管理页面里产出的列 |
+|---|---|---|
+| 2. 写配置 | `check` | 游戏、目标 |
+| 4. 人示范 | `demo`（待实现） | 人类演示 |
+| 5. 写提示 | 人来做 | 提示 |
+| 6. 摸底 | `probe <app> <goal>` | 摸底 |
+| 7. 训练 | `train <app> <goal>` | 训练、界面库/跳转图/经验、通关路线、回放脚本、步骤标签 |
+| 9. 验证 | `verify <app> <goal>` | 验证 |
+| 11. 线上回归 | `regress <app> <goal>` | 在跑 |
+
+第 1、3、8、10 步不产出列。不属于某一步的命令：`run`（正式跑一局）、`knowledge`（不跑局，重新生成知识）。原来的 `npm run train`、`npm run verify` 等照常可用，`g` 只是转给它们。
+
+管理页面（`npm run admin`）暂时只展示现状：每款游戏走到哪一步、还缺什么，以及各类报告；不能在页面上启动任务或改文件。
 
 ## 1. 准备（只做一次）
 
@@ -53,7 +67,7 @@ goals:
 写完运行：
 
 ```bash
-npm run check-games
+npm run g -- check
 ```
 
 它会检查拼错的键、和默认值重复的字段，报错带行号。提示另外写在 `games/foo.hints.md`，第 5 步再写；现在可以先建一个只有标题的文件。
@@ -78,7 +92,7 @@ AI 第一次玩新游戏，常卡在人一眼就懂的地方。kusuriya 的两�
 
 所以先由人用新账号玩一遍，从打开游戏一直玩到目标达成（`levelup` 就是升到 2 级），边玩边记下第 5 步要写的内容。一般 5～15 分钟。
 
-**录制（待实现）**：计划新增 `npm run demo -- foo levelup`。它打开浏览器让人玩，系统记录每次点击的位置、点之前的截图和平台上报，存到 `runs/foo/levelup/demos/<时间>-run/`，格式和 AI 跑的局相同。生成知识已经会读这个目录：示范局和训练的局一起生成界面库和回放脚本，示范局不会被删除。工具做好之前，直接用浏览器打开 `url` 玩，只记提示。
+**录制（待实现）**：计划新增 `npm run g -- demo foo levelup`。它打开浏览器让人玩，系统记录每次点击的位置、点之前的截图和平台上报，存到 `runs/foo/levelup/demos/<时间>-run/`，格式和 AI 跑的局相同。生成知识已经会读这个目录：示范局和训练的局一起生成界面库和回放脚本，示范局不会被删除。工具做好之前，直接用浏览器打开 `url` 玩，只记提示。
 
 ## 5. 人写提示 `games/foo.hints.md`
 
@@ -106,7 +120,7 @@ AI 第一次玩新游戏，常卡在人一眼就懂的地方。kusuriya 的两�
 ## 6. AI 跑一局摸底
 
 ```bash
-npm start -- foo levelup --no-replay
+npm run g -- probe foo levelup
 ```
 
 目的是检查 AI 有了提示后能不能自己玩下去。打开 `runs/foo/levelup/sessions/<时间>-run/report.html` 看回放：
@@ -121,8 +135,8 @@ AI 能稳定走到目标后，再进入训练。
 ## 7. 训练
 
 ```bash
-npm run train -- foo levelup     # 探索 → 提炼 → 自测，最多 3 轮，花费上限 $30，最后验证 3 局
-npm run train -- foo tracking    # 长流程，花费更高；可以先 --budget 调小
+npm run g -- train foo levelup     # 探索 → 提炼 → 自测，最多 3 轮，花费上限 $30，最后验证 3 局
+npm run g -- train foo tracking    # 长流程，花费更高；可以先 --budget 调小
 ```
 
 每一轮：探索 2 局（已掌握的步骤回放，其余问 AI）→ 用这些局生成知识和回放脚本 → 开着回放自测 2 局，每一步判定：
@@ -148,15 +162,15 @@ diff games/foo.yaml knowledge/foo/suggested.yaml           # 收紧上限
 改了 hints 就回到第 7 步重新训练。只想调整生成结果、不重跑局时：
 
 ```bash
-npm run knowledge -- foo                 # 用现有的局重新生成全部知识
-npm run knowledge -- foo --replay-only   # 只重新生成回放脚本
-npm run knowledge -- foo --suggest-only  # 只重新生成 yaml 建议
+npm run g -- knowledge foo                 # 用现有的局重新生成全部知识
+npm run g -- knowledge foo --replay-only   # 只重新生成回放脚本
+npm run g -- knowledge foo --suggest-only  # 只重新生成 yaml 建议
 ```
 
 ## 9. 验证
 
 ```bash
-npm run verify -- foo levelup --runs 3
+npm run g -- verify foo levelup --runs 3
 ```
 
 训练最后已经验证过 3 局（`runs/foo/levelup/train/<时间>/verify/report.html`）；之后改了知识、或者想复验，单独跑。
@@ -174,13 +188,13 @@ npm run verify -- foo levelup --runs 3
 上线不是终点。游戏会更新，回放脚本和知识可能随之失效，所以上线后还要持续在线上实际跑局，确认目标仍然能完成，这就是线上回归。管理页面总览的最后一列「在跑」代表的就是这个过程。
 
 ```bash
-npm run regress -- foo levelup --runs 3
+npm run g -- regress foo levelup --runs 3
 ```
 
 - 结论和异常提示和第 9 步的验证一样：3/3 局完成才算通过，标成"可回放"的步骤调用了 AI 算异常
 - 只留记录和报告，不改任何东西：局和报告在 `runs/foo/levelup/regress/<时间>/`，不写 `knowledge/`、不改 `games/`
 - 总览「在跑」列显示最近一次回归的结果，下面是正在跑的任务；目标卡片里「线上回归」列出每一次，可以打开报告
-- 跑过回归，目标的阶段变成「线上正常」；失败或有异常时是「线上回归失败」「线上有异常」，回到第 5、7 步补提示、重新训练，再验证、提交，然后再回归一次
+- 跑过回归，目标的状态变成「线上正常」；失败或有异常时是「线上回归失败」「线上有异常」，回到第 5、7 步补提示、重新训练，再验证、提交，然后再回归一次
 
 ## 常见问题
 

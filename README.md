@@ -72,13 +72,28 @@ npm run admin        # 打开 http://127.0.0.1:4123
 
 本地常驻服务（只监听本机），每次刷新都现读 `games/`、`knowledge/`、`runs/`。**暂时只展示现状，不做任何写的动作**：不启动任务、不改文件；跑局、训练、验证、改配置都用下面的命令。
 
-- 总览：每款游戏每个目标走到哪个阶段，上线要有的东西（提示、人类演示、训练、界面库、路线、回放、步骤标签、验证）哪些有、哪些缺
-- 总览最后一列「在跑」：代表上线后实际的线上回归过程。显示最近一次线上回归的结果（读 `runs/<appId>/<goalId>/regress/`）。跑过线上回归的目标，阶段变成「线上正常」，失败或有异常时是「线上回归失败」「线上有异常」
+- 总览：每款游戏每个目标的状态、每一步的产物哪些有哪些缺。表头第一行是步骤（编号 + 子命令，如「7. 训练 · g train」），第二行是这一步产出的列，缺哪列就跑上面那个命令
+- 总览最后一列「在跑」：代表上线后实际的线上回归过程。显示最近一次线上回归的结果（读 `runs/<appId>/<goalId>/regress/`）。倒数第二列「状态」由各列推出。跑过线上回归的目标，状态变成「线上正常」，失败或有异常时是「线上回归失败」「线上有异常」
 - 详情：配置、hints（待确认的高亮）、每一步有没有走通过 / 有没有回放 / 标签 / 最近验证结果，训练、验证报告和各类局的链接
 
 在终端里用 `npm run train` 启动的训练，页面上看得到进度（读 `control.json`）；停止要回到那个终端按 Ctrl+C。
 
 ## 命令
+
+接入一款游戏按步骤走，每一步一个子命令，统一入口是 `npm run g`（步骤表在 `src/steps.ts`，编号和 [docs/add-game.md](docs/add-game.md) 一致，管理页面总览的表头也按它分组）：
+
+```bash
+npm run g                                   # 列出所有步骤、命令和每一步产出的列
+npm run g -- check                          # 2. 写配置：检查所有游戏的配置
+npm run g -- probe arifure levelup          # 6. 摸底：AI 不回放跑一局
+npm run g -- train arifure levelup          # 7. 训练
+npm run g -- verify arifure levelup --runs 3   # 9. 验证
+npm run g -- regress arifure levelup --runs 3  # 11. 线上回归
+npm run g -- run arifure levelup            # 正式跑一局（不属于某一步）
+npm run g -- knowledge arifure              # 不跑局，重新生成知识（不属于某一步）
+```
+
+`g` 只是转给下面这些原来的命令，参数原样传过去，两种写法都可以：
 
 ```bash
 npm run train -- arifure levelup         # 本地：训练这个目标（探索 → 提炼 → 自测，反复几轮，最后验证）
@@ -221,6 +236,8 @@ runs/<appId>/<goalId>/ 原始局（截图大，不提交）
   sessions/            摸底、正式运行的局，单独跑的验证 <时间>-verify/
   regress/<时间>/      一次线上回归：每一局、summary.json、report.html（只留记录，不改任何东西）
 src/
+  cli.ts               统一命令入口 npm run g，按步骤转给各脚本
+  steps.ts             接入步骤表：每一步的子命令、产出的列（命令、管理页面表头都按它）
   main.ts              主循环
   config.ts            游戏配置的 schema、读配置（报错带行号），按 goalId / 步骤展开
   check-games.ts       检查所有游戏配置、生成 games/schema.json

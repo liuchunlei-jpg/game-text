@@ -2,7 +2,7 @@
  * 管理页面用的状态扫描：每次请求都现读 games/、knowledge/、runs/，不缓存。路径见 paths.ts。
  *
  * 一款游戏上线要有的东西（见 docs/add-game.md），按目标逐项检查：
- * 配置 → 提示 → 人类演示 → 训练 → 界面库/跳转图/经验 → 路线 → 回放 → 步骤标签 → 验证。
+ * 按 steps.ts 的步骤顺序：人类演示 → 提示 → 摸底 → 训练（界面库/跳转图/经验、路线、回放、步骤标签）→ 验证；线上回归另外列。
  * 训练读 runs/<appId>/<goalId>/train/<时间>/control.json（进程还在不在也看）。
  * 验证以提交的 knowledge/<appId>/<goalId>/verify.json 为准；runs/ 只在本机，有就列出来。
  * 线上回归（上线后）读 runs/<appId>/<goalId>/regress/<时间>/summary.json：只留记录和报告，不写 knowledge/。
@@ -400,29 +400,33 @@ async function goalStatus(appId: string, game: Game, goalId: string, manifest: J
   const checklist: CheckItem[] = [];
   const goalHints = lines(g.hints).length + steps.reduce((n, s) => n + s.hints, 0);
   checklist.push(
+    demos.length
+      ? item("demo", "人类演示", okCount(demos) ? "ok" : "warn", `${demos.length} 局，成功 ${okCount(demos)}`)
+      : item("demo", "人类演示", "todo", "还没有（录制工具待实现）"),
+  );
+  checklist.push(
     gameHintLines + goalHints === 0
       ? item("hints", "提示", "todo", `还没写（games/${appId}.hints.md）`)
       : unverified > 0
         ? item("hints", "提示", "warn", `${gameHintLines + goalHints} 条，其中 ${unverified} 条待确认`)
         : item("hints", "提示", "ok", `游戏 ${gameHintLines} 条${goalHints ? `，目标/步骤 ${goalHints} 条` : ""}`),
   );
-  checklist.push(
-    demos.length
-      ? item("demo", "人类演示", okCount(demos) ? "ok" : "warn", `${demos.length} 局，成功 ${okCount(demos)}`)
-      : item("demo", "人类演示", "todo", "还没有（录制工具待实现）"),
-  );
   const train = trains[0];
+  // 摸底：sessions/ 下的局（摸底和正式运行），训练过就不要求
+  checklist.push(
+    sessions.length
+      ? item("probe", "摸底", okCount(sessions) ? "ok" : "warn", `${sessions.length} 局，成功 ${okCount(sessions)}`)
+      : train
+        ? item("probe", "摸底", "na", "没有单独摸底，已经训练")
+        : item("probe", "摸底", "todo", "还没摸底"),
+  );
   const stepCounts = (st: Record<string, string>) => {
     const n = new Map<string, number>();
     for (const v of Object.values(st)) n.set(v, (n.get(v) ?? 0) + 1);
     return [...n].map(([k, c]) => `${k} ${c}`).join("、");
   };
   const trainItem = (): CheckItem => {
-    if (!train) {
-      return sessions.length
-        ? item("train", "训练", "warn", `只有摸底局 ${sessions.length} 局（成功 ${okCount(sessions)}），还没训练`)
-        : item("train", "训练", "todo", "还没训练");
-    }
+    if (!train) return item("train", "训练", "todo", "还没训练");
     if (train.state === "running") return item("train", "训练", "warn", `训练中：第 ${train.round}/${train.rounds} 轮，花费 $${train.spentUsd.toFixed(2)}`);
     if (train.state === "crashed") return item("train", "训练", "warn", `${train.at} 的训练异常退出（第 ${train.round} 轮）`);
     if (train.legacy) return item("train", "训练", "warn", `只有旧的预训练局 ${train.runs.length} 局（成功 ${okCount(train.runs)}），还没正式训练`);
@@ -471,7 +475,7 @@ async function goalStatus(appId: string, game: Game, goalId: string, manifest: J
   }
 
   const v = checklist.find((c) => c.key === "verify")!;
-  // 跑过线上回归就算已上线，阶段看最近一次回归；回归异常排在最前，提醒处理
+  // 跑过线上回归就算已上线，状态看最近一次回归；回归异常排在最前，提醒处理
   const reg = regresses[0];
   const stage =
     train?.state === "running"
@@ -556,7 +560,7 @@ export async function gameStatus(appId: string): Promise<GameStatus> {
   const unverifiedHints = sections.flatMap((x) => x.lines).filter((l) => UNVERIFIED.test(l));
   const hintLines = lines(game.hints).length;
   const goals = await Promise.all(Object.keys(game.goals).map((id) => goalStatus(appId, game, id, manifest, hintLines, unverifiedHints.length)));
-  // 游戏的阶段：取走得最远的目标
+  // 游戏的状态：取走得最远的目标
   const stage = goals.reduce((best, g) => (g.stage.order > best.order ? g.stage : best), { order: 1, text: "待摸底" });
 
   return {

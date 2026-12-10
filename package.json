@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "g": "tsx src/cli.ts",
     "start": "tsx src/main.ts",
     "verify": "tsx src/train/verify.ts",
     "regress": "tsx src/train/verify.ts --regress",

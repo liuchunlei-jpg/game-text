@@ -22,6 +22,7 @@ th,td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-alig
 th{font-weight:600;background:var(--bg);white-space:nowrap}
 th[rowspan]{vertical-align:middle}
 th .src{font:400 10.5px/1.35 Menlo,monospace;color:var(--dim);white-space:normal;margin-top:2px}
+th .cmd{font:400 11px/1.4 Menlo,monospace;color:var(--acc);margin-top:2px}
 .nm,.nowrap{white-space:nowrap}
 .who{display:block;width:max-content;margin:3px auto 0;padding:0 6px;border-radius:9px;font-size:11px;font-weight:500;line-height:17px;white-space:nowrap}
 th:not(.c) .who{margin-left:0}
@@ -72,31 +73,11 @@ ol.route{font-size:13px;margin:4px 0;padding-left:22px}
 </main>
 
 <script>
-const S = { games: [], sel: decodeURIComponent(location.hash.slice(1)) || null };
-const CHECK = [["hints","提示"],["demo","人类演示"],["train","训练"],["memory","界面库/跳转图/经验"],["route","通关路线"],["replay","回放脚本"],["status","步骤标签"],["verify","验证"]];
-/** 总览表头里每列的源数据路径（知识那几列相对 knowledge/<app>/） */
-const SRC = {
-  game: "games/<app>.yaml",
-  goal: "yaml 的 goals",
-  stage: "由各列推出",
-  hints: "games/<app>.hints.md",
-  demo: "runs/<app>/<goal>/demos/",
-  train: "runs/<app>/<goal>/train/<时间>/ control.json",
-  knowledge: "knowledge/<app>/",
-  memory: "screens · transitions · facts · manifest .json",
-  route: "<goal>/route.json",
-  replay: "<goal>/replay.json",
-  status: "<goal>/status.json",
-  verify: "knowledge/<app>/<goal>/verify.json",
-  running: "上线后的线上回归：runs/<app>/<goal>/regress/",
-};
-/** 每列由谁产出：ai AI 自动；prog 程序自动（不调用 AI）；mix AI 提建议、人审核；human 要人做 */
-const WHO = {
-  game: "human", goal: "human", stage: "prog",
-  hints: "mix", demo: "human", train: "ai",
-  memory: "ai", route: "ai", replay: "prog", status: "prog",
-  verify: "ai", running: "ai",
-};
+const S = { games: [], steps: [], sel: decodeURIComponent(location.hash.slice(1)) || null };
+/** 步骤和每一步产出的列来自 src/steps.ts（/api/status 带回来） */
+const ROW_KEYS = ["game", "goal"];
+/** 总览里打勾的列（行头 game、goal 除外），按步骤顺序 */
+const columns = () => S.steps.flatMap((st) => st.columns.filter((c) => !ROW_KEYS.includes(c.key)));
 const WHO_TEXT = { ai: "AI 自动", prog: "程序自动", mix: "AI 建议·人审", human: "人工" };
 const WHO_TIP = {
   ai: "AI 自动完成，不需要人",
@@ -104,11 +85,14 @@ const WHO_TIP = {
   mix: "AI 提建议（训练结束时写 suggested.*），人审核后合并",
   human: "需要人来做",
 };
-const who = (key) => (WHO[key] ? `<span class="who ${WHO[key]}" title="${WHO_TIP[WHO[key]]}">${WHO_TEXT[WHO[key]]}</span>` : "");
-/** 表头：名字不换行；路径可以在 / 和 · 后面换行，列才不会被撑宽 */
-const th = (name, key) => `<span class="nm">${name}</span>${who(key)}<div class="src">${esc(SRC[key] || "").replace(/\//g, "/<wbr>").replace(/ · /g, " ·<wbr> ")}</div>`;
-/** 总览里归到「知识」大表头下的列 */
-const KNOWLEDGE_COLS = ["memory", "route", "replay", "status"];
+const who = (w) => (w ? `<span class="who ${w}" title="${WHO_TIP[w]}">${WHO_TEXT[w]}</span>` : "");
+/** 列的表头：名字不换行；路径可以在 / 和 · 后面换行，列才不会被撑宽 */
+const th = (name, w, src) => `<span class="nm">${esc(name)}</span>${who(w)}<div class="src">${esc(src || "").replace(/\//g, "/<wbr>").replace(/ · /g, " ·<wbr> ")}</div>`;
+/** 步骤的表头：编号、名字、子命令 */
+const stepTh = (st) => {
+  const cmd = !st.command ? "人来做" : `g ${st.command.name}${st.command.run ? "" : "（待实现）"}`;
+  return `<span class="nm">${st.doc}. ${esc(st.name)}</span><div class="cmd">${esc(cmd)}</div>`;
+};
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const icon = (st, title) => `<span class="icon ${st}" title="${esc(title)}">${st === "ok" ? "✓" : st === "warn" ? "!" : st === "na" ? "–" : ""}</span>`;
 const badge = (stage) => `<span class="badge st${stage.order}">${esc(stage.text)}</span>`;
@@ -124,7 +108,9 @@ async function api(path, opts = {}) {
 async function refresh() {
   try {
     const s = await api("/api/status");
-    S.games = s.games;
+    // 页面每次现读，服务的代码要重启才更新：两边版本对不上时直接说
+    if (!Array.isArray(s.steps)) throw new Error("管理服务是旧版本，请重启 npm run admin");
+    S.games = s.games; S.steps = s.steps;
     document.getElementById("updated").textContent = "更新于 " + new Date().toLocaleTimeString();
     render();
   } catch (e) { document.getElementById("updated").textContent = "读取失败：" + e.message; }
@@ -146,26 +132,35 @@ function regressCell(goal) {
 
 // ───────────── 总览 ─────────────
 function renderOverview() {
-  // 知识这几列（都在 knowledge/ 下、由程序从局里生成）上面加一个大表头，其他列跨两行
-  const inK = (k) => KNOWLEDGE_COLS.includes(k);
-  const rs = (t, cls = "") => `<th rowspan="2"${cls ? ` class="${cls}"` : ""}>${t}</th>`;
-  const first = CHECK.findIndex(([k]) => inK(k));
-  const top = CHECK.map(([k, n], i) => (!inK(k) ? rs(th(n, k), "c") : i === first ? `<th colspan="${KNOWLEDGE_COLS.length}" class="c group" title="程序从局里生成，提交">${th("知识", "knowledge")}</th>` : "")).join("");
-  const sub = CHECK.filter(([k]) => inK(k)).map(([k, n]) => `<th class="c">${th(n, k)}</th>`).join("");
-  const head = `<thead><tr>${rs(th("游戏", "game"))}${rs(th("目标", "goal"))}${rs(th("阶段", "stage"))}${top}${rs(th("在跑", "running"))}</tr><tr>${sub}</tr></thead>`;
+  // 第一行是步骤（docs/add-game.md 的编号 + 子命令），第二行是这一步产出的列。
+  // 状态由各列推出，不属于哪一步，放在倒数第二：最后一步（线上回归）之前
+  const last = S.steps.length - 1;
+  const groupTh = (st) => `<th colspan="${st.columns.length}" class="c group" title="${esc(st.note)}">${stepTh(st)}</th>`;
+  const statusTh = `<th rowspan="2" class="c">${th("状态", "prog", "由各列推出")}</th>`;
+  const top = S.steps.map((st, i) => (i === last ? statusTh : "") + groupTh(st)).join("");
+  const sub = S.steps.flatMap((st) => st.columns.map((c) => `<th class="${ROW_KEYS.includes(c.key) ? "" : "c"}">${th(c.name, c.who, c.src)}</th>`)).join("");
+  const head = `<thead><tr>${top}</tr><tr>${sub}</tr></thead>`;
+  const tailKeys = S.steps[last].columns.map((c) => c.key);
+  const cols = columns().filter((c) => !tailKeys.includes(c.key));
+  const tail = columns().filter((c) => tailKeys.includes(c.key));
+  const cell = (goal, by, c) => c.key === "regress"
+    ? `<td class="small nowrap">${regressCell(goal)}</td>`
+    : `<td class="c">${by[c.key] ? icon(by[c.key].state, c.name + "：" + by[c.key].text) : ""}</td>`;
   const rows = S.games.map((g) => {
     const cls = g.appId === S.sel ? "sel" : "";
     if (!g.goals.length) {
       const why = g.orphan ? "没有 games/" + g.appId + ".yaml，只有知识或 runs/ 下的局" : g.errors.join("\n");
-      return `<tr class="${cls}" onclick="select('${esc(g.appId)}')"><td><b>${esc(g.appId)}</b></td><td class="dim">—</td><td>${badge(g.stage)}</td><td colspan="${CHECK.length}" class="dim small">${esc(why)}</td><td></td></tr>`;
+      return `<tr class="${cls}" onclick="select('${esc(g.appId)}')"><td><b>${esc(g.appId)}</b></td><td class="dim">—</td>` +
+        `<td colspan="${cols.length}" class="dim small">${esc(why)}</td><td class="c">${badge(g.stage)}</td>${tail.map(() => "<td></td>").join("")}</tr>`;
     }
     return g.goals.map((goal, i) => {
       const by = Object.fromEntries(goal.checklist.map((c) => [c.key, c]));
       return `<tr class="${cls}" onclick="select('${esc(g.appId)}')">` +
         (i === 0 ? `<td rowspan="${g.goals.length}"><b>${esc(g.appId)}</b></td>` : "") +
-        `<td><span class="nm">${esc(goal.name)}</span> <span class="dim small">${esc(goal.id)}</span></td><td>${badge(goal.stage)}</td>` +
-        CHECK.map(([k, n]) => `<td class="c">${by[k] ? icon(by[k].state, n + "：" + by[k].text) : ""}</td>`).join("") +
-        `<td class="small nowrap">${regressCell(goal)}</td></tr>`;
+        `<td><span class="nm">${esc(goal.name)}</span> <span class="dim small">${esc(goal.id)}</span></td>` +
+        cols.map((c) => cell(goal, by, c)).join("") +
+        `<td class="c">${badge(goal.stage)}</td>` +
+        tail.map((c) => cell(goal, by, c)).join("") + `</tr>`;
     }).join("");
   }).join("");
   document.getElementById("overview").innerHTML = head + `<tbody>${rows}</tbody>`;
