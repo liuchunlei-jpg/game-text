@@ -84,13 +84,14 @@ npm run admin        # 打开 http://127.0.0.1:4123
 
 ```bash
 npm run g                                   # 列出所有步骤、命令和每一步产出的列
-npm run g -- check                          # 2. 写配置：检查所有游戏的配置
+npm run g -- new foo                        # 2. 自动配置：打开游戏、联网查资料，生成初版 games/foo.yaml 和 hints.md
 npm run g -- demo arifure levelup           # 4. 人示范：在录制页上玩一局，录下来（见 docs/add-game.md 第 4 步）
 npm run g -- train arifure levelup          # 6. 训练（第一轮探索就是 AI 自己玩，不用单独摸底）
 npm run g -- verify arifure levelup --runs 3   # 8. 验证
 npm run g -- regress arifure levelup --runs 3  # 10. 线上回归
 npm run g -- run arifure levelup            # 正式跑一局（不属于某一步）
 npm run g -- knowledge arifure              # 不跑局，重新生成知识（不属于某一步）
+npm run g -- check                          # 检查所有游戏的配置（不属于某一步）
 ```
 
 参数原样传给对应的脚本（`src/steps.ts` 里的 `run`），各命令的参数见下面各节。例如：

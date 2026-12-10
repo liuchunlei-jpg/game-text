@@ -152,9 +152,10 @@ export interface Backend {
 
 /**
  * 用本机 Claude Code 的无头模式（claude -p）调用，走已登录的订阅账号，不需要 API Key。
- * 每次都是独立的一次调用，不累积对话。
+ * 每次都是独立的一次调用，不累积对话。默认不给任何工具；opts.tools 开放内置工具（比如自动配置时联网查资料用的 WebSearch、WebFetch）。
  */
-export function cliBackend(config: Config): Backend {
+export function cliBackend(config: Pick<Config, "model">, opts: { tools?: string[] } = {}): Backend {
+  const tools = opts.tools ?? [];
   return {
     name: "cli",
     call: ({ system, text, png, schema }) =>
@@ -167,7 +168,9 @@ export function cliBackend(config: Config): Backend {
           "--verbose",
           "--model", config.model.name,
           "--effort", config.model.effort,
-          "--tools", "",
+          "--tools", tools.join(","),
+          // -p 模式下需要授权的工具（联网搜索）不预先允许就会被拒
+          ...(tools.length ? ["--allowedTools", tools.join(",")] : []),
           "--strict-mcp-config",
           "--no-session-persistence",
           "--system-prompt", system,

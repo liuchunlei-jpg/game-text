@@ -1,7 +1,8 @@
 /**
  * 存储路径，按生命周期分三处：
  *
- * games/                     人写的，提交
+ * games/                     配置，提交：npm run g -- new 生成初版（src/new-game.ts），人验收、修改
+ *   _template.yaml           新游戏 yaml 的模板
  *   <appId>.yaml             测什么：网址、目标、成功条件、上限
  *   <appId>.hints.md         怎么玩：给 AI 的提示，带来源
  *
@@ -10,6 +11,7 @@
  *   suggestions.md  suggested.yaml  suggested.hints.md
  *   <goalId>/route.json  replay.json  status.json  verify.json
  *
+ * runs/<appId>/new/<时间>/   自动配置（new）的过程记录，不提交：打开游戏的截图、查到的资料
  * runs/<appId>/<goalId>/     原始局，不提交（大）
  *   demos/<时间>-run/        人类演示：程序永远不自动删
  *   train/<时间>/            一次训练（src/train/）：控制、迭代、验证都在这里
@@ -32,6 +34,10 @@ export const RUNS_DIR = join(ROOT_DIR, "runs");
 
 export const gameYamlPath = (appId: string) => join(GAMES_DIR, `${appId}.yaml`);
 export const gameHintsPath = (appId: string) => join(GAMES_DIR, `${appId}.hints.md`);
+/** 新游戏 yaml 的模板 */
+export const gameTemplatePath = join(GAMES_DIR, "_template.yaml");
+/** 一次自动配置（new）的过程记录 */
+export const newGameDir = (appId: string, ts: string) => join(RUNS_DIR, appId, "new", ts);
 
 /** 游戏共用的知识 */
 export const knowledgeDir = (appId: string) => join(KNOWLEDGE_DIR, appId);

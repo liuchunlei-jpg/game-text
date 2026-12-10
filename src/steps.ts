@@ -3,7 +3,7 @@
  *
  * 每一步一个子命令（npm run g -- <命令>，见 cli.ts），产出管理页面总览里的几列：
  * 总览的表头按步骤分组，每组下面是这一步产出的列。命令、表头、文档都以这张表为准。
- * 第 1 步（准备）、第 3 步（查攻略）、第 7 步（审核配置建议）、第 9 步（提交）不产出列，不在表里。
+ * 第 1 步（准备）、第 3 步（查攻略，已并入第 2 步的 new）、第 7 步（审核配置建议）、第 9 步（提交）不产出列，不在表里。
  * 不单独摸底：训练第一轮的探索就是 AI 不回放、自己玩。
  */
 
@@ -41,12 +41,12 @@ export interface Step {
 export const STEPS: Step[] = [
   {
     doc: 2,
-    name: "写配置",
-    command: { name: "check", usage: "", run: ["src/check-games.ts"] },
-    note: "人写 games/<app>.yaml；check 检查所有游戏的配置",
+    name: "自动配置",
+    command: { name: "new", usage: "<app> [--force]", run: ["src/new-game.ts"] },
+    note: "人给游戏 ID；程序打开游戏测横竖屏，AI 联网查官网、攻略，生成初版 games/<app>.yaml 和 hints.md（提示都标「未验证」）",
     columns: [
-      { key: "game", name: "游戏", who: "human", src: "games/<app>.yaml" },
-      { key: "goal", name: "目标", who: "human", src: "yaml 的 goals" },
+      { key: "game", name: "游戏", who: "mix", src: "games/<app>.yaml" },
+      { key: "goal", name: "目标", who: "mix", src: "yaml 的 goals（来自 games/_template.yaml）" },
     ],
   },
   {
@@ -94,11 +94,13 @@ export const STEPS: Step[] = [
 
 /** 不属于某一步、但常用的命令 */
 export const TOOLS: Command[] = [
+  { name: "check", usage: "", run: ["src/check-games.ts"] },
   { name: "run", usage: "<app> <goal>", run: ["src/main.ts"] },
   { name: "knowledge", usage: "<app> [--replay-only | --suggest-only]", run: ["src/build-knowledge.ts"] },
 ];
 
 export const TOOL_TEXT: Record<string, string> = {
+  check: "检查所有游戏的配置（改了 yaml、hints.md 之后）",
   run: "正式跑一局（有回放脚本就回放）",
   knowledge: "不跑局，用现有的局重新生成知识",
 };

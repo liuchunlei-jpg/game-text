@@ -2,20 +2,20 @@
 
 > 依据 hotd、kusuriya 的接入过程整理（2026-12-10）。命令和字段的完整说明见 [README.md](../README.md)。
 
-新增游戏不改 `src/`，只新增三样东西：配置 `games/<appId>.yaml`、提示 `games/<appId>.hints.md`（人写），知识目录 `knowledge/<appId>/`（程序生成）。跑出来的原始局在 `runs/<appId>/`，不提交。下文以 appId = `foo` 为例。
+新增游戏不改 `src/`，只新增三样东西：配置 `games/<appId>.yaml`、提示 `games/<appId>.hints.md`（`new` 生成初版，人验收、修改），知识目录 `knowledge/<appId>/`（程序生成）。跑出来的原始局在 `runs/<appId>/`，不提交。下文以 appId = `foo` 为例。
 
 下面的每一步都用命令行做，有命令的步骤统一是 `npm run g -- <命令>`（不带命令时列出所有步骤）。步骤、命令和管理页面总览的表头是同一张表（`src/steps.ts`）：
 
 | 步骤 | 命令 | 管理页面里产出的列 |
 |---|---|---|
-| 2. 写配置 | `check` | 游戏、目标 |
+| 2. 自动配置 | `new <app>` | 游戏、目标 |
 | 4. 人示范 | `demo <app> <goal>` | 人类演示 |
 | 5. 写提示 | 人来做 | 提示 |
 | 6. 训练 | `train <app> <goal>` | 训练、界面库/跳转图/经验、通关路线、回放脚本、步骤标签 |
 | 8. 验证 | `verify <app> <goal>` | 验证 |
 | 10. 线上回归 | `regress <app> <goal>` | 在跑 |
 
-第 1、3、7、9 步不产出列。不单独摸底：训练第一轮的探索就是 AI 不回放、自己玩。不属于某一步的命令：`run`（正式跑一局）、`knowledge`（不跑局，重新生成知识）。
+第 1、3、7、9 步不产出列（第 3 步查攻略已并入第 2 步）。不单独摸底：训练第一轮的探索就是 AI 不回放、自己玩。不属于某一步的命令：`check`（检查配置）、`run`（正式跑一局）、`knowledge`（不跑局，重新生成知识）。
 
 管理页面（`npm run admin`）暂时只展示现状：每款游戏走到哪一步、还缺什么，以及各类报告；不能在页面上启动任务或改文件。
 
@@ -26,60 +26,39 @@
 - 默认模型通过 Claude Code 订阅调用；如需 DeepSeek，在 `.env` 配置 `DEEPSEEK_API_KEY`，并在游戏 yaml 设置 `model.backend: deepseek`、`model.name: deepseek-flash`
 - `npm install`
 
-## 2. 写配置 `games/foo.yaml`
+## 2. 自动配置
 
-文件名必须等于 `appId`。最快的办法是复制 `games/hotd.yaml`，改下面几处：
-
-```yaml
-# yaml-language-server: $schema=./schema.json
-appId: foo
-url: https://h5.stg.g123.jp/game/foo
-
-browser:
-  # 截图放大 2 倍：引导手指、小字在 1 倍时看不清（arifure、hotd 都是这样）
-  scale: 2
-  # orientation: landscape   # 横屏游戏才写，默认竖屏 375×667
-
-safety:
-  blockKeywords: [購入, 課金, チャージ, ¥, 円, ショップ]
-
-
-goals:
-  levelup:
-    name: 升级
-    text: |
-      尽量推进主线剧情和新手引导，把角色升到 2 级。
-    success:
-      levelGte: 2
-
-  tracking:
-    # 打点校验全流程：steps 照抄 hotd.yaml
-    ...
+```bash
+npm run g -- new foo
 ```
 
-写法约定：
+只要给游戏 ID，一般两三分钟：
+
+1. **打开游戏**（不调用 AI）：按模板用新账号打开 `https://h5.stg.g123.jp/game/foo`，读页面标题（游戏名），按游戏画布的尺寸判断横竖屏，截一张图
+2. **查资料**（一次 AI 调用，联网，走 Claude Code 订阅，和游戏 yaml 里配的模型无关）：确认日文正式名称，查官网、G123 介绍、攻略，整理玩法类型和提示候选，每条带出处
+3. **生成配置**：
+   - `games/foo.yaml` 按 [games/_template.yaml](../games/_template.yaml) 生成：目标（`levelup`、`tracking`）、安全守卫、`scale: 2` 各游戏都一样；横屏时加 `orientation: landscape`。顶部注释写正式名称和玩法类型
+   - `games/foo.hints.md`：查到的提示都标「（未验证）」，资料列表写在小节开头，每条的出处写在下一行的 `<!-- 出处 [n] -->`（只给人看）
+4. **校验**：和 `check` 一样，有错误就不写 `games/`，生成的文件留在过程记录里
+
+过程记录（截图 `probe.png`、AI 查到的原始结果 `research.json`）在 `runs/foo/new/<时间>/`，不提交。
+
+- 已有 `games/foo.yaml` 时不覆盖；要重新生成加 `--force`
+- `--no-probe` 不打开游戏，`--no-research` 不查资料（hints 只有标题）
+- 所有新游戏共用的目标、守卫要改，改 `games/_template.yaml`；只影响以后新建的游戏
+- 要用 DeepSeek 跑局，在生成的 yaml 里加 `model: { backend: deepseek, name: deepseek-flash }`
+
+生成后看一眼：横竖屏对不对（测不出来时会提示确认）；提示里有没有明显不对的；查不到资料的游戏（攻略很少）提示可能是空的，靠第 4 步演示补。改了 yaml、hints 之后运行 `npm run g -- check`，它会检查拼错的键、和默认值重复的字段，报错带行号。
+
+写法约定（人改配置时）：
 
 - `text` 只写这个目标 / 这一步要达成什么；按引导走、领奖励、不付费这些通用规矩已经在 system 提示词里，不要重复
 - 和默认值一样的字段不写。`limits` 先不写（默认 300 步、$15、60 分钟），等第 7 步按训练给出的建议收紧
 - 注释只写这款游戏特有的原因
 
-写完运行：
+## 3. 查攻略（已并入第 2 步）
 
-```bash
-npm run g -- check
-```
-
-它会检查拼错的键、和默认值重复的字段，报错带行号。提示另外写在 `games/foo.hints.md`，第 5 步再写；现在可以先建一个只有标题的文件。
-
-## 3. 先上网查攻略
-
-先确认游戏的日文正式名称，再搜索官方介绍、官方指南和可信的玩家攻略。优先看官方来源；社区攻略可用来补充具体玩法。记录来源 URL 和查阅日期，重点整理：
-
-- 主线、新手引导和升级的大致流程
-- 战斗是否自动、是否需要手动点击或选择技能
-- 升级、领奖励等目标可能涉及的界面和操作
-
-把攻略里有用的信息记作待验证的 hints 候选，不要照抄攻略或把未经验证的内容当成事实；后续在训练的探索局里核实。
+`new` 已经查过资料。查到的不够、或者拿不准时再人工补查：优先官方来源，社区攻略用来补充具体玩法，记录来源 URL 和查阅日期。查到的写进 hints.md，标「（未验证）」，在演示、训练的局里核实。
 
 ## 4. 人示范一局
 
