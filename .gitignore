@@ -3,3 +3,6 @@ runs/
 node_modules/
 .env
 temp/
+
+# Playwright MCP 的控制台日志、页面快照
+.playwright-mcp/

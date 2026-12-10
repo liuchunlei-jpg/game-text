@@ -1,14 +1,16 @@
 /**
- * 验证和自测：用当前知识（只读）跑一个目标 N 局，汇总成报告。
+ * 验证、自测、线上回归：用当前知识（只读）跑一个目标 N 局，汇总成报告。
  *   验证：回答"goal 完成了没有"，是上线依据。训练最后一步，也可以单独跑（npm run verify）。
  *   自测：训练每一轮提炼之后，开着回放跑几局，按步骤判定掌握了没有（judgeSteps）。
+ *   线上回归：上线后反复跑，确认目标仍然能完成（npm run regress）。跑法和验证相同；只留局和报告，不改任何东西。
  *
  * 用法：
  *   npx tsx src/train/verify.ts <appId> <goalId> [--runs N] [--max-steps N] [--max-cost USD]
+ *   npx tsx src/train/verify.ts --regress <appId> <goalId> [--runs N] ...   线上回归
  *   npx tsx src/train/verify.ts --report <验证目录>      只重新生成报告（不跑局）
  *
  * 单独跑的验证在 runs/<appId>/<goalId>/sessions/<时间>-verify/，训练的验证在 train/<时间>/verify/，
- * 自测在 train/<时间>/round-<n>/selftest/（都不提交）：
+ * 自测在 train/<时间>/round-<n>/selftest/，线上回归在 regress/<时间>/（都不提交）：
  *   <时间>-run/     每一局（和 npm start 的局一样，有自己的 report.html）
  *   summary.json    机器可读的汇总
  *   report.html     报告：结论 → 异常提示 → 每一步 → 每一局
@@ -40,7 +42,11 @@ export type StepState = StepLabel | "learning";
 export const LABEL_TEXT: Record<StepState, string> = { replayable: "可回放", "needs-ai": "需要 AI", unlearned: "未掌握", learning: "学习中" };
 
 /** 跑局的用途（main.ts --purpose） */
-export type Purpose = "explore" | "selftest" | "verify";
+export type Purpose = "explore" | "selftest" | "verify" | "regress";
+
+/** 成批跑局的用途：验证、自测、线上回归 */
+export type BatchPurpose = "verify" | "selftest" | "regress";
+export const BATCH_TEXT: Record<BatchPurpose, string> = { verify: "验证", selftest: "自测", regress: "线上回归" };
 
 export interface StepDef {
   id: string;
@@ -88,8 +94,8 @@ export interface Alert {
 }
 
 export interface VerifySummary {
-  /** 验证还是自测（早期的汇总没有这个字段，是验证） */
-  purpose?: "verify" | "selftest";
+  /** 验证、自测还是线上回归（早期的汇总没有这个字段，是验证） */
+  purpose?: BatchPurpose;
   appId: string;
   goalId: string;
   goalName: string;
@@ -212,7 +218,7 @@ function findAlerts(runs: RunSummary[], steps: StepDef[]): Alert[] {
   return alerts;
 }
 
-/** 验证目录在 runs/<appId>/<goalId>/ 下（sessions/<时间>-verify、train/<时间>/verify 等）：局都没写出 run.json 时从路径取 appId、goalId */
+/** 验证目录在 runs/<appId>/<goalId>/ 下（sessions/<时间>-verify、train/<时间>/verify、regress/<时间> 等）：局都没写出 run.json 时从路径取 appId、goalId */
 function idsFromPath(verifyDir: string): { appId: string; goalId: string } {
   const rel = relative(RUNS_DIR, resolve(verifyDir));
   const [appId, goalId] = rel.split(sep);
@@ -220,7 +226,7 @@ function idsFromPath(verifyDir: string): { appId: string; goalId: string } {
   return { appId, goalId };
 }
 
-export async function summarize(verifyDir: string, planned: number | null, purpose: "verify" | "selftest" = "verify"): Promise<VerifySummary> {
+export async function summarize(verifyDir: string, planned: number | null, purpose: BatchPurpose = "verify"): Promise<VerifySummary> {
   const dirs = await runDirsIn(verifyDir);
   const raws = await Promise.all(dirs.map((d) => readJson(join(verifyDir, d, "run.json"))));
   const first = raws.find((r) => r?.appId && r?.goalId) ?? { ...idsFromPath(verifyDir) };
@@ -281,7 +287,7 @@ function cell(s: StepRun, d: StepDef): string {
 
 export function renderReport(v: VerifySummary): string {
   const { done, passed, total } = v.verdict;
-  const what = v.purpose === "selftest" ? "自测" : "验证";
+  const what = BATCH_TEXT[v.purpose ?? "verify"];
   const verdict = done ? `完成` : `未完成`;
   const ratio = total > 1 || !done ? `（${passed}/${total} 局完成）` : "";
   const notes: string[] = [];
@@ -394,8 +400,8 @@ ${runCards || '<p class="dim">没有局。</p>'}
 `;
 }
 
-/** 写 summary.json、report.html；验证的还要另存 knowledge/<appId>/<goalId>/verify.json */
-export async function writeVerifyReport(verifyDir: string, planned: number | null, purpose: "verify" | "selftest" = "verify"): Promise<VerifySummary> {
+/** 写 summary.json、report.html；验证的另存 knowledge/<appId>/<goalId>/verify.json（自测、线上回归不存） */
+export async function writeVerifyReport(verifyDir: string, planned: number | null, purpose: BatchPurpose = "verify"): Promise<VerifySummary> {
   const v = await summarize(verifyDir, planned, purpose);
   await writeFile(join(verifyDir, "summary.json"), JSON.stringify(v, null, 2) + "\n");
   await writeFile(join(verifyDir, "report.html"), renderReport(v));
@@ -465,23 +471,27 @@ async function main() {
       "max-steps": { type: "string" },
       "max-cost": { type: "string" },
       report: { type: "string" },
+      regress: { type: "boolean", default: false },
     },
   });
   if (values.report) {
     const dir = resolve(values.report);
     const prev = await readJson(join(dir, "summary.json"));
-    const v = await writeVerifyReport(dir, prev?.planned ?? null);
+    const v = await writeVerifyReport(dir, prev?.planned ?? null, prev?.purpose ?? "verify");
     printResult(dir, v);
     return;
   }
   const [appId, goalId] = positionals;
   const n = Number(values.runs);
   if (!appId || !goalId || !Number.isInteger(n) || n < 1) {
-    console.error("用法：npx tsx src/train/verify.ts <appId> <goalId> [--runs N] [--max-steps N] [--max-cost USD]\n      npx tsx src/train/verify.ts --report <验证目录>");
+    console.error(
+      "用法：npx tsx src/train/verify.ts [--regress] <appId> <goalId> [--runs N] [--max-steps N] [--max-cost USD]\n      npx tsx src/train/verify.ts --report <验证目录>",
+    );
     process.exit(1);
   }
   await loadConfig(appId, goalId); // 先校验配置和 goalId
-  const dir = join(runsDir(appId, goalId, "sessions"), `${timestamp()}-verify`);
+  const purpose: BatchPurpose = values.regress ? "regress" : "verify";
+  const dir = purpose === "regress" ? join(runsDir(appId, goalId, "regress"), timestamp()) : join(runsDir(appId, goalId, "sessions"), `${timestamp()}-verify`);
   await mkdir(dir, { recursive: true });
   const extra: string[] = [];
   if (values["max-steps"]) extra.push("--max-steps", values["max-steps"]);
@@ -493,7 +503,7 @@ async function main() {
     stop = true;
     console.log("\n收到 Ctrl+C：这一局收尾后不再跑后面的局（再按一次立即退出）");
   });
-  const v = await playBatch(appId, goalId, dir, n, "verify", extra, () => stop);
+  const v = await playBatch(appId, goalId, dir, n, purpose, extra, () => stop);
   if (!v) {
     console.error(`没有跑出任何一局：${dir}`);
     process.exit(1);
@@ -507,13 +517,13 @@ export async function playBatch(
   goalId: string,
   dir: string,
   n: number,
-  purpose: "verify" | "selftest",
+  purpose: BatchPurpose,
   extra: string[],
   stopped: () => boolean,
   onRun?: (runDir: string) => void | Promise<void>,
 ): Promise<VerifySummary | null> {
   await mkdir(dir, { recursive: true });
-  const what = purpose === "selftest" ? "自测" : "验证";
+  const what = BATCH_TEXT[purpose];
   for (let i = 1; i <= n && !stopped(); i++) {
     console.log(`\n━━ ${what}第 ${i}/${n} 局 ━━`);
     const before = new Set(await runDirsIn(dir));
@@ -528,7 +538,7 @@ export async function playBatch(
 
 export function printResult(dir: string, v: VerifySummary): void {
   const { done, passed, total } = v.verdict;
-  const what = v.purpose === "selftest" ? "自测" : "验证";
+  const what = BATCH_TEXT[v.purpose ?? "verify"];
   console.log(`\n━━ ${what}结果：${done ? "完成" : "未完成"}（${passed}/${total} 局完成）━━`);
   for (const [i, d] of v.steps.entries()) {
     const ok = v.runs.filter((r) => r.goalSteps[i].ok).length;

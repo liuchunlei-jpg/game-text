@@ -5,6 +5,7 @@
  * 配置 → 提示 → 人类演示 → 训练 → 界面库/跳转图/经验 → 路线 → 回放 → 步骤标签 → 验证。
  * 训练读 runs/<appId>/<goalId>/train/<时间>/control.json（进程还在不在也看）。
  * 验证以提交的 knowledge/<appId>/<goalId>/verify.json 为准；runs/ 只在本机，有就列出来。
+ * 线上回归（上线后）读 runs/<appId>/<goalId>/regress/<时间>/summary.json：只留记录和报告，不写 knowledge/。
  * 只读文件，不改任何东西。
  */
 import { existsSync } from "node:fs";
@@ -62,6 +63,22 @@ export interface VerifyInfo {
   steps: Record<string, { ok: number; total: number }>;
 }
 
+/** 一次线上回归 */
+export interface RegressInfo {
+  /** regress/<时间> */
+  dir: string;
+  path: string;
+  at: string;
+  done: boolean;
+  passed: number;
+  total: number;
+  alerts: number;
+  knowledge: string | null;
+  minutes: number;
+  llmCalls: number;
+  costUsd: number;
+}
+
 /** 一次训练（control.json） */
 export interface TrainInfo {
   dir: string;
@@ -107,6 +124,8 @@ export interface GoalStatus {
   trains: TrainInfo[];
   sessions: RunInfo[];
   verifies: VerifyInfo[];
+  /** 线上回归，新的在前 */
+  regresses: RegressInfo[];
   route: string[] | null;
   replayBuiltAt: string | null;
   hasStatus: boolean;
@@ -252,6 +271,31 @@ async function readVerifies(appId: string, goalId: string, published: Json | nul
   return out.sort((a, b) => (a.at < b.at ? 1 : -1));
 }
 
+/** runs/<appId>/<goalId>/regress/<时间>/summary.json，新的在前 */
+async function readRegresses(appId: string, goalId: string): Promise<RegressInfo[]> {
+  const root = runsDir(appId, goalId, "regress");
+  const out: RegressInfo[] = [];
+  for (const name of await listDirs(root)) {
+    const s = await readJson(join(root, name, "summary.json"));
+    if (!s) continue;
+    const sum = (k: string) => Math.round((s.runs ?? []).reduce((n: number, r: Json) => n + (r[k] ?? 0), 0) * 100) / 100;
+    out.push({
+      dir: `regress/${name}`,
+      path: relative(ROOT_DIR, join(root, name)),
+      at: dirTime(name),
+      done: !!s.verdict?.done,
+      passed: s.verdict?.passed ?? 0,
+      total: s.verdict?.total ?? 0,
+      alerts: (s.alerts ?? []).length,
+      knowledge: s.knowledge ?? null,
+      minutes: sum("minutes"),
+      llmCalls: sum("llmCalls"),
+      costUsd: sum("costUsd"),
+    });
+  }
+  return out;
+}
+
 function pidAlive(pid: number): boolean {
   if (!pid) return false;
   try {
@@ -314,11 +358,12 @@ async function goalStatus(appId: string, game: Game, goalId: string, manifest: J
   const g = game.goals[goalId];
   const kDir = goalKnowledgeDir(appId, goalId);
   const published = await readJson(join(kDir, "verify.json"));
-  const [demos, trains, sessions, verifies] = await Promise.all([
+  const [demos, trains, sessions, verifies, regresses] = await Promise.all([
     readRuns(runsDir(appId, goalId, "demos")),
     readTrains(appId, goalId),
     readRuns(runsDir(appId, goalId, "sessions")),
     readVerifies(appId, goalId, published),
+    readRegresses(appId, goalId),
   ]);
   const trainRuns = trains.flatMap((t) => t.runs);
   const route = await readJson(join(kDir, "route.json"));
@@ -426,9 +471,15 @@ async function goalStatus(appId: string, game: Game, goalId: string, manifest: J
   }
 
   const v = checklist.find((c) => c.key === "verify")!;
+  // 跑过线上回归就算已上线，阶段看最近一次回归；回归异常排在最前，提醒处理
+  const reg = regresses[0];
   const stage =
     train?.state === "running"
       ? { order: 4, text: "训练中" }
+      : reg
+        ? reg.done && !reg.alerts
+          ? { order: 8, text: "线上正常" }
+          : { order: 9, text: reg.done ? "线上有异常" : "线上回归失败" }
       : v.state === "ok"
         ? { order: 7, text: "可上线" }
         : latestVerify
@@ -450,6 +501,7 @@ async function goalStatus(appId: string, game: Game, goalId: string, manifest: J
     trains,
     sessions,
     verifies,
+    regresses,
     route: route?.steps ?? null,
     replayBuiltAt: replay?.builtAt ?? null,
     hasStatus: !!status,

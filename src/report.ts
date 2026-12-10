@@ -44,6 +44,7 @@ const PURPOSE: Record<string, string> = {
   explore: "训练 · 探索",
   selftest: "训练 · 自测",
   verify: "验证",
+  regress: "线上回归",
 };
 
 const esc = (v: unknown) =>

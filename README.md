@@ -70,15 +70,13 @@ npm install
 npm run admin        # 打开 http://127.0.0.1:4123
 ```
 
-本地常驻服务（只监听本机），每次刷新都现读 `games/`、`knowledge/`、`runs/`：
+本地常驻服务（只监听本机），每次刷新都现读 `games/`、`knowledge/`、`runs/`。**暂时只展示现状，不做任何写的动作**：不启动任务、不改文件；跑局、训练、验证、改配置都用下面的命令。
 
 - 总览：每款游戏每个目标走到哪个阶段，上线要有的东西（提示、人类演示、训练、界面库、路线、回放、步骤标签、验证）哪些有、哪些缺
+- 总览最后一列「在跑」：代表上线后实际的线上回归过程。显示最近一次线上回归的结果（读 `runs/<appId>/<goalId>/regress/`）。跑过线上回归的目标，阶段变成「线上正常」，失败或有异常时是「线上回归失败」「线上有异常」
 - 详情：配置、hints（待确认的高亮）、每一步有没有走通过 / 有没有回放 / 标签 / 最近验证结果，训练、验证报告和各类局的链接
-- 操作：AI 摸底、正式跑一局、训练、重新生成知识、验证 3 局、检查配置，实时看日志，可以停止（照常收尾）；编辑 yaml 和提示（保存前两个文件一起校验，有错不写入）；新增游戏
 
-在终端里用 `npm run train` 启动的训练，页面上也看得到进度（读 `control.json`），但停止要回到那个终端按 Ctrl+C。
-
-关掉管理页面（Ctrl+C）时，还在跑的任务会收到停止通知，照常收尾。
+在终端里用 `npm run train` 启动的训练，页面上看得到进度（读 `control.json`）；停止要回到那个终端按 Ctrl+C。
 
 ## 命令
 
@@ -89,13 +87,14 @@ npm run knowledge -- arifure --replay-only  # 本地：只重新生成回放脚�
 npm run knowledge -- arifure --suggest-only # 本地：只重新生成配置修改建议（一次 AI 调用，其他知识不变）
 npm start -- arifure levelup             # 线上：自动玩一局，跨局知识只读
 npm run verify -- arifure levelup --runs 3  # 线上：验证，跑 N 局（默认 1）→ 最终报告
+npm run regress -- arifure levelup --runs 3 # 上线后：线上回归，跑法同验证，只留记录和报告
 ```
 
 存储按生命周期分三处（见下面的「目录」和 `src/paths.ts`）：人写的 `games/`、程序生成的 `knowledge/`（这两处提交），原始局 `runs/`（截图大，不提交）。
 
 - 跨局知识：`knowledge/<appId>/` 下是游戏本身的知识（界面库、跳转图、经验），所有目标共用；
   `knowledge/<appId>/<goalId>/` 下是这个目标自己的：通关路线 `route.json`、回放脚本 `replay.json`、步骤标签 `status.json`、最近一次验证 `verify.json`
-- 原始局：`runs/<appId>/<goalId>/` 下分 `demos/`（人类演示）、`train/<时间>/`（每次训练的控制、探索局、自测局、验证）、`sessions/`（摸底、正式运行、单独跑的验证）
+- 原始局：`runs/<appId>/<goalId>/` 下分 `demos/`（人类演示）、`train/<时间>/`（每次训练的控制、探索局、自测局、验证）、`sessions/`（摸底、正式运行、单独跑的验证）、`regress/<时间>/`（每次线上回归）
 
 ### npm start：自动玩
 
@@ -137,6 +136,13 @@ npm run verify -- arifure levelup --runs 3  # 线上：验证，跑 N 局（默�
 - **每一局**：每一步的结果、用量、看到的平台上报
 
 步骤标签来自 `knowledge/<appId>/<goalId>/status.json`（训练生成，见下面的 `npm run train`）：标成"需要 AI"的步骤调用 AI 不算异常。
+
+### npm run regress：线上回归
+
+上线后反复跑，确认目标仍然能完成。跑法、结论、异常提示和报告都和验证一样，区别是**只留记录和报告，不改任何东西**：
+
+- 每次回归的局、`summary.json`、`report.html` 在 `runs/<appId>/<goalId>/regress/<时间>/`（不提交）
+- 不写 `knowledge/`（不更新 `verify.json`），也不改 `games/`；发现问题由人决定要不要回去补提示、重新训练
 没有这个文件时所有步骤都按"可回放"处理。参数：`--max-steps`、`--max-cost` 传给每一局；`--report <验证目录>` 只重新生成报告。
 按 Ctrl+C 当前这一局照常收尾，不再跑后面的局，照常写报告。
 
@@ -213,6 +219,7 @@ runs/<appId>/<goalId>/ 原始局（截图大，不提交）
   demos/               人类演示，程序从不删除
   train/<时间>/        一次训练：control.json、round-<n>/explore/、round-<n>/selftest/、verify/、report.html
   sessions/            摸底、正式运行的局，单独跑的验证 <时间>-verify/
+  regress/<时间>/      一次线上回归：每一局、summary.json、report.html（只留记录，不改任何东西）
 src/
   main.ts              主循环
   config.ts            游戏配置的 schema、读配置（报错带行号），按 goalId / 步骤展开

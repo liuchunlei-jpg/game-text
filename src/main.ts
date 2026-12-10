@@ -12,7 +12,7 @@
  *   --no-knowledge            不用跨局知识（knowledge/<appId>/），用来对比；也不回放
  *   --no-replay               不按回放脚本（knowledge/<appId>/<goalId>/replay.json）执行，每步都问 AI，用来对比
  *   --purpose <用途>          online（默认，正式运行）；训练传入 explore（探索：不回放，除非 --replay-steps）、
- *                             selftest（自测）、verify（验证），只影响回放和 run.json 里记的用途
+ *                             selftest（自测）、verify（验证）、regress（线上回归），只影响回放和 run.json 里记的用途
  *   --replay-steps <id,id>    探索时只回放这些步骤（训练里已掌握的），其余步骤每步都问 AI
  *   --out <目录>              这一局的目录建在这个目录下（训练、验证传入）
  *
@@ -112,7 +112,7 @@ async function main() {
   const [appId, goalId] = positionals;
   if (!appId || !goalId) {
     console.error(
-      "用法：npx tsx src/main.ts <appId> <goalId> [--max-steps N] [--max-cost USD] [--profile dir] [--keep] [--no-knowledge] [--no-replay] [--purpose online|explore|selftest|verify] [--replay-steps id,id] [--out 目录]",
+      "用法：npx tsx src/main.ts <appId> <goalId> [--max-steps N] [--max-cost USD] [--profile dir] [--keep] [--no-knowledge] [--no-replay] [--purpose online|explore|selftest|verify|regress] [--replay-steps id,id] [--out 目录]",
     );
     process.exit(1);
   }
@@ -125,8 +125,8 @@ async function main() {
 
   const backend = makeBackend(config);
   const purpose = values.purpose as string;
-  if (!["online", "explore", "selftest", "verify"].includes(purpose)) {
-    console.error(`--purpose 只能是 online、explore、selftest、verify：${purpose}`);
+  if (!["online", "explore", "selftest", "verify", "regress"].includes(purpose)) {
+    console.error(`--purpose 只能是 online、explore、selftest、verify、regress：${purpose}`);
     process.exit(1);
   }
   /** 探索时只回放这些步骤；null：按用途决定（探索不回放，其他都回放） */

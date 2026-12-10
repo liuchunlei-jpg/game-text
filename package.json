@@ -5,6 +5,7 @@
   "scripts": {
     "start": "tsx src/main.ts",
     "verify": "tsx src/train/verify.ts",
+    "regress": "tsx src/train/verify.ts --regress",
     "train": "tsx src/train/control.ts",
     "knowledge": "tsx src/build-knowledge.ts",
     "report": "tsx src/report.ts",
