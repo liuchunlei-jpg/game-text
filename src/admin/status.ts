@@ -5,7 +5,8 @@
  * 按 steps.ts 的步骤顺序：人类演示 → 提示 → 训练（界面库/跳转图/经验、路线、回放、步骤标签）→ 验证；线上回归另外列。
  * 训练读 runs/<appId>/<goalId>/train/<时间>/control.json（进程还在不在也看）。
  * 验证以提交的 knowledge/<appId>/<goalId>/verify.json 为准；runs/ 只在本机，有就列出来。
- * 线上回归（上线后）读 runs/<appId>/<goalId>/regress/<时间>/summary.json：只留记录和报告，不写 knowledge/。
+ * 线上回归 = 上线（发布了 verify.json）之后的 play：读 runs/<appId>/<goalId>/play/<时间>/summary.json（以前的 regress/<时间>/ 也读），
+ * 只留记录和报告，不写 knowledge/。上线前的 play 只算普通的局。
  * 只读文件，不改任何东西。
  */
 import { existsSync } from "node:fs";
@@ -271,29 +272,31 @@ async function readVerifies(appId: string, goalId: string, published: Json | nul
   return out.sort((a, b) => (a.at < b.at ? 1 : -1));
 }
 
-/** runs/<appId>/<goalId>/regress/<时间>/summary.json，新的在前 */
+/** runs/<appId>/<goalId>/play/<时间>/、以前的 regress/<时间>/ 的 summary.json，新的在前 */
 async function readRegresses(appId: string, goalId: string): Promise<RegressInfo[]> {
-  const root = runsDir(appId, goalId, "regress");
   const out: RegressInfo[] = [];
-  for (const name of await listDirs(root)) {
-    const s = await readJson(join(root, name, "summary.json"));
-    if (!s) continue;
-    const sum = (k: string) => Math.round((s.runs ?? []).reduce((n: number, r: Json) => n + (r[k] ?? 0), 0) * 100) / 100;
-    out.push({
-      dir: `regress/${name}`,
-      path: relative(ROOT_DIR, join(root, name)),
-      at: dirTime(name),
-      done: !!s.verdict?.done,
-      passed: s.verdict?.passed ?? 0,
-      total: s.verdict?.total ?? 0,
-      alerts: (s.alerts ?? []).length,
-      knowledge: s.knowledge ?? null,
-      minutes: sum("minutes"),
-      llmCalls: sum("llmCalls"),
-      costUsd: sum("costUsd"),
-    });
+  for (const kind of ["play", "regress"] as const) {
+    const root = runsDir(appId, goalId, kind);
+    for (const name of await listDirs(root)) {
+      const s = await readJson(join(root, name, "summary.json"));
+      if (!s) continue;
+      const sum = (k: string) => Math.round((s.runs ?? []).reduce((n: number, r: Json) => n + (r[k] ?? 0), 0) * 100) / 100;
+      out.push({
+        dir: `${kind}/${name}`,
+        path: relative(ROOT_DIR, join(root, name)),
+        at: dirTime(name),
+        done: !!s.verdict?.done,
+        passed: s.verdict?.passed ?? 0,
+        total: s.verdict?.total ?? 0,
+        alerts: (s.alerts ?? []).length,
+        knowledge: s.knowledge ?? null,
+        minutes: sum("minutes"),
+        llmCalls: sum("llmCalls"),
+        costUsd: sum("costUsd"),
+      });
+    }
   }
-  return out;
+  return out.sort((a, b) => (a.at < b.at ? 1 : -1));
 }
 
 function pidAlive(pid: number): boolean {
@@ -365,12 +368,17 @@ async function goalStatus(appId: string, game: Game, goalId: string, manifest: J
     readVerifies(appId, goalId, published),
     readRegresses(appId, goalId),
   ]);
+  // play 的局（上线前的也算）参与"有没有成功过"
+  const playRoot = runsDir(appId, goalId, "play");
+  for (const name of await listDirs(playRoot)) sessions.push(...(await readRuns(join(playRoot, name))));
   const trainRuns = trains.flatMap((t) => t.runs);
   const route = await readJson(join(kDir, "route.json"));
   const replay = await readJson(join(kDir, "replay.json"));
   const status = await readJson(join(kDir, "status.json"));
   /** 验证列以提交的 verify.json 为准（换一台机器也一样）；没有时用本机最新的 */
   const latestVerify = published?.dir ? verifyInfo(published, published.dir) : (verifies[0] ?? null);
+  /** 线上回归：以前的 regress，和发布 verify.json（上线）之后的 play */
+  const online = regresses.filter((r) => r.dir.startsWith("regress/") || (published?.dir && latestVerify && r.at > latestVerify.at));
   const multi = config.steps.length > 1;
 
   const allRuns = [...demos, ...trainRuns, ...sessions];
@@ -470,7 +478,7 @@ async function goalStatus(appId: string, game: Game, goalId: string, manifest: J
 
   const v = checklist.find((c) => c.key === "verify")!;
   // 跑过线上回归就算已上线，状态看最近一次回归；回归异常排在最前，提醒处理
-  const reg = regresses[0];
+  const reg = online[0];
   const stage =
     train?.state === "running"
       ? { order: 4, text: "训练中" }
@@ -497,7 +505,7 @@ async function goalStatus(appId: string, game: Game, goalId: string, manifest: J
     trains,
     sessions,
     verifies,
-    regresses,
+    regresses: online,
     route: route?.steps ?? null,
     replayBuiltAt: replay?.builtAt ?? null,
     hasStatus: !!status,
@@ -571,7 +579,7 @@ export async function gameStatus(appId: string): Promise<GameStatus> {
 /** 所有游戏：有 yaml 的，加上只有知识或局、没有 yaml 的 */
 export async function listGameIds(): Promise<string[]> {
   const ids = new Set<string>();
-  for (const f of await readdir(GAMES_DIR)) if (f.endsWith(".yaml")) ids.add(f.slice(0, -5));
+  for (const f of await readdir(GAMES_DIR)) if (f.endsWith(".yaml") && !f.startsWith("_")) ids.add(f.slice(0, -5)); // _template.yaml 不是游戏
   for (const d of [...(await listDirs(KNOWLEDGE_DIR)), ...(await listDirs(RUNS_DIR))]) ids.add(d);
   return [...ids].sort();
 }

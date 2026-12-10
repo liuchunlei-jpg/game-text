@@ -16,8 +16,8 @@
  *
  * 成功条件和分步目标与跑局一样（只看平台上报）：一步达成就进入下一步，下一步要刷新、换新号的由系统来做；全部达成后自动结束。
  * 没达成也可以点「结束录制」或按 Ctrl+C；已经达成的步骤照样能用来生成回放脚本。
- * 存在 runs/<appId>/<goalId>/demos/<时间>-run/，程序从不删除。录完自动做演示后学习（learn-demo.ts：补标注、核对补充提示、生成知识），
- * --no-learn 不做，之后用 npm run g -- learn <appId> <goalId>。
+ * 存在 runs/<appId>/<goalId>/demos/<时间>-run/，程序从不删除。录完用 npm run g -- learn <appId> <goalId> 从演示学习
+ * （learn-demo.ts：补标注、核对补充提示、生成知识）；加 --learn 录完直接接着学。
  */
 import { spawn } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -150,12 +150,12 @@ async function main() {
     options: {
       port: { type: "string", default: "8130" },
       "no-open": { type: "boolean", default: false },
-      "no-learn": { type: "boolean", default: false },
+      learn: { type: "boolean", default: false },
     },
   });
   const [appId, goalId] = positionals;
   if (!appId || !goalId) {
-    console.error("用法：npm run g -- demo <appId> <goalId> [--port 8130] [--no-open] [--no-learn]");
+    console.error("用法：npm run g -- demo <appId> <goalId> [--port 8130] [--no-open] [--learn]");
     process.exit(1);
   }
   let config = await loadConfig(appId, goalId);
@@ -615,9 +615,9 @@ async function main() {
   await game.close().catch(() => {});
 
   if (!okSteps) {
-    console.log("这局一步都没达成，不做演示后学习（生成知识时只用来提配置建议，不进回放脚本）");
-  } else if (values["no-learn"]) {
-    console.log(`演示后学习：npm run g -- learn ${config.appId} ${config.goalId}`);
+    console.log("这局一步都没达成，学不到东西（生成知识时只用来提配置建议，不进回放脚本）");
+  } else if (!values.learn) {
+    console.log(`\n下一步：从演示学习 npm run g -- learn ${config.appId} ${config.goalId}`);
   } else {
     // 录制时的 Ctrl+C 是"结束录制"；录完了换成直接退出（标过的帧每帧都已写盘，之后 learn 接着标）
     process.removeAllListeners("SIGINT");

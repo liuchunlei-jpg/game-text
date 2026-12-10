@@ -84,14 +84,13 @@ npm run admin        # 打开 http://127.0.0.1:4123
 
 ```bash
 npm run g                                   # 列出所有步骤、命令和每一步产出的列
-npm run g -- new foo                        # 2. 自动配置：打开游戏、联网查资料，生成初版 games/foo.yaml 和 hints.md
-npm run g -- demo arifure levelup           # 4. 人示范：在录制页上玩一局，录下来（见 docs/add-game.md 第 4 步），录完自动做第 5 步
-npm run g -- learn arifure levelup          # 5. 演示后学习：补标注、核对补充 hints、生成初版知识（单独跑或接着跑）
-npm run g -- train arifure levelup          # 6. 训练（第一轮探索就是 AI 自己玩，不用单独摸底）
-npm run g -- verify arifure levelup --runs 3   # 8. 验证
-npm run g -- regress arifure levelup --runs 3  # 10. 线上回归
-npm run g -- run arifure levelup            # 正式跑一局（不属于某一步）
-npm run g -- knowledge arifure              # 不跑局，重新生成知识（不属于某一步）
+npm run g -- new foo                        # 1. 新游戏配置：打开游戏、联网查资料，生成初版 games/foo.yaml 和 hints.md
+npm run g -- demo foo levelup               # 2. 演示：在录制页上玩一局，录下来
+npm run g -- learn foo levelup              # 3. 从演示学习：补标注、核对补充 hints、生成初版知识
+npm run g -- train foo levelup              # 4. 训练一轮：探索 → 提炼 → 自测，给出下一步建议（练几轮由人决定）
+npm run g -- play foo levelup               # 5. 拿知识跑一局，人看着验证；上线后反复跑就是线上回归
+npm run g -- play foo levelup --runs 3 --publish   # 上线验证：结果写进 knowledge/…/verify.json
+npm run g -- knowledge foo                  # 不跑局，重新生成知识（不属于某一步）
 npm run g -- check                          # 检查所有游戏的配置（不属于某一步）
 ```
 
@@ -100,16 +99,18 @@ npm run g -- check                          # 检查所有游戏的配置（不�
 ```bash
 npm run g -- knowledge arifure --replay-only   # 只重新生成回放脚本（不调用 AI，其他知识不变）
 npm run g -- knowledge arifure --suggest-only  # 只重新生成配置修改建议（一次 AI 调用，其他知识不变）
-npm run g -- verify --report <验证目录>         # 只重新生成验证报告，不跑局
+npx tsx src/train/verify.ts --report <目录>      # 只重新生成 play / 验证的报告，不跑局
 ```
 
 存储按生命周期分三处（见下面的「目录」和 `src/paths.ts`）：人写的 `games/`、程序生成的 `knowledge/`（这两处提交），原始局 `runs/`（截图大，不提交）。
 
 - 跨局知识：`knowledge/<appId>/` 下是游戏本身的知识（界面库、跳转图、经验、引导标识），所有目标共用；
   `knowledge/<appId>/<goalId>/` 下是这个目标自己的：通关路线 `route.json`、回放脚本 `replay.json`、步骤标签 `status.json`、最近一次验证 `verify.json`
-- 原始局：`runs/<appId>/<goalId>/` 下分 `demos/`（人类演示）、`train/<时间>/`（每次训练的控制、探索局、自测局、验证）、`sessions/`（正式运行、单独跑的验证）、`regress/<时间>/`（每次线上回归）
+- 原始局：`runs/<appId>/<goalId>/` 下分 `demos/`（人类演示）、`train/<时间>/`（每次训练的控制、探索局、自测局、验证）、`play/<时间>/`（每次 play）、`sessions/`（`play --publish` 的验证，以及以前单独跑的局）、`regress/<时间>/`（以前的线上回归）
 
-### npm run g -- run：自动玩
+### 每一局怎么跑（src/main.ts）
+
+`play`、训练的探索和自测、验证都是一局一局跑的，每局一个子进程。单独调试一局：`npx tsx src/main.ts <appId> <goalId> [参数]`。
 
 每次开一个新账号，直到达成目标、超出步数 / 花费 / 时间上限，或卡住且自救无效。
 跨局知识**只读**，不会被修改；只用当前目标的通关路线。
@@ -144,12 +145,10 @@ npm run g -- verify --report <验证目录>         # 只重新生成验证报�
 | `run.json` | 总结：appId、goalId、用途、知识版本、回放脚本、步数、AI 调用次数、回放步数、花费、停止原因、平台上报 |
 | `memory.json` | 本局记忆：每步记录、子目标、阶段总结 |
 
-### npm run g -- verify：验证
+### npm run g -- play：拿知识跑
 
-用当前知识（只读）跑一个目标 N 局，每局一个新账号，汇总成最终报告。产物在 `runs/<appId>/<goalId>/sessions/<时间>-verify/`（训练最后的验证在 `train/<时间>/verify/`）：
-每一局的目录（和 `npm run g -- run` 的局一样）、`summary.json`（机器可读）、`report.html`（最终报告）。
-最近一次验证的 `summary.json` 另存一份到 `knowledge/<appId>/<goalId>/verify.json` 并提交：这是上线证据，换一台机器也看得到。
-它记着验证时用的知识版本，知识重新生成（包括只重新生成回放脚本）后版本变了，管理页面就会提示"需要重新验证"。
+用当前知识（只读）跑一个目标 N 局（`--runs`，默认 1），每局一个新账号，汇总成报告。产物在 `runs/<appId>/<goalId>/play/<时间>/`：
+每一局的目录、`summary.json`（机器可读）、`report.html`（报告）。
 
 报告从上到下：
 - **结论**：完成 / 未完成（x/N 局完成），N 局全部完成才算完成
@@ -157,32 +156,31 @@ npm run g -- verify --report <验证目录>         # 只重新生成验证报�
 - **每一步**：每局通过没有、用的是回放还是 AI
 - **每一局**：每一步的结果、用量、看到的平台上报
 
-步骤标签来自 `knowledge/<appId>/<goalId>/status.json`（训练生成，见下面的 `npm run g -- train`）：标成"需要 AI"的步骤调用 AI 不算异常。
+步骤标签来自 `knowledge/<appId>/<goalId>/status.json`（训练生成，见下面的 `npm run g -- train`）：标成"需要 AI"的步骤调用 AI 不算异常；没有这个文件时所有步骤都按"可回放"处理。
 
-### npm run g -- regress：线上回归
+跑法、判定、报告都一样，区别只在结果记到哪：
 
-上线后反复跑，确认目标仍然能完成。跑法、结论、异常提示和报告都和验证一样，区别是**只留记录和报告，不改任何东西**：
+- **上线验证** `--publish`：局在 `sessions/<时间>-verify/`，`summary.json` 另存一份到 `knowledge/<appId>/<goalId>/verify.json` 并提交：这是上线证据，换一台机器也看得到。
+  它记着验证时用的知识版本，知识重新生成（包括只重新生成回放脚本）后版本变了，管理页面就会提示"需要重新验证"。上线要求至少 3 局全部完成、没有异常
+- **不加 `--publish`**：只留记录和报告，不写 `knowledge/`、不改 `games/`。上线（发布了 `verify.json`）之后反复 `play` 就是线上回归，管理页面显示在「在跑」列
 
-- 每次回归的局、`summary.json`、`report.html` 在 `runs/<appId>/<goalId>/regress/<时间>/`（不提交）
-- 不写 `knowledge/`（不更新 `verify.json`），也不改 `games/`；发现问题由人决定要不要回去补提示、重新训练
-没有这个文件时所有步骤都按"可回放"处理。参数：`--max-steps`、`--max-cost` 传给每一局；`--report <验证目录>` 只重新生成报告。
-按 Ctrl+C 当前这一局照常收尾，不再跑后面的局，照常写报告。
+参数：`--max-steps`、`--max-cost` 传给每一局。按 Ctrl+C 当前这一局照常收尾，不再跑后面的局，照常写报告。
 
 ### npm run g -- train：训练
 
 > 这里的"训练"不是微调：模型权重一个都不改，改的只是 `knowledge/` 下的文件（界面库、经验、路线、回放脚本、步骤标签），都能看、能审核、能用 git 撤销，换模型也照样能用。
 
-一个目标反复"探索 → 提炼 → 自测"，直到每一步都有了最终状态，最后验证（设计见 [docs/pretrain-verify.md](docs/pretrain-verify.md) §3）。每一轮：
+默认每次只训练一轮"探索 → 提炼 → 自测"就停，打印每一步的状态和下一步建议，什么时候再练由人决定（设计见 [docs/pretrain-verify.md](docs/pretrain-verify.md) §3）。每一轮：
 
 1. **探索**：跑 `--explore` 局（默认 2），已掌握的步骤按回放脚本走，其余步骤每步都问 AI
 2. **提炼**：用人类演示 + 所有训练的局重新生成知识（同 `npm run g -- knowledge`，不生成配置建议）
 3. **自测**：开着回放跑 `--selftest` 局（默认 2），按步骤判定：每一局都成功、都没调用 AI → **可回放**；否则下一轮接着学
 
-最多 `--rounds` 轮（默认 3）。轮数用完还没掌握的：自测都成功但用了 AI → **需要 AI**，否则 → **未掌握**。
-不调用 AI 的步骤（`act: false`）不用学。所有步骤都可回放、轮数用完、花费到 `--budget`（默认 $30，含提炼）、或收到停止，就结束。
-结束后还有没掌握的步骤，就生成配置修改建议（见下面）；然后验证 `--verify` 局（默认 3，0 不验证）。
+每一步学了几轮跨训练累计（`status.json` 的 `rounds`）。累计学满 3 轮还没掌握的：自测都成功但用了 AI → **需要 AI**，否则 → **未掌握**；没学满的继续是**学习中**。
+不调用 AI 的步骤（`act: false`）不用学。`--rounds N` 连着练 N 轮；所有步骤都可回放、轮数跑完、花费到 `--budget`（默认 $30，含提炼）、或收到停止，就结束。
+结束后还有没掌握的步骤，就生成配置修改建议（见下面）；`--verify N` 练完接着跑 N 局并发布（同 `play --publish`，默认 0）。
 
-默认沿用上次训练已掌握的步骤（直接回放，不重学）；`--fresh` 所有步骤从头学（游戏更新后用）。同一个目标同时只能有一个训练。
+默认沿用上次训练已掌握的步骤（直接回放，不重学）；`--fresh` 所有步骤从头学、轮数从头算（游戏更新后用）。同一个目标同时只能有一个训练。
 每轮更新 `knowledge/<appId>/<goalId>/status.json`（每一步的状态和判定依据）。数据在 `runs/<appId>/<goalId>/train/<时间>/`：
 `control.json`（参数、进程、每一轮结果、每一步状态、花费，管理页面读它）、`round-<n>/explore/`、`round-<n>/selftest/`（有自测报告）、`verify/`、`report.html`（训练报告）。
 按 Ctrl+C 当前这一局照常收尾，不再跑后面的；`--report <训练目录>` 只重新生成训练报告。训练完确认无误后提交 `knowledge/` 就是发布。
@@ -192,7 +190,7 @@ npm run g -- verify --report <验证目录>         # 只重新生成验证报�
 不跑局，用现有的局重新生成（训练每一轮的"提炼"也是这一步）：
 
 1. 收集局：每个目标的人类演示（`runs/<appId>/<goalId>/demos/`，程序从不删除）+ 所有训练里每一轮的探索局、自测局；
-   正式运行、验证的局只在第 5 步学画面规则、第 6 步学引导标识时用
+   play、验证的局只在下面第 5 步学画面规则、生成引导图标时用
 2. 用**所有目标**这些局里成功的步骤汇总（不调用 AI）：画面指纹、决策和经验 → 界面库、跳转图、经验
 3. AI 整理（一次纯文字调用，约 10 秒）：合并同义界面、合并重复经验、给每个有成功步骤的目标总结通关路线（分步目标按步骤写）；程序校验后才采用
 4. 打印和当前版本的差异，写入 `knowledge/<appId>/`（共用部分、`manifest.json` 记版本号、每个目标和每个 step 的来源局）和各目标的 `route.json`

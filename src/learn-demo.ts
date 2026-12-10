@@ -1,5 +1,5 @@
 /**
- * 演示后学习（npm run g -- learn <appId> <goalId>；demo 录完自动跑）：从人类演示里学到提示和初版知识。
+ * 从演示学习（npm run g -- learn <appId> <goalId>；demo --learn 录完直接跑）：从人类演示里学到提示和初版知识。
  *
  *   1. 补标注（annotate.ts，每帧一次 AI 调用，几帧同时标）：演示帧补上界面名、理由、预期、引导标识、经验，变得和 AI 跑的局一样
  *   2. 提炼提示（一次 AI 调用，只发文字）：看补完标注的时间线，
@@ -282,9 +282,10 @@ export async function learnDemos(appId: string, goalId: string, opts: { force?: 
     const d = await distill(appId, { suggest: false });
     cost += d.costUsd;
   }
-  console.log(`\n演示后学习结束：学了 ${learned} 局演示，等价 $${cost.toFixed(3)}`);
+  console.log(`\n从演示学习结束：学了 ${learned} 局演示，等价 $${cost.toFixed(3)}`);
   if (learned) {
     console.log(`看改动：git diff games/${appId}.hints.md knowledge/${appId}/`);
+    console.log(`下一步：训练一轮 npm run g -- train ${appId} ${goalId}`);
   }
 }
 

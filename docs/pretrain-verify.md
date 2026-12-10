@@ -105,8 +105,8 @@ runs/<appId>/<goalId>/train/<时间>/             不提交：一次训练
 
 ### 4.1 运行
 
-`npm run g -- verify <appId> <goalId> [--runs N]`：跑 N 局（默认 1），每局一个新账号。知识只读，按回放脚本执行。
-`npm run g -- verify --report <验证目录>` 只重新生成报告，不跑局。
+`npm run g -- play <appId> <goalId> --publish [--runs N]`（原来的 `verify`，2026-12-10 并入 `play`）：跑 N 局（默认 1），每局一个新账号。知识只读，按回放脚本执行。
+`npx tsx src/train/verify.ts --report <验证目录>` 只重新生成报告，不跑局。
 
 ### 4.2 最终报告
 
@@ -154,4 +154,4 @@ runs/<appId>/<goalId>/train/<时间>/             不提交：一次训练
 4. **yaml 建议、"需要 AI"的标签、预训练报告**：`suggested.yaml`、`pretrain.html`，配置里加"需要 AI"字段
 5. **在 tracking 上实测**：跑一次完整预训练，再跑验证，把结果补进 AGENT_PLAN.md
 
-`npm run g -- run` 保留，用来调试单局。
+`npm run g -- play`（原来的 `run`）保留，用来跑单局、人看着验证。训练改成每次一轮（2026-12-10），轮数按步骤跨训练累计，见 add-game.md 第 4 步。

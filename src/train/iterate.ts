@@ -60,10 +60,15 @@ async function runOk(runDir: string): Promise<boolean> {
 }
 
 /**
- * 跑一轮。prev 是上一轮之后每一步的状态，last 表示这是最后一轮（没掌握的步骤要定下最终状态）。
+ * 跑一轮。prev 是上一轮之后每一步的状态，last 表示这一轮是不是某一步的最后一轮（学满了，没掌握的要定下最终状态），可以按步骤给。
  * 返回自测汇总（没跑自测时为 null）；中途停下时 rec 只填到停下的地方。
  */
-export async function runRound(ctx: RoundCtx, rec: RoundRecord, prev: Record<string, StepState>, last: boolean): Promise<VerifySummary | null> {
+export async function runRound(
+  ctx: RoundCtx,
+  rec: RoundRecord,
+  prev: Record<string, StepState>,
+  last: boolean | ((id: string) => boolean),
+): Promise<VerifySummary | null> {
   // ① 探索
   const exploreDir = roundDir(ctx.dir, rec.n, "explore");
   const extra = rec.replayed.length ? ["--replay-steps", rec.replayed.join(",")] : [];

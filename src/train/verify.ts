@@ -1,17 +1,16 @@
 /**
- * 验证、自测、线上回归：用当前知识（只读）跑一个目标 N 局，汇总成报告。
- *   验证：回答"goal 完成了没有"，是上线依据。训练最后一步，也可以单独跑（npm run g -- verify）。
+ * 拿知识跑（npm run g -- play）、自测：用当前知识（只读）跑一个目标 N 局，汇总成报告。
+ *   play：人看着验证；上线前加 --publish，汇总写进 knowledge/ 作为上线证据；上线后反复 play 就是线上回归（只留记录，不改任何东西）。
+ *         跑法、判定、报告都一样，区别只在结果记到哪
  *   自测：训练每一轮提炼之后，开着回放跑几局，按步骤判定掌握了没有（judgeSteps）。
- *   线上回归：上线后反复跑，确认目标仍然能完成（npm run g -- regress）。跑法和验证相同；只留局和报告，不改任何东西。
  *
  * 用法：
- *   npx tsx src/train/verify.ts <appId> <goalId> [--runs N] [--max-steps N] [--max-cost USD]
- *   npx tsx src/train/verify.ts --regress <appId> <goalId> [--runs N] ...   线上回归
- *   npx tsx src/train/verify.ts --report <验证目录>      只重新生成报告（不跑局）
+ *   npx tsx src/train/verify.ts <appId> <goalId> [--runs 1] [--publish] [--max-steps N] [--max-cost USD]
+ *   npx tsx src/train/verify.ts --report <目录>      只重新生成报告（不跑局）
  *
- * 单独跑的验证在 runs/<appId>/<goalId>/sessions/<时间>-verify/，训练的验证在 train/<时间>/verify/，
- * 自测在 train/<时间>/round-<n>/selftest/，线上回归在 regress/<时间>/（都不提交）：
- *   <时间>-run/     每一局（和 npm run g -- run 的局一样，有自己的 report.html）
+ * play 在 runs/<appId>/<goalId>/play/<时间>/，加 --publish 的在 sessions/<时间>-verify/（管理页面的「验证」列读它）；
+ * 训练的验证在 train/<时间>/verify/，自测在 train/<时间>/round-<n>/selftest/；以前的线上回归在 regress/<时间>/（都不提交）：
+ *   <时间>-run/     每一局（和 npm run g -- play 的局一样，有自己的 report.html）
  *   summary.json    机器可读的汇总
  *   report.html     报告：结论 → 异常提示 → 每一步 → 每一局
  * 最近一次验证的汇总另存一份到 knowledge/<appId>/<goalId>/verify.json（提交）：上线证据，换一台机器也看得到。自测不存。
@@ -42,11 +41,11 @@ export type StepState = StepLabel | "learning";
 export const LABEL_TEXT: Record<StepState, string> = { replayable: "可回放", "needs-ai": "需要 AI", unlearned: "未掌握", learning: "学习中" };
 
 /** 跑局的用途（main.ts --purpose） */
-export type Purpose = "explore" | "selftest" | "verify" | "regress";
+export type Purpose = "explore" | "selftest" | "verify" | "regress" | "online";
 
-/** 成批跑局的用途：验证、自测、线上回归 */
-export type BatchPurpose = "verify" | "selftest" | "regress";
-export const BATCH_TEXT: Record<BatchPurpose, string> = { verify: "验证", selftest: "自测", regress: "线上回归" };
+/** 成批跑局的用途：verify 发布（上线证据）、play 拿知识跑、selftest 自测；regress 是以前的线上回归（只为重新生成旧报告） */
+export type BatchPurpose = "verify" | "selftest" | "regress" | "play";
+export const BATCH_TEXT: Record<BatchPurpose, string> = { verify: "上线验证", selftest: "自测", regress: "线上回归", play: "跑局" };
 
 export interface StepDef {
   id: string;
@@ -424,7 +423,9 @@ export interface StepJudgement {
  *         最后一轮：每一局都成功（用了 AI）    → needs-ai；有失败或没走到 → unlearned
  * 已经 replayable 的步骤，走到的局都成功、都没调用 AI 就保持（前面的步骤失败导致没走到的局不怪它）。
  */
-export function judgeSteps(v: VerifySummary, prev: Record<string, StepState>, last: boolean): StepJudgement[] {
+/** last：这一轮是不是这一步的最后一轮（学满了，要给最终判定）；可以按步骤给 */
+export function judgeSteps(v: VerifySummary, prev: Record<string, StepState>, last: boolean | ((id: string) => boolean)): StepJudgement[] {
+  const isLast = (id: string) => (typeof last === "function" ? last(id) : last);
   return v.steps.map((d, i) => {
     const ss = v.runs.map((r) => r.goalSteps[i]);
     const n = ss.length;
@@ -437,9 +438,9 @@ export function judgeSteps(v: VerifySummary, prev: Record<string, StepState>, la
       return { id: d.id, state: "replayable", note: `${stat}（之前已掌握，走到的局都成功；没走到的不算）` };
     }
     if (n > 0 && reached === n && ok === n && ai === 0) return { id: d.id, state: "replayable", note: stat };
-    if (!last) return { id: d.id, state: "learning", note: stat };
+    if (!isLast(d.id)) return { id: d.id, state: "learning", note: stat };
     if (n > 0 && ok === n) return { id: d.id, state: "needs-ai", note: `${stat}：都成功，但离不开 AI` };
-    return { id: d.id, state: "unlearned", note: `${stat}：训练轮数用完仍不稳定` };
+    return { id: d.id, state: "unlearned", note: `${stat}：学满轮数仍不稳定` };
   });
 }
 
@@ -468,10 +469,10 @@ async function main() {
     allowPositionals: true,
     options: {
       runs: { type: "string", default: "1" },
+      publish: { type: "boolean", default: false },
       "max-steps": { type: "string" },
       "max-cost": { type: "string" },
       report: { type: "string" },
-      regress: { type: "boolean", default: false },
     },
   });
   if (values.report) {
@@ -485,13 +486,13 @@ async function main() {
   const n = Number(values.runs);
   if (!appId || !goalId || !Number.isInteger(n) || n < 1) {
     console.error(
-      "用法：npx tsx src/train/verify.ts [--regress] <appId> <goalId> [--runs N] [--max-steps N] [--max-cost USD]\n      npx tsx src/train/verify.ts --report <验证目录>",
+      "用法：npm run g -- play <appId> <goalId> [--runs 1] [--publish] [--max-steps N] [--max-cost USD]\n      npx tsx src/train/verify.ts --report <目录>",
     );
     process.exit(1);
   }
   await loadConfig(appId, goalId); // 先校验配置和 goalId
-  const purpose: BatchPurpose = values.regress ? "regress" : "verify";
-  const dir = purpose === "regress" ? join(runsDir(appId, goalId, "regress"), timestamp()) : join(runsDir(appId, goalId, "sessions"), `${timestamp()}-verify`);
+  const purpose: BatchPurpose = values.publish ? "verify" : "play";
+  const dir = values.publish ? join(runsDir(appId, goalId, "sessions"), `${timestamp()}-verify`) : join(runsDir(appId, goalId, "play"), timestamp());
   await mkdir(dir, { recursive: true });
   const extra: string[] = [];
   if (values["max-steps"]) extra.push("--max-steps", values["max-steps"]);
@@ -527,7 +528,7 @@ export async function playBatch(
   for (let i = 1; i <= n && !stopped(); i++) {
     console.log(`\n━━ ${what}第 ${i}/${n} 局 ━━`);
     const before = new Set(await runDirsIn(dir));
-    const code = await playOne(appId, goalId, dir, purpose, extra);
+    const code = await playOne(appId, goalId, dir, purpose === "play" ? "online" : purpose, extra);
     if (code !== 0) console.log(`第 ${i} 局异常退出（退出码 ${code}）`);
     const made = (await runDirsIn(dir)).find((d) => !before.has(d));
     if (made) await onRun?.(join(dir, made));
@@ -546,6 +547,13 @@ export function printResult(dir: string, v: VerifySummary): void {
   }
   for (const a of v.alerts) console.log(`  ⚠ ${a.run}：${a.text}`);
   console.log(`报告：${join(dir, "report.html")}`);
+  if (v.purpose === "verify") {
+    console.log(
+      done && total >= 3 && !v.alerts.length
+        ? `已写入 knowledge/${v.appId}/${v.goalId}/verify.json：可以上线，提交 games/ 和 knowledge/ 即发布`
+        : `已写入 knowledge/${v.appId}/${v.goalId}/verify.json；上线要求至少 3 局全部完成、没有异常`,
+    );
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {

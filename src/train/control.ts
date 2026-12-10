@@ -1,25 +1,26 @@
 /**
- * 训练（npm run g -- train）：一个目标反复"探索 → 提炼 → 自测"，直到每一步都有了最终状态，最后验证。设计见 docs/pretrain-verify.md §3。
+ * 训练（npm run g -- train）：默认只训练一轮（探索 → 提炼 → 自测），结束时给出下一步建议，什么时候再练由人决定。设计见 docs/pretrain-verify.md §3。
  *
  * 用法：
- *   npx tsx src/train/control.ts <appId> <goalId> [--rounds 3] [--explore 2] [--selftest 2] [--verify 3] [--budget 30] [--fresh]
+ *   npx tsx src/train/control.ts <appId> <goalId> [--rounds 1] [--explore 2] [--selftest 2] [--verify 0] [--budget 30] [--fresh]
  *   npx tsx src/train/control.ts --report <训练目录>      只重新生成训练报告
  *
- *   --rounds    最多几轮（每轮：探索 --explore 局 → 提炼 → 自测 --selftest 局）
- *   --verify    训练结束后验证几局（0 不验证）
- *   --budget    整个训练的花费上限（等价美元，含提炼和配置建议），超了就不再跑新的局
- *   --fresh     不沿用上次训练的结果，所有步骤从头学（默认上次已掌握的步骤直接回放）
+ *   --rounds    这次连着训练几轮（每轮：探索 --explore 局 → 提炼 → 自测 --selftest 局）
+ *   --verify    训练结束后验证几局（默认 0：验证用 npm run g -- play --runs 3 --publish）
+ *   --budget    这次训练的花费上限（等价美元，含提炼和配置建议），超了就不再跑新的局
+ *   --fresh     不沿用上次训练的结果，所有步骤从头学、轮数从头算（默认上次已掌握的步骤直接回放）
  *
  * 每一步的状态：learning 学习中 → replayable 可回放（自测每一局都成功、都没调用 AI）
- *   轮数用完还没掌握的：自测都成功但用了 AI → needs-ai 需要 AI；否则 → unlearned 未掌握
+ *   每一步学了几轮跨训练累计（status.json 的 rounds）。学满 MAX_STEP_ROUNDS 轮还没掌握的给最终判定：
+ *   自测都成功但用了 AI → needs-ai 需要 AI；否则 → unlearned 未掌握。之后再训练，每轮都直接给最终判定（--fresh 从头算）。
  *   不调用 AI 的步骤（act: false）不用学，直接算可回放。
- * 全部步骤都可回放、轮数用完、超预算、收到停止（Ctrl+C / 管理页面）就结束。
+ * 轮数跑完、全部步骤都可回放、超预算、收到停止（Ctrl+C / 管理页面）就结束。
  *
  * 数据都在 runs/<appId>/<goalId>/train/<时间>/（不提交，路径见 paths.ts）：
  *   control.json            参数、进程、每一轮的结果、每一步的状态、花费（管理页面读它）
  *   round-<n>/explore/      探索局
  *   round-<n>/selftest/     自测局 + summary.json、report.html
- *   verify/                 最终验证（同 npm run g -- verify）
+ *   verify/                 最终验证（同 npm run g -- play --publish）
  *   report.html             训练报告
  * 产出写到 knowledge/<appId>/（提交）：知识、回放脚本、配置建议，以及每轮更新的 <goalId>/status.json（步骤标签）、
  * 最终验证的 <goalId>/verify.json。确认无误后提交 knowledge/ 即发布。
@@ -81,8 +82,12 @@ export interface StepStatusFile {
   final: boolean;
   builtAt: string;
   knowledge: string | null;
-  steps: Record<string, { state: StepState; note: string }>;
+  /** rounds：这一步跨训练累计学了几轮 */
+  steps: Record<string, { state: StepState; note: string; rounds?: number }>;
 }
+
+/** 一步最多学几轮（跨训练累计）：学满还没掌握就给最终判定（需要 AI / 未掌握） */
+const MAX_STEP_ROUNDS = 3;
 
 function timestamp(d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, "0");
@@ -110,6 +115,43 @@ export function pidAlive(pid: number): boolean {
 export const crashed = (c: TrainControl) => c.state === "running" && !pidAlive(c.pid);
 
 const money = (n: number) => `$${n.toFixed(2)}`;
+
+/** 训练节奏：根据这次训练的结果，建议下一步做什么（只打印，不自动跑） */
+function nextSteps(
+  c: TrainControl,
+  steps: { id: string; name: string; act: boolean }[],
+  states: Record<string, StepState>,
+  learned: Record<string, number>,
+): string[] {
+  const { appId, goalId } = c;
+  const g = (cmd: string) => `npm run g -- ${cmd} ${appId} ${goalId}`;
+  const names = (st: StepState) => steps.filter((s) => s.act && states[s.id] === st).map((s) => s.name);
+  if (c.state !== "done") return [`这次训练没有跑完（${c.reason ?? c.state}）：再跑 ${g("train")} 接着学，已经掌握的步骤会沿用`];
+  const out: string[] = [];
+  const [learning, unlearned, needsAi] = [names("learning"), names("unlearned"), names("needs-ai")];
+  const last = c.rounds.at(-1);
+  if (learning.length) {
+    if (last?.explore && last.explore.runs > 0 && last.explore.ok === 0 && !last.steps?.some((j) => j.state === "replayable")) {
+      out.push(`探索局一局都没走通（${learning.join("、")}）：先看报告里的探索局，AI 卡住的地方人一眼就懂的，补进 games/${appId}.hints.md，再 ${g("train")}`);
+    } else {
+      const most = Math.max(...steps.filter((s) => states[s.id] === "learning").map((s) => learned[s.id]));
+      out.push(`${learning.join("、")} 还在学（最多已学 ${most}/${MAX_STEP_ROUNDS} 轮）：再训练一轮 ${g("train")}`);
+    }
+  }
+  if (unlearned.length) {
+    out.push(
+      `${unlearned.join("、")} 学满 ${MAX_STEP_ROUNDS} 轮仍不稳定：看报告和 knowledge/${appId}/suggestions.md 补提示，再 ${g("train")}（之后每轮都直接判定；想从头算轮数加 --fresh）`,
+    );
+  }
+  if (needsAi.length) out.push(`${needsAi.join("、")} 每局都离不开 AI（位置不固定、要输入等），验证时调用 AI 不算异常`);
+  if (!learning.length && !unlearned.length) {
+    out.push(`每一步都能完成了：${g("play")} 拿知识跑一局看看；上线前 ${g("play")} --runs 3 --publish，通过后提交 games/ 和 knowledge/`);
+  } else if (steps.some((s) => s.act && states[s.id] === "replayable")) {
+    out.push(`想看看已经掌握的部分：${g("play")}`);
+  }
+  out.push(`这次花费 ${money(c.spentUsd)}；探索、自测每轮各 ${c.params.explore}、${c.params.selftest} 局`);
+  return out;
+}
 
 // ───────────────────────────── 报告 ─────────────────────────────
 
@@ -225,10 +267,10 @@ async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
-      rounds: { type: "string", default: "3" },
+      rounds: { type: "string", default: "1" },
       explore: { type: "string", default: "2" },
       selftest: { type: "string", default: "2" },
-      verify: { type: "string", default: "3" },
+      verify: { type: "string", default: "0" },
       budget: { type: "string", default: "30" },
       fresh: { type: "boolean", default: false },
       report: { type: "string" },
@@ -245,7 +287,7 @@ async function main() {
   const [appId, goalId] = positionals;
   if (!appId || !goalId) {
     console.error(
-      "用法：npx tsx src/train/control.ts <appId> <goalId> [--rounds 3] [--explore 2] [--selftest 2] [--verify 3] [--budget 30] [--fresh]\n" +
+      "用法：npx tsx src/train/control.ts <appId> <goalId> [--rounds 1] [--explore 2] [--selftest 2] [--verify 0] [--budget 30] [--fresh]\n" +
         "      npx tsx src/train/control.ts --report <训练目录>",
     );
     process.exit(1);
@@ -274,6 +316,9 @@ async function main() {
   for (const s of config.steps) {
     states[s.id] = !s.act || prevStatus?.steps?.[s.id]?.state === "replayable" ? "replayable" : "learning";
   }
+  /** 每一步跨训练累计学了几轮 */
+  const learned: Record<string, number> = Object.fromEntries(config.steps.map((s) => [s.id, prevStatus?.steps?.[s.id]?.rounds ?? 0]));
+  const isLast = (id: string) => learned[id] >= MAX_STEP_ROUNDS;
   const dir = trainDir(appId, goalId, timestamp());
   await mkdir(dir, { recursive: true });
   const now = () => new Date().toISOString();
@@ -305,7 +350,7 @@ async function main() {
       final,
       builtAt: now(),
       knowledge: version,
-      steps: Object.fromEntries(config.steps.map((s) => [s.id, { state: states[s.id], note: notes.get(s.id) ?? "" }])),
+      steps: Object.fromEntries(config.steps.map((s) => [s.id, { state: states[s.id], note: notes.get(s.id) ?? "", rounds: learned[s.id] }])),
     };
     await mkdir(dirname(statusPath), { recursive: true });
     await writeFile(statusPath, JSON.stringify(out, null, 2) + "\n");
@@ -322,8 +367,8 @@ async function main() {
   if (c.inherited.length) console.log(`沿用上次训练已掌握的步骤：${c.inherited.join("、")}（--fresh 从头学）`);
   await save();
 
+  const notes = new Map<string, string>();
   try {
-    const notes = new Map<string, string>();
     let lastSelftest: VerifySummary | null = null;
     let version: string | null = prevStatus?.knowledge ?? null;
     const learning = () => config.steps.filter((s) => states[s.id] === "learning");
@@ -343,7 +388,8 @@ async function main() {
           await save();
         },
       };
-      const v = await runRound(ctx, rec, states, n === params.rounds);
+      for (const s of learning()) learned[s.id] += 1;
+      const v = await runRound(ctx, rec, states, isLast);
       rec.endedAt = now();
       if (rec.distill?.version) version = rec.distill.version;
       if (v && rec.steps) {
@@ -360,20 +406,17 @@ async function main() {
       c.reason = "收到停止";
       return;
     }
-    // 结束：还在学的步骤定下最终状态
-    const left = learning();
+    // 结束：学满轮数、还没有自测结果的步骤（探索一步都没走到）记为未掌握；没学满的继续是"学习中"，下次训练接着学
     const budgetHit = halt();
-    if (left.length) {
-      const judged = lastSelftest ? judgeSteps(lastSelftest, states, true) : [];
-      for (const s of left) {
-        const j = judged.find((x) => x.id === s.id);
-        states[s.id] = j?.state ?? "unlearned";
-        notes.set(s.id, j?.note ?? "没有自测结果（探索一步都没成功，或中途停下）");
-      }
+    for (const s of learning().filter((x) => isLast(x.id))) {
+      const j = lastSelftest ? judgeSteps(lastSelftest, states, true).find((x) => x.id === s.id) : undefined;
+      states[s.id] = j?.state ?? "unlearned";
+      notes.set(s.id, j?.note ?? "没有自测结果（探索一步都没成功，或中途停下）");
     }
+    const left = learning();
     c.final = config.steps.map((s) => ({ id: s.id, state: states[s.id], note: notes.get(s.id) ?? (s.act ? "" : "只等上报，不用学") }));
-    await writeStatus(c.rounds.length, true, notes, version);
-    c.reason = budgetHit ?? (left.length ? `${params.rounds} 轮用完，${left.length} 步没有掌握` : "所有步骤都可回放");
+    await writeStatus(c.rounds.length, !left.length, notes, version);
+    c.reason = budgetHit ?? (left.length ? `训练了 ${c.rounds.length} 轮，${left.length} 步还在学` : "每一步都有了结果");
     await save();
 
     // 配置建议：还有没掌握的步骤才需要（一次 AI 调用）
@@ -411,9 +454,13 @@ async function main() {
     c.endedAt = now();
     await save();
     console.log(`\n━━ 训练${c.state === "done" ? "结束" : c.state === "stopped" ? "已停止" : "出错"}：${c.reason ?? ""} · 花费 ${money(c.spentUsd)} ━━`);
-    for (const s of config.steps) console.log(`  ${s.name}：${LABEL_TEXT[states[s.id]]}`);
+    for (const s of config.steps) {
+      const r = s.act ? `（已学 ${learned[s.id]}/${MAX_STEP_ROUNDS} 轮）` : "";
+      const note = notes.get(s.id);
+      console.log(`  ${s.name}：${LABEL_TEXT[states[s.id]]}${r}${note ? ` · ${note}` : ""}`);
+    }
     console.log(`报告：${join(dir, "report.html")}`);
-    console.log("确认无误后提交 knowledge/ 即发布（含 status.json、verify.json）。");
+    console.log(`\n━━ 下一步 ━━\n${nextSteps(c, config.steps, states, learned).map((l) => `  ${l}`).join("\n")}`);
   }
 }
 

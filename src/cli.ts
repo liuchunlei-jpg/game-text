@@ -19,7 +19,7 @@ function help(): string {
   const row = (head: string, cmd: string, tail: string) => `  ${pad(head, 14)}${pad(cmd, 56)}${tail}`;
   const steps = STEPS.map((s) => {
     const cmd = !s.command ? "（人来做）" : `${s.command.name} ${s.command.usage}${s.command.run ? "" : "（待实现）"}`;
-    return row(`${s.doc}. ${s.name}`, cmd, `→ ${s.columns.map((c) => c.name).join("、")}`);
+    return row(`${s.doc}. ${s.name}`, cmd, s.columns.length ? `→ ${s.columns.map((c) => c.name).join("、")}` : "");
   });
   return [
     "用法：npm run g -- <命令> [参数]",
