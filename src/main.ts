@@ -546,7 +546,7 @@ async function main() {
       };
       memory.add(rec);
       if (changed) stuck.progress(step);
-      console.log(`#${name} [guide] ${label}（像素差 ${guideHit.diff}/${g.threshold}）| ${describeAction(action)} | ${result} | Lv${signals.level ?? "?"} | 不调用 AI`);
+      console.log(`#${name} [guide] ${label}（像素差 ${guideHit.diff}/${guideHit.limit}${guideHit.angle ? `，图标转了 ${guideHit.angle}°` : ""}）| ${describeAction(action)} | ${result} | Lv${signals.level ?? "?"} | 不调用 AI`);
       await writeStep(step, { step, auto: "replay", hash, replay: { guide: g.id, dist: guideHit.diff }, action, diff, result, record: rec });
       frame = after;
       continue;

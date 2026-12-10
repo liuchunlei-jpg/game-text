@@ -1,5 +1,5 @@
 {
- "builtAt": "2026-12-10T06:48:11.697Z",
+ "builtAt": "2026-12-10T07:43:54.326Z",
  "screenWidth": 750,
  "guides": [
   {
@@ -8,7 +8,7 @@
    "file": "hand.png",
    "width": 82,
    "height": 69,
-   "threshold": 34.4,
+   "threshold": 34.2,
    "offset": {
     "x": -28,
     "y": -20
@@ -28,8 +28,10 @@
     "negatives": 364,
     "worstPositive": 34.1,
     "bestNegative": 34.7,
-    "clicks": 7
-   }
+    "clicks": 7,
+    "bestNegativeRotated": 28.6
+   },
+   "rotatedThreshold": 27.6
   }
  ]
 }

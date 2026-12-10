@@ -16,7 +16,7 @@ import { readdir, readFile, rm, writeFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
-import { loadCv, templateOf, type CV, type GuideDef, type GuidesFile } from "./guide.js";
+import { loadCv, searchVariants, templateOf, variantsOf, type CV, type GuideDef, type GuidesFile, type Variant } from "./guide.js";
 
 /** 每种标识最多几个图标 */
 const MAX_PER_KIND = 3;
@@ -28,8 +28,12 @@ const SIM = 35;
 const MIN_POS = 3;
 /** 阈值至少比最像的负样本小这么多 */
 const NEG_MARGIN = 0.5;
+/** 转了角度时的阈值至少比转着找时最像的负样本小这么多（角度多，误认的机会也多，留得多一点） */
+const ROTATED_MARGIN = 1;
 /** 同一种标识的候选太多时只取这么多（均匀抽） */
 const MAX_CANDIDATES = 60;
+/** AI 的框四边各放大这么多（占框的比例）再抠 */
+const BOX_GROW = 0.15;
 /** 抠出来的标识占框面积的比例要在这个范围里（太小是没抠到，太大是连背景一起抠了） */
 const FG_MIN = 0.08;
 const FG_MAX = 0.95;
@@ -118,10 +122,13 @@ function match(cv: CV, img: Mat, t: { tpl: Mat; mask: Mat; pixels: number; w: nu
 function cutout(cv: CV, frame: Mat, box: GuideBox, png: string): Icon | null {
   const W = frame.cols;
   const H = frame.rows;
-  const bx = Math.max(1, Math.round(box.x));
-  const by = Math.max(1, Math.round(box.y));
-  const bw = Math.min(W - bx - 1, Math.round(box.w));
-  const bh = Math.min(H - by - 1, Math.round(box.h));
+  // AI 的框常常框不全（切掉指尖、手腕）：GrabCut 把框外一律当背景，所以先把框四边各放大 BOX_GROW，多出来的背景交给 GrabCut 去掉
+  const gx = box.w * BOX_GROW;
+  const gy = box.h * BOX_GROW;
+  const bx = Math.max(1, Math.round(box.x - gx));
+  const by = Math.max(1, Math.round(box.y - gy));
+  const bw = Math.min(W - bx - 1, Math.round(box.w + 2 * gx));
+  const bh = Math.min(H - by - 1, Math.round(box.h + 2 * gy));
   if (bw < 6 || bh < 6) return null;
   const pad = Math.round(Math.max(bw, bh) * 0.25) + 4;
   const rx = Math.max(0, bx - pad);
@@ -180,6 +187,16 @@ function cutout(cv: CV, frame: Mat, box: GuideBox, png: string): Icon | null {
     bg.delete();
     fg.delete();
   }
+}
+
+/** 转出来的模板用完释放（不转的那个和图标共用，不在这里释放） */
+function freeVariant(v: Variant): void {
+  if (v.angle !== 0) {
+    v.tpl.delete();
+    v.mask.delete();
+  }
+  v.half?.tpl.delete();
+  v.half?.mask.delete();
 }
 
 const median = (v: number[]) => [...v].sort((a, b) => a - b)[Math.floor((v.length - 1) / 2)];
@@ -282,24 +299,31 @@ export async function buildGuideIcons(frames: LabeledFrame[], screenWidth: numbe
   }
   if (!chosen.length) return { screenWidth, guides: [], log };
 
-  // 3. 每帧解码一次，所有图标一起搜
-  const results = chosen.map(() => [] as { f: LabeledFrame; diff: number; x: number; y: number; k: number }[]);
+  // 3. 每帧解码一次，所有图标一起搜：不转（定阈值、偏移）和转着找（定转了角度时的阈值）分开记
+  const variants = chosen.map((c) => variantsOf(cv, c));
+  const results = chosen.map(() => [] as { f: LabeledFrame; diff: number; x: number; y: number; k: number; rotated: number }[]);
   for (const f of frames) {
     const { m, k } = await readFrame(cv, f.png, screenWidth);
     for (const [i, c] of chosen.entries()) {
       const r = match(cv, m, c);
-      if (r) results[i].push({ f, ...r, k });
+      const rr = searchVariants(cv, m, variants[i].filter((v) => v.angle !== 0));
+      if (r) results[i].push({ f, ...r, k, rotated: rr?.diff ?? Infinity });
     }
     m.delete();
   }
+  for (const vs of variants) for (const v of vs) freeVariant(v);
   const guides: BuiltGuide[] = [];
   const count = new Map<Kind, number>();
   for (const [i, c] of chosen.entries()) {
     const pos: typeof results[number] = [];
     const neg: number[] = [];
+    const negR: number[] = [];
     for (const r of results[i]) {
       const g = r.f.guide;
-      if (!g) neg.push(r.diff);
+      if (!g) {
+        neg.push(r.diff);
+        negR.push(r.rotated);
+      }
       else if (g.kind === c.kind && overlap({ x: r.x, y: r.y, w: c.w, h: c.h }, { x: g.x / r.k, y: g.y / r.k, w: g.w / r.k, h: g.h / r.k }) >= 0.3) pos.push(r);
     }
     neg.sort((a, b) => a - b);
@@ -313,6 +337,9 @@ export async function buildGuideIcons(frames: LabeledFrame[], screenWidth: numbe
     }
     const worst = good.at(-1)!.diff;
     const threshold = Math.round(Math.min(negQ - NEG_MARGIN, Number.isFinite(negQ) ? (worst + negQ) / 2 : worst + 2) * 10) / 10;
+    // 转了角度：比转着找时最像的负样本还像才算（留 ROTATED_MARGIN），也不比不转时松
+    const bestR = Math.min(...negR);
+    const rotatedThreshold = Math.round(Math.min(threshold, bestR - ROTATED_MARGIN) * 10) / 10;
     // 4. 点击偏移
     const offs = good
       .filter((p) => p.f.click)
@@ -323,7 +350,7 @@ export async function buildGuideIcons(frames: LabeledFrame[], screenWidth: numbe
     count.set(c.kind, n);
     const id = `auto-${c.kind}-${n}`;
     log.push(
-      `    ${name} → ${id}：正样本 ${pos.length}（认得出 ${good.length}，最不像的 ${worst.toFixed(1)}），负样本 ${neg.length}（最像的 ${neg[0]?.toFixed(1) ?? "无"}），阈值 ${threshold}，点击偏移 ${offset ? `(${offset.x}, ${offset.y})` : "无（点图标中心）"}`,
+      `    ${name} → ${id}：正样本 ${pos.length}（认得出 ${good.length}，最不像的 ${worst.toFixed(1)}），负样本 ${neg.length}（最像的 ${neg[0]?.toFixed(1) ?? "无"}），阈值 ${threshold}（转了角度 ${rotatedThreshold}），点击偏移 ${offset ? `(${offset.x}, ${offset.y})` : "无（点图标中心）"}`,
     );
     guides.push({
       def: {
@@ -332,9 +359,10 @@ export async function buildGuideIcons(frames: LabeledFrame[], screenWidth: numbe
         kind: KIND_NAME[c.kind],
         file: `${id}.png`,
         threshold,
+        rotatedThreshold,
         offset,
         source: { png: c.png, by: "AI 框选 + OpenCV GrabCut（自动）" },
-        stats: { positives: pos.length, matched: good.length, negatives: neg.length, worstPositive: worst, bestNegative: neg[0] ?? null },
+        stats: { positives: pos.length, matched: good.length, negatives: neg.length, worstPositive: worst, bestNegative: neg[0] ?? null, bestNegativeRotated: Number.isFinite(bestR) ? bestR : null },
       },
       rgba: c.rgba,
       w: c.w,

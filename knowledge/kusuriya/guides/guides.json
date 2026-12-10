@@ -8,7 +8,7 @@
    "file": "hand.png",
    "width": 102,
    "height": 95,
-   "threshold": 30.1,
+   "threshold": 30,
    "offset": {
     "x": -6,
     "y": -8
@@ -28,8 +28,10 @@
     "negatives": 138,
     "worstPositive": 29.5,
     "bestNegative": 30.6,
-    "clicks": 16
-   }
+    "clicks": 16,
+    "bestNegativeRotated": 25.9
+   },
+   "rotatedThreshold": 24.9
   }
  ]
 }
