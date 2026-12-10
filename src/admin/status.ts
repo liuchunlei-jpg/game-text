@@ -409,7 +409,9 @@ async function goalStatus(appId: string, game: Game, goalId: string, manifest: J
       ? item("hints", "提示", "todo", `还没写（games/${appId}.hints.md）`)
       : unverified > 0
         ? item("hints", "提示", "warn", `${gameHintLines + goalHints} 条，其中 ${unverified} 条待确认`)
-        : item("hints", "提示", "ok", `游戏 ${gameHintLines} 条${goalHints ? `，目标/步骤 ${goalHints} 条` : ""}`),
+        : goalHints === 0
+          ? item("hints", "提示", "warn", `只有游戏通用提示 ${gameHintLines} 条，本目标还没有`)
+          : item("hints", "提示", "ok", `游戏 ${gameHintLines} 条，目标/步骤 ${goalHints} 条`),
   );
   const train = trains[0];
   const stepCounts = (st: Record<string, string>) => {
