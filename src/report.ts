@@ -32,7 +32,7 @@ const KIND_LABEL: Record<Kind, string> = {
 function kindOf(s: Json): Kind {
   if (s.auto === "loading") return "loading";
   if (s.auto === "recover") return "recover";
-  if (s.auto === "replay") return s.replay?.index !== undefined || s.replay?.rule ? "replay" : "replay-wait";
+  if (s.auto === "replay") return s.replay?.index !== undefined || s.replay?.rule || s.replay?.guide ? "replay" : "replay-wait";
   if (s.source === "human") return "human";
   if (s.error || !s.decision) return "error";
   if (s.verdict && s.verdict.ok === false) return "blocked";
@@ -90,7 +90,7 @@ function stepBody(s: Json, kind: Kind): string {
   } else {
     out.push(row("界面", esc(r.screen) + (r.screenType && r.screenType !== "unknown" ? ` <span class="tag">${esc(r.screenType)}</span>` : "")));
     if (s.match) out.push(row("识别", `${esc(s.match.name)} <span class="dim">指纹差 ${esc(s.match.dist)}</span>`));
-    if (kind === "replay") out.push(row("脚本", `${esc(r.note)} <span class="dim">指纹差 ${esc(s.replay.dist)}</span>`));
+    if (kind === "replay") out.push(row("脚本", `${esc(r.note)} <span class="dim">${s.replay.guide ? "像素差" : "指纹差"} ${esc(s.replay.dist)}</span>`));
     out.push(row("动作", `<b>${esc(r.action)}</b>`, "act"));
     if (kind === "human" && s.idleMs >= 1000) out.push(row("之前停了", `${(s.idleMs / 1000).toFixed(1)} 秒`));
   }

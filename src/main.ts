@@ -11,6 +11,7 @@
  *   --keep                    结束后不关浏览器
  *   --no-knowledge            不用跨局知识（knowledge/<appId>/），用来对比；也不回放
  *   --no-replay               不按回放脚本（knowledge/<appId>/<goalId>/replay.json）执行，每步都问 AI，用来对比
+ *   --no-guides               不认引导标识（knowledge/<appId>/guides/），用来对比
  *   --purpose <用途>          online（默认，正式运行）；训练传入 explore（探索：不回放，除非 --replay-steps）、
  *                             selftest（自测）、verify（验证）、regress（线上回归），只影响回放和 run.json 里记的用途
  *   --replay-steps <id,id>    探索时只回放这些步骤（训练里已掌握的），其余步骤每步都问 AI
@@ -31,6 +32,7 @@ import { act, describeAction, openGame, scaleAction, type Action } from "./brows
 import { loadConfig, stepConfig } from "./config.js";
 import { drawDecision, frameDiff, waitStable, type Frame } from "./frames.js";
 import { checkAction, type Verdict } from "./guard.js";
+import { Guides } from "./guide.js";
 import { dhash } from "./hash.js";
 import type { RepeatResult } from "./macro.js";
 import { Knowledge, type Match } from "./memory/knowledge.js";
@@ -61,6 +63,8 @@ const REPLAY_FIRST_WAIT_MS = 60_000;
 const REPLAY_WAIT_MS = 15_000;
 /** 有画面规则时：两次规则之间可能隔很久（战斗中两次选卡之间），最多等这么久 */
 const REPLAY_RULE_WAIT_MS = 60_000;
+/** 回放等待时画面连续这么久没变化（游戏在等玩家操作，不是在播动画、打仗），不再等，交给 AI。第一步之前不算（加载、漫画） */
+const REPLAY_STILL_MS = 8_000;
 /** 回放等待时多久看一次画面 */
 const REPLAY_POLL_MS = 1000;
 /** 一段回放走完、成功条件还没满足时，先等上报这么久再交给 AI：平台上报常比画面晚几秒到 */
@@ -104,6 +108,7 @@ async function main() {
       keep: { type: "boolean", default: false },
       "no-knowledge": { type: "boolean", default: false },
       "no-replay": { type: "boolean", default: false },
+      "no-guides": { type: "boolean", default: false },
       purpose: { type: "string", default: "online" },
       "replay-steps": { type: "string" },
       out: { type: "string" },
@@ -112,7 +117,7 @@ async function main() {
   const [appId, goalId] = positionals;
   if (!appId || !goalId) {
     console.error(
-      "用法：npx tsx src/main.ts <appId> <goalId> [--max-steps N] [--max-cost USD] [--profile dir] [--keep] [--no-knowledge] [--no-replay] [--purpose online|explore|selftest|verify|regress] [--replay-steps id,id] [--out 目录]",
+      "用法：npx tsx src/main.ts <appId> <goalId> [--max-steps N] [--max-cost USD] [--profile dir] [--keep] [--no-knowledge] [--no-replay] [--no-guides] [--purpose online|explore|selftest|verify|regress] [--replay-steps id,id] [--out 目录]",
     );
     process.exit(1);
   }
@@ -146,6 +151,9 @@ async function main() {
     knowledge && !values["no-replay"] && (purpose !== "explore" || replayOnly?.size)
       ? await loadReplay(join(goalKnowledgeDir(config.appId, config.goalId), "replay.json"))
       : null;
+  /** 引导标识（手指等）：和回放脚本一样，探索时不用（让 AI 自己玩、积累数据） */
+  const guides =
+    knowledge && !values["no-guides"] && purpose !== "explore" ? await Guides.load(join(knowledgeDir(config.appId), "guides")) : null;
   /** 每个 step 一个回放器（用到才建）；没有这一段的 step 为 null，全程问 AI */
   const replayers = new Map<string, Replayer>();
   const replayerFor = (i: number): Replayer | null => {
@@ -183,6 +191,7 @@ async function main() {
         ? "回放脚本：这个目标还没有（用 build-knowledge.ts 生成）"
         : "回放脚本：不用",
   );
+  if (guides) console.log(`引导标识：${guides.names}，回放脚本对不上时画面上认出来就点，不问 AI`);
   console.log(`产物：${outDir}\n`);
 
   let game = await openGame(config, values.profile);
@@ -496,6 +505,53 @@ async function main() {
     }
     loadingSkipMs = 0;
 
+    // ── 引导标识：回放脚本对不上时，画面上有认识的引导图标（手指等）就点它，不问 AI ──
+    const replayHit = !!replayer && !replayer.exhausted && ((!replayer.finished && replayer.pick(hash) !== null) || replayer.pickRule(hash) !== null);
+    const guideHit = guides?.active && !replayHit ? await guides.find(frame.png) : null;
+    if (guideHit) {
+      const g = guideHit.guide;
+      const action: Action = { type: "click", x: Math.round(guideHit.x / scale), y: Math.round(guideHit.y / scale) };
+      let failed: string | null = null;
+      try {
+        await act(page, action, {});
+      } catch (err) {
+        failed = `执行失败：${(err as Error).message}`;
+      }
+      autoSteps += 1;
+      const after = await waitStable(page);
+      const diff = failed ? 0 : await frameDiff(frame, after);
+      // 点引导常常只是换一块高亮、弹一个小框，有变化就算点到了
+      const changed = !failed && diff >= NO_CHANGE;
+      const off = guides!.done(g, changed);
+      const animating = !frame.stable && !after.stable && diff < BIG_CHANGE;
+      const result = resultText({ blocked: failed, macro: null, action, diff, animating });
+      const label = `引导标识「${g.kind}」第 ${guides!.clicks} 次${off ? "（连续几次点了没反应，停用）" : ""}`;
+      const screen = knowledge?.identify(hash)?.entry.name ?? "（未知画面）";
+      const rec: StepRecord = {
+        step,
+        auto: "replay",
+        screen,
+        screenType: knowledge?.byName(screen)?.type ?? "unknown",
+        actType: "click",
+        x: guideHit.x,
+        y: guideHit.y,
+        action: `${describeAction(scaleAction(action, scale))} 引导${g.kind}指的位置`,
+        target: `引导${g.kind}指的位置`,
+        expect: "",
+        result,
+        bigChange: diff >= BIG_CHANGE,
+        expectMet: "unknown",
+        events: takeEvents(),
+        note: label,
+      };
+      memory.add(rec);
+      if (changed) stuck.progress(step);
+      console.log(`#${name} [guide] ${label}（像素差 ${guideHit.diff}/${g.threshold}）| ${describeAction(action)} | ${result} | Lv${signals.level ?? "?"} | 不调用 AI`);
+      await writeStep(step, { step, auto: "replay", hash, replay: { guide: g.id, dist: guideHit.diff }, action, diff, result, record: rec });
+      frame = after;
+      continue;
+    }
+
     // ── 回放脚本：对上固定步骤或画面规则就直接执行，不问 AI ──
     if (replayer && !replayer.exhausted) {
       const stopNow = () => closed || stopRequested || decided();
@@ -563,12 +619,23 @@ async function main() {
         const t0 = Date.now();
         let cur = frame;
         let found = false;
+        // 画面静止的起点：和它比变化不到 NO_CHANGE 算没动
+        let still = frame;
+        let stillSince = t0;
+        let idle = false;
         while (replayWaitMs + (Date.now() - t0) < budget && !stopNow()) {
           await page.waitForTimeout(REPLAY_POLL_MS);
           cur = await waitStable(page);
           const h = await dhash(cur.png);
-          if ((!replayer.finished && replayer.pick(h)) || replayer.pickRule(h)) {
+          if ((!replayer.finished && replayer.pick(h)) || replayer.pickRule(h) || (guides?.active && (await guides.find(cur.png)))) {
             found = true;
+            break;
+          }
+          if ((await frameDiff(still, cur)) >= NO_CHANGE) {
+            still = cur;
+            stillSince = Date.now();
+          } else if (replayer.pos > 0 && Date.now() - stillSince >= REPLAY_STILL_MS) {
+            idle = true;
             break;
           }
         }
@@ -582,7 +649,9 @@ async function main() {
           ? `等了 ${secs} 秒，画面对上了脚本`
           : stopNow()
             ? `等了 ${secs} 秒，停止`
-            : `累计等了 ${(replayWaitMs / 1000).toFixed(0)} 秒仍对不上，交给 AI`;
+            : idle
+              ? `等了 ${secs} 秒，画面 ${REPLAY_STILL_MS / 1000} 秒没动（在等操作），交给 AI`
+              : `累计等了 ${(replayWaitMs / 1000).toFixed(0)} 秒仍对不上，交给 AI`;
         const rec: StepRecord = {
           step,
           auto: "replay",
@@ -826,6 +895,8 @@ async function main() {
           })),
         }
       : null,
+    /** 引导标识：点了几次、中途停用的（连续点了没反应） */
+    guides: guides ? { clicks: guides.clicks, off: [...guides.off] } : null,
     /** 每一步的结果（没写 steps 的目标只有一步） */
     goalSteps: stepResults,
     reports: signals.reports,
