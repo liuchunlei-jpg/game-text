@@ -25,6 +25,7 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import { makeBackend } from "./brain.js";
 import { goalConfig, loadGame, type Config, type Game } from "./config.js";
+import { writeGuides } from "./guide-build.js";
 import { dhashFile } from "./hash.js";
 import { bumpManifest, Knowledge, type Fact, type Manifest } from "./memory/knowledge.js";
 import { goalKnowledgeDir, knowledgeDir, RUNS_DIR, runsDir } from "./paths.js";
@@ -298,14 +299,25 @@ const canonOf = (k: Knowledge): Canon => (name) => k.byName(name)?.name ?? name;
 
 /** 每个有成功步骤的目标生成回放脚本（按 step 切段）；canon 把各局的界面名换成规范名，画面规则才能跨局凑到一起 */
 async function writeReplays(appId: string, useful: RunInfo[], canon: Canon): Promise<void> {
-  console.log("\n回放脚本（每段只用这一步成功、而且没走回放的局对齐，过半数局都有的步骤才保留）：");
+  console.log("\n回放脚本（每段只用这一步成功、而且没走回放的局对齐，过半数局都有的步骤才保留；画面规则还参考回放过的局、正式运行的局里 AI 做的步）：");
   for (const goal of new Set(useful.map((r) => r.goal))) {
     const runs = useful.filter((x) => x.goal === goal);
+    const stepIds = runs[0].stepIds;
     // 每一步只用最近一次学到它的训练的局（加上人类演示）：旧训练的局可能是游戏更新前的
     const latest = new Map<string, string | undefined>();
-    for (const id of runs[0].stepIds) latest.set(id, runs.filter((x) => x.train && x.learnedSteps.has(id)).map((x) => x.train!).sort().at(-1));
+    for (const id of stepIds) latest.set(id, runs.filter((x) => x.train && x.learnedSteps.has(id)).map((x) => x.train!).sort().at(-1));
     const pick = (x: RunInfo) => new Set([...x.learnedSteps].filter((id) => x.train === null || x.train === latest.get(id)));
-    const r = await buildReplay(goal, runs[0].stepIds, runs.map((x) => ({ dir: x.dir, okSteps: pick(x) })), canon);
+    // 只学规则的局也只用最近一次训练开始以后的（目录名开头是时间，和训练目录名同一格式）
+    const fresh = (x: RunInfo, id: string) => !latest.get(id) || basename(x.dir).slice(0, 15) >= latest.get(id)!;
+    const ruleOnly = (x: RunInfo, seq: Set<string>) => new Set([...x.okSteps].filter((id) => !seq.has(id) && fresh(x, id)));
+    const inputs: ReplayRun[] = runs.map((x) => {
+      const okSteps = pick(x);
+      // 训练里这一步走过回放的局（自测局）：AI 做的步只学规则
+      return { dir: x.dir, okSteps, ruleSteps: x.train === null ? new Set<string>() : ruleOnly(x, okSteps) };
+    });
+    const sessions = await sessionRuns(appId, goal, stepIds);
+    for (const x of sessions) inputs.push({ dir: x.dir, okSteps: new Set(), ruleSteps: ruleOnly(x, new Set()) });
+    const r = await buildReplay(goal, stepIds, inputs, canon);
     // 这些局里没学出来的步骤（比如局被删了），沿用旧回放脚本里的那一段
     const path = join(goalKnowledgeDir(appId, goal), "replay.json");
     const old = await loadReplay(path);
@@ -318,7 +330,8 @@ async function writeReplays(appId: string, useful: RunInfo[], canon: Canon): Pro
     const multi = runs[0].stepIds.length > 1;
     console.log(`  ${goal}：${r.segments.length ? "" : "没有生成出步骤"}`);
     for (const seg of r.segments) {
-      console.log(`    ${multi ? `${seg.goalStep}：` : ""}${seg.steps.length} 步（${seg.sources.length} 局对齐）`);
+      const extra = seg.ruleSources?.length ? `；画面规则另外参考了 ${seg.ruleSources.length} 局回放过的、正式运行的局里 AI 做的步` : "";
+      console.log(`    ${multi ? `${seg.goalStep}：` : ""}${seg.steps.length} 步（${seg.sources.length} 局对齐${extra}）`);
       for (const [i, s] of seg.steps.entries()) {
         const a = s.action;
         const where = "x" in a ? `(${a.x},${a.y})` : "";
@@ -341,6 +354,31 @@ export async function trainNames(appId: string, goal: string): Promise<string[]>
   return (await readdir(dir, { withFileTypes: true }).catch(() => [])).filter((d) => d.isDirectory()).map((d) => d.name).sort();
 }
 
+/** 正式运行、单独跑的验证：sessions/ 下的局和 <时间>-verify/ 里的每一局 */
+async function sessionDirs(appId: string, goal: string): Promise<string[]> {
+  const dir = runsDir(appId, goal, "sessions");
+  const dirs = await runDirs(dir);
+  for (const v of (await readdir(dir).catch(() => [] as string[])).filter((x) => x.endsWith("-verify")).sort()) dirs.push(...(await runDirs(join(dir, v))));
+  return dirs;
+}
+
+/** 学引导标识用的局：所有目标的训练局（不论成败）和正式运行、验证的局；只用其中 AI 标注过的帧 */
+async function guideDirs(appId: string, game: Game, all: RunInfo[]): Promise<string[]> {
+  const dirs = all.filter((r) => r.train !== null).map((r) => r.dir);
+  for (const goal of Object.keys(game.goals)) dirs.push(...(await sessionDirs(appId, goal)));
+  return dirs;
+}
+
+/** 正式运行、单独跑的验证里有成功步骤的：只拿来学画面规则 */
+async function sessionRuns(appId: string, goal: string, stepIds: string[]): Promise<RunInfo[]> {
+  const out: RunInfo[] = [];
+  for (const d of await sessionDirs(appId, goal)) {
+    const x = await runInfo(goal, stepIds, d, null);
+    if (x.okSteps.size) out.push(x);
+  }
+  return out;
+}
+
 /** 目录下的 <时间>-run（完整路径，按时间排） */
 async function runDirs(dir: string): Promise<string[]> {
   return (await readdir(dir).catch(() => [] as string[])).filter((x) => x.endsWith("-run")).sort().map((x) => join(dir, x));
@@ -348,7 +386,7 @@ async function runDirs(dir: string): Promise<string[]> {
 
 /**
  * 生成知识用的局：每个目标的人类演示（demos/）+ 所有训练里每一轮的探索局、自测局。
- * 配置里没有的目标不算。验证局、正式运行的局（sessions/）不用。
+ * 配置里没有的目标不算。验证局、正式运行的局（sessions/）不在这里：只在生成回放脚本时拿来学画面规则（见 sessionRuns）。
  * 游戏大改版、旧训练的局不想要了：删掉 runs/<appId>/<goalId>/train/ 下旧的训练目录再生成。
  */
 export async function collectRuns(appId: string, game: Game): Promise<RunInfo[]> {
@@ -425,7 +463,8 @@ export async function distill(appId: string, opts: { suggest: boolean; only?: "r
   }
   if (opts.only === "replay") {
     await writeReplays(appId, useful, canonOf(await Knowledge.load(dir, shot)));
-    // 回放脚本变了，跑局的表现就可能变：知识版本号要变，验证结果才看得出过期
+    await writeGuides(join(dir, "guides"), await guideDirs(appId, game, all));
+    // 回放脚本、引导标识变了，跑局的表现就可能变：知识版本号要变，验证结果才看得出过期
     const version = await bumpManifest(dir, timestamp());
     if (version) console.log(`\n知识版本更新为 ${version}`);
     return { ok: true, version, costUsd };
@@ -484,6 +523,7 @@ export async function distill(appId: string, opts: { suggest: boolean; only?: "r
     goals,
   });
   await writeReplays(appId, useful, canonOf(k));
+  await writeGuides(join(dir, "guides"), await guideDirs(appId, game, all));
   if (opts.suggest) await suggest(k);
   console.log(`\n已写入 ${dir}（版本 ${version}）。确认无误后提交 knowledge/ 即发布；不满意用 git 撤销。`);
   return { ok: true, version, costUsd };

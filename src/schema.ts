@@ -22,6 +22,16 @@ export const StepSchema = z.object({
       }),
     )
     .describe("可交互元素"),
+  guide: z
+    .object({
+      kind: z.enum(["hand", "ring", "arrow", "highlight", "other"]).describe("hand 手指，ring 波纹圈/光圈，arrow 箭头，highlight 高亮框/聚光"),
+      x: z.number().describe("引导标识本身外框的左上角 x（截图像素）"),
+      y: z.number().describe("外框左上角 y"),
+      w: z.number().describe("外框宽"),
+      h: z.number().describe("外框高"),
+    })
+    .nullable()
+    .describe("画面上新手引导标识本身（手指图标、波纹圈等，不是它指的按钮）的外框，紧贴标识；没有引导标识填 null"),
   stats: z.object({
     level: z.number().nullable().describe("画面上明确显示的角色等级；看不到就是 null，不要猜"),
     stamina: z.string().nullable(),

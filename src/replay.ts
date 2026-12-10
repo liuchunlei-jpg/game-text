@@ -17,6 +17,8 @@
  *   - 反复点：每一局都在这里点了至少 RULE_MIN_PER_RUN 次、都是单击，而且是在少数几个位置上来回点（点哪个都行，比如每局位置不同的
  *     「选一张技能卡」，点中位数位置）。每个位置只点一次的（依次翻开几个盒子）是固定顺序，不算
  * 界面名先换成知识库里的规范名（canon）：每局的 AI 起名不一样，不换就凑不到一起。人类演示的帧没有界面名，不参与规则。
+ * 规则还会参考只学规则的局（ReplayRun.ruleSteps：这一步走过回放的局、正式运行的局）里 AI 做的步：
+ * 回放接不住、每次都得问 AI 的画面（位置不固定的弹窗、对话框），AI 每局都这么做，就学成规则，下次不用再问。
  * 规则的界面常是盖在动态画面上的弹窗（战斗背景每次不一样），整张图的指纹差得比固定步骤大，所以每条规则自己学一个阈值：
  * 取"规则帧之间最远的最近距离"和"该做别的事的帧到规则帧的最近距离"的中点；两者分不开就不建规则。
  *
@@ -49,6 +51,10 @@ const RULE_MIN_RUNS = 2;
 const RULE_SHARE = 0.8;
 /** 规则的阈值至少要比"该做别的事的画面"近这么多（各局之间同一画面的正常波动），留不出余量就不建规则 */
 const RULE_MARGIN = 8;
+/** 规则帧彼此远近取的分位数 */
+const RULE_INNER_Q = 0.9;
+/** 回放做的步画面变化至少这么多，才拿来当"别的界面"算规则阈值（和 main.ts 的 NO_CHANGE 一样） */
+const RULE_REPLAY_CHANGED = 0.03;
 /** 能记成画面规则的动作类型 */
 const RULE_TYPES = new Set(["click", "repeat", "press"]);
 
@@ -81,8 +87,10 @@ export interface ReplayRule {
 export interface ReplaySegment {
   /** step 的 id（没写 steps 的目标就是 goalId） */
   goalStep: string;
-  /** 这一步成功了的局（目录名） */
+  /** 这一步成功了的局（目录名），固定步骤由它们对齐 */
   sources: string[];
+  /** 只用来学画面规则的局（目录名）：这一步走过回放的局、正式运行的局，只学其中 AI 做的步 */
+  ruleSources?: string[];
   steps: ReplayStep[];
   rules: ReplayRule[];
 }
@@ -97,8 +105,14 @@ export interface ReplayScript {
 /** 一局用来生成回放的信息 */
 export interface ReplayRun {
   dir: string;
-  /** 这一局里成功了的 step id */
+  /** 这一局里成功了的 step id：固定步骤和画面规则都从这些步学 */
   okSteps: Set<string>;
+  /**
+   * 这一局里成功了、但只拿来学画面规则的 step id（这一步走过回放、或者是正式运行的局）：
+   * 其中 AI 做的步学成规则（比如每局都会碰到、位置却不固定的弹窗），回放做的步不学；
+   * 不排进固定顺序（回放过的局步骤不全，会打乱对齐）
+   */
+  ruleSteps?: Set<string>;
 }
 
 // ───────────────────────────── 生成 ─────────────────────────────
@@ -134,7 +148,7 @@ interface RunFrame {
 interface RunFrames {
   /** AI 做的非等待动作 */
   acts: RunFrame[];
-  /** 这一步的所有帧（含等待、加载；action 为 null），算规则阈值用 */
+  /** 这一步的所有帧（含加载、回放做的步；没做动作的 action 为 null），算规则阈值用 */
   all: { screen: string; hash: string; action: Action | null }[];
 }
 
@@ -151,8 +165,12 @@ async function runFrames(dir: string, goalStep: string, firstStep: string, canon
     const hash = await dhashFile(join(dir, f.replace(".json", ".png"))).catch(() => j.hash as string);
     const raw: string = j.record?.screen ?? "";
     const screen = raw ? canon(raw) : "";
-    const a = !j.auto && j.action && j.verdict?.ok !== false && j.action.type !== "wait" ? (j.action as Action) : null;
-    out.all.push({ screen, hash, action: a });
+    const did = j.action && j.verdict?.ok !== false && j.action.type !== "wait" ? (j.action as Action) : null;
+    // 回放的帧只算做了动作、画面也变了的：在等画面对上（没做动作）的帧界面名是猜的，常常就是下一步 AI 要处理的画面；
+    // 做了没反应的多半是认错了画面。这两种算成"别的界面"都会把规则阈值压得太紧
+    if (j.auto === "replay" && (!did || !(j.diff >= RULE_REPLAY_CHANGED))) continue;
+    out.all.push({ screen, hash, action: j.auto === "loading" ? null : did });
+    const a = j.auto ? null : did;
     if (a) out.acts.push({ screen, target: j.record?.target ?? "", action: a, hash });
   }
   return out;
@@ -200,8 +218,11 @@ function findRules(all: RunFrames[]): ReplayRule[] {
       per.filter((fs) => fs.length).length >= RULE_MIN_RUNS && main.length / acts.length >= RULE_SHARE && RULE_TYPES.has(main[0].action.type);
     // 反复点：每局都在少数几个位置上来回点（点击次数至少是位置数的两倍），点哪个都行，比如「选一张技能卡」。
     // 每个位置只点一次的（比如依次翻开几个盒子）是固定顺序，不算
+    const seen = per.filter((fs) => fs.length);
     const repeated =
-      acts.every((f) => f.action.type === "click") && per.every((fs) => fs.length >= RULE_MIN_PER_RUN && cluster(fs).length * 2 <= fs.length);
+      acts.every((f) => f.action.type === "click") &&
+      seen.length >= RULE_MIN_RUNS &&
+      seen.every((fs) => fs.length >= RULE_MIN_PER_RUN && cluster(fs).length * 2 <= fs.length);
     if (!consistent && !repeated) continue;
     const top = consistent ? main : acts;
     const rep = mergeActions(top.map((f) => f.action));
@@ -219,7 +240,9 @@ function findRules(all: RunFrames[]): ReplayRule[] {
       console.log(`    「${name}」的动作一致，但和其他界面的指纹分不开（其他界面最近 ${outer}，${all.length} 帧里只有 ${hashes.length} 帧比它近），不建规则`);
       continue;
     }
-    const inner = Math.max(...nn.filter((d) => d < outer));
+    // 规则帧彼此的远近取 90 分位（不到 10 帧时就是最远的）：帧多了总有几帧离得远一点，不能因为它们就整条不建
+    const near = nn.filter((d) => d < outer).sort((a, b) => a - b);
+    const inner = near[Math.ceil(near.length * RULE_INNER_Q) - 1];
     // 阈值取中点，至少 REPLAY_DIST；但要比"该做别的事的帧"近出 RULE_MARGIN（否则换一局就可能在那些画面上做错，
     // 比如只差一个引导手指的两个界面）。样本少（不到 RULE_MIN_PER_RUN 帧）时中点不可靠，不比对齐固定步骤时还松
     const mid = Number.isFinite(outer) ? Math.floor((inner + outer) / 2) : inner;
@@ -299,9 +322,10 @@ function mergeActions(actions: Action[]): Action {
 }
 
 /** 用一个 step 成功了的局生成这一段 */
-async function buildSegment(goalStep: string, firstStep: string, runDirs: string[], canon: Canon): Promise<ReplaySegment> {
+async function buildSegment(goalStep: string, firstStep: string, runDirs: string[], ruleDirs: string[], canon: Canon): Promise<ReplaySegment> {
   const frames = await Promise.all(runDirs.map((d) => runFrames(d, goalStep, firstStep, canon)));
-  const rules = findRules(frames);
+  const extra = await Promise.all(ruleDirs.map((d) => runFrames(d, goalStep, firstStep, canon)));
+  const rules = findRules([...frames, ...extra]);
   // 规则会做的动作不排进固定顺序；规则界面上和多数不一样的少数动作仍然排进去。人类演示的帧也按动作和画面判断
   let slots: Slot[] = [];
   for (const [k, fs] of frames.entries()) slots = align(slots, mergeFrames(fs.acts.filter((f) => !ruledBy(rules, f))), k);
@@ -316,7 +340,8 @@ async function buildSegment(goalStep: string, firstStep: string, runDirs: string
       hashes: s.items.flatMap((i) => i.hashes),
       support: s.runs.size,
     }));
-  return { goalStep, sources: runDirs.map((d) => d.split("/").pop()!), steps, rules };
+  const name = (d: string) => d.split("/").pop()!;
+  return { goalStep, sources: runDirs.map(name), ...(ruleDirs.length ? { ruleSources: ruleDirs.map(name) } : {}), steps, rules };
 }
 
 /** 生成一个目标的回放脚本：stepIds 是目标的所有 step（按顺序），每个 step 只用它成功了的局 */
@@ -324,8 +349,10 @@ export async function buildReplay(goal: string, stepIds: string[], runs: ReplayR
   const segments: ReplaySegment[] = [];
   for (const id of stepIds) {
     const dirs = runs.filter((r) => r.okSteps.has(id)).map((r) => r.dir);
+    // 没有能对齐固定步骤的局就不生成这一段（调用方沿用旧脚本里的），只学规则的局不够
     if (!dirs.length) continue;
-    const seg = await buildSegment(id, stepIds[0], dirs, canon);
+    const ruleDirs = runs.filter((r) => !r.okSteps.has(id) && r.ruleSteps?.has(id)).map((r) => r.dir);
+    const seg = await buildSegment(id, stepIds[0], dirs, ruleDirs, canon);
     if (seg.steps.length || seg.rules.length) segments.push(seg);
   }
   return { goal, builtAt: new Date().toISOString(), segments };

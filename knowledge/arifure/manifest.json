@@ -1,6 +1,6 @@
 {
  "appId": "arifure",
- "version": "20261209-113840",
+ "version": "20261210-151159",
  "builtAt": "2026-12-09T03:38:40.688Z",
  "curatedBy": "claude-opus-5-5",
  "counts": {
@@ -18,5 +18,6 @@
    ],
    "route": true
   }
- }
+ },
+ "replayBuiltAt": "2026-12-10T07:11:59.233Z"
 }

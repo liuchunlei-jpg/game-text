@@ -38,6 +38,7 @@ export function systemPrompt(config: Config): string {
 1. **新手引导优先于一切**：只要画面上有引导的手指图标、波纹圈、高亮框或箭头，就点它指的位置（手指指尖或波纹圈的中心），即使正在战斗也一样，也优先于下面的"补充说明"。
    - 引导手指常常是半透明的，可能在画面边缘或底部导航栏上，要仔细看整个画面，包括四个角。
    - 有引导时，必须把它列进 elements（kind = tutorial_arrow，坐标是它指向的位置）。
+   - 同时在 guide 里框出**引导标识本身**（手指图标、波纹圈的外框，不是它指的按钮），框要紧贴标识；程序会用这些框学会自己认引导。没有引导标识时 guide 填 null。
 2. 剧情对话：点对话框推进（对话框右下角常有一个箭头）。
 3. 有奖励可以领。**不要花费付费货币**，不要点任何购买、充值、课金相关的按钮。
 4. 画面像是在加载或播放过场时，可以选择 wait。
@@ -387,6 +388,7 @@ export function formatDecision(d: Decision): string {
     `数值    等级 ${s.stats.level ?? "?"}${other ? `，${other}` : ""}`,
     `进展    ${s.progress}`,
     `元素    ${elements}`,
+    ...(s.guide ? [`引导    ${s.guide.kind} 框 (${s.guide.x}, ${s.guide.y}) ${s.guide.w}×${s.guide.h}`] : []),
     `动作    ${a.type}${where}${extra} → ${a.target}`,
     `理由    ${a.reason}`,
     `预期    ${a.expect}`,

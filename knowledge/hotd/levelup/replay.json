@@ -1,6 +1,6 @@
 {
  "goal": "levelup",
- "builtAt": "2026-12-09T08:36:57.449Z",
+ "builtAt": "2026-12-10T07:12:01.296Z",
  "segments": [
   {
    "goalStep": "levelup",
@@ -8,10 +8,61 @@
     "20261209-155627-run",
     "20261209-161659-run"
    ],
+   "ruleSources": [
+    "20261209-163816-run"
+   ],
    "steps": [
     {
+     "screen": "战斗-スキル選択",
+     "target": "平野コータ技能卡",
+     "action": {
+      "type": "click",
+      "x": 305,
+      "y": 350
+     },
+     "hashes": [
+      "7b585b00fe90c4c0cc0dd29cd396ce3be71c9692b6903321cc48b8e2e69ac79a",
+      "39285e38fe98de99cf1bd59ed29aca39e71c9696b6903325ce48b8e2e69ac798"
+     ],
+     "support": 2
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "弾丸爆発技能卡",
+     "action": {
+      "type": "click",
+      "x": 68,
+      "y": 350
+     },
+     "hashes": [
+      "7b405f00de84dc92cf33f5fad2dace39e79c9692a6943129cc48b8e2e69ac69a",
+      "3cc05c80ff84de30ce33c2d6d29ec639e71c9696b6903321cc48b8e2e69ac698",
+      "35505e20d680d632cf33f61ad6dace31e7149690b61433a5cc48c8e2b69ae69a",
+      "19c859c8db84c6d2ce79f2bad29ac639e7189692a6943129cc48b8e2e69ac798"
+     ],
+     "support": 2
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "爆発強化技能卡",
+     "action": {
+      "type": "click",
+      "x": 305,
+      "y": 350
+     },
+     "hashes": [
+      "1b105b04cf84f658ce79c29ed29ac639e71c9696b69031edccc8c8e2a69ae69a",
+      "1cc84a88de909a429e59961ed29ace59e71cb696b690312bcc58b8e2e69ac698",
+      "76c857c8cf889f109f733656d25ece59e71cb69696903121cc48b8e2e69ac698",
+      "2e505b18cf848e988e59961ed29ace59e71c9696b690312dcc58b8e2e69ac69a"
+     ],
+     "support": 2
+    }
+   ],
+   "rules": [
+    {
      "screen": "关卡开场剧情信件",
-     "target": "閉じる",
+     "target": "关卡开场剧情信件（画面规则）",
      "action": {
       "type": "click",
       "x": 191,
@@ -21,11 +72,12 @@
       "3a487d90eda0cee2c8f8cfd8eb38f589edb8ebe8e7e0a770b548f804c6daccde",
       "3a487d90eda0cee2c8f8cfd8eb38f589edb8ebe8e7e0a770b548f804c6daccde"
      ],
-     "support": 2
+     "count": 2,
+     "dist": 40
     },
     {
      "screen": "战斗-St.1廃校1-角色台词",
-     "target": "台词对话框",
+     "target": "战斗-St.1廃校1-角色台词（画面规则）",
      "action": {
       "type": "repeat",
       "x": 250,
@@ -35,13 +87,12 @@
       "7dc85d40de00df00ef06ee06267637f63fc94f016e05b724b058b2e2e4c2dcda",
       "79d85d40de00df00ef06ee06267637f63fc94f016e05b724b058b2e2e4c2dcda"
      ],
-     "support": 2
-    }
-   ],
-   "rules": [
+     "count": 2,
+     "dist": 24
+    },
     {
      "screen": "战斗-スキル選択",
-     "target": "战斗-スキル選択（画面规则：固定点中位数位置）",
+     "target": "战斗-スキル選択（画面规则）",
      "action": {
       "type": "click",
       "x": 186,
@@ -88,7 +139,7 @@
       "39c859ccff84da13ce70f656d25ece59e71c969696903329cc48b8e2e69ac69a"
      ],
      "count": 38,
-     "dist": 50
+     "dist": 48
     }
    ]
   }

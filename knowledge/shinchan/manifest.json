@@ -1,6 +1,6 @@
 {
  "appId": "shinchan",
- "version": "20261210-141747",
+ "version": "20261210-152328",
  "builtAt": "2026-12-10T05:37:58.769Z",
  "curatedBy": "claude-opus-5-5",
  "counts": {
@@ -26,5 +26,5 @@
    "route": true
   }
  },
- "replayBuiltAt": "2026-12-10T06:17:47.576Z"
+ "replayBuiltAt": "2026-12-10T07:23:28.585Z"
 }

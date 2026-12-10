@@ -1,34 +1,34 @@
 {
- "builtAt": "2026-12-10T06:48:11.814Z",
- "screenWidth": 375,
+ "builtAt": "2026-12-10T07:21:41.427Z",
+ "screenWidth": 750,
  "guides": [
   {
    "id": "hand",
    "kind": "手指",
    "file": "hand.png",
-   "width": 71,
-   "height": 93,
-   "threshold": 30.6,
+   "width": 160,
+   "height": 195,
+   "threshold": 29.4,
    "offset": {
-    "x": -22,
-    "y": -1
+    "x": 44,
+    "y": 41
    },
    "source": {
-    "png": "sessions/20261208-171350-run/0008.png",
+    "png": "sessions/20261209-110218-run/0009.png",
     "box": [
-     160,
-     468,
-     92,
-     104
+     320,
+     936,
+     184,
+     208
     ],
     "by": "AI 框选 + OpenCV GrabCut"
    },
    "stats": {
-    "positives": 14,
-    "negatives": 402,
-    "worstPositive": 30.2,
-    "bestNegative": 31,
-    "clicks": 5
+    "positives": 12,
+    "negatives": 404,
+    "worstPositive": 22,
+    "bestNegative": 36.9,
+    "clicks": 2
    }
   }
  ]

@@ -18,6 +18,8 @@ const GUIDE_MAX_NO_CHANGE = 2;
 
 export interface GuideDef {
   id: string;
+  /** 程序从 AI 框的标识自动生成的（每次生成知识时重新生成）；没有这个字段的是人工放的，一直保留 */
+  auto?: boolean;
   /** 给人看的名字，比如"手指" */
   kind: string;
   file: string;
@@ -25,9 +27,12 @@ export interface GuideDef {
   threshold: number;
   /** 点击位置相对图标左上角（截图像素，按 screenWidth）；null 点图标中心 */
   offset: { x: number; y: number } | null;
+  /** 生成依据（从哪张截图抠的、正负样本统计），给人看 */
+  source?: object;
+  stats?: object;
 }
 
-interface GuidesFile {
+export interface GuidesFile {
   /** 图标、阈值、偏移对应的截图宽度；截图宽度不同时先把截图缩放到这个宽度再找 */
   screenWidth: number;
   guides: GuideDef[];
@@ -43,10 +48,10 @@ export interface GuideHit {
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- opencv.js 的类型声明不全，按运行时对象用 */
-type CV = any;
+export type CV = any;
 let cvPromise: Promise<CV> | null = null;
 /** opencv.js 是 WebAssembly，第一次用到才加载（约 1 秒） */
-function loadCv(): Promise<CV> {
+export function loadCv(): Promise<CV> {
   cvPromise ??= (async () => {
     const m = createRequire(import.meta.url)("@techstark/opencv-js");
     if (m instanceof Promise) return await m;
@@ -54,6 +59,26 @@ function loadCv(): Promise<CV> {
     return await new Promise((r) => (m.onRuntimeInitialized = () => r(m)));
   })();
   return cvPromise;
+}
+
+/** 透明背景的 RGBA → 模板（RGB）+ 掩码（三通道，不透明的像素 255）；pixels：不透明的像素数 */
+export function templateOf(cv: CV, rgba: Uint8Array | Buffer, w: number, h: number): { tpl: any; mask: any; pixels: number } {
+  const rgb = new Uint8Array(w * h * 3);
+  const mask = new Uint8Array(w * h * 3);
+  let pixels = 0;
+  for (let i = 0; i < w * h; i++) {
+    const on = rgba[i * 4 + 3] >= 128;
+    if (on) pixels++;
+    for (let c = 0; c < 3; c++) {
+      rgb[i * 3 + c] = rgba[i * 4 + c];
+      mask[i * 3 + c] = on ? 255 : 0;
+    }
+  }
+  const tpl = new cv.Mat(h, w, cv.CV_8UC3);
+  tpl.data.set(rgb);
+  const m = new cv.Mat(h, w, cv.CV_8UC3);
+  m.data.set(mask);
+  return { tpl, mask: m, pixels };
 }
 
 interface Loaded {
@@ -91,22 +116,7 @@ export class Guides {
     const items: Loaded[] = [];
     for (const def of file.guides) {
       const { data, info } = await sharp(join(dir, def.file)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-      const rgb = new Uint8Array(info.width * info.height * 3);
-      const mask = new Uint8Array(info.width * info.height * 3);
-      let pixels = 0;
-      for (let i = 0; i < info.width * info.height; i++) {
-        const on = data[i * 4 + 3] >= 128;
-        if (on) pixels++;
-        for (let c = 0; c < 3; c++) {
-          rgb[i * 3 + c] = data[i * 4 + c];
-          mask[i * 3 + c] = on ? 255 : 0;
-        }
-      }
-      const tpl = new cv.Mat(info.height, info.width, cv.CV_8UC3);
-      tpl.data.set(rgb);
-      const m = new cv.Mat(info.height, info.width, cv.CV_8UC3);
-      m.data.set(mask);
-      items.push({ def, tpl, mask: m, pixels, w: info.width, h: info.height });
+      items.push({ def, ...templateOf(cv, data, info.width, info.height), w: info.width, h: info.height });
     }
     return new Guides(cv, file.screenWidth, items);
   }
