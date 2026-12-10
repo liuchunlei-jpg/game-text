@@ -19,11 +19,11 @@
       "properties": {
         "backend": {
           "default": "cli",
-          "description": "cli：本机 claude -p，走订阅账号；api：ANTHROPIC_API_KEY（未实现）",
+          "description": "cli：本机 claude -p，走订阅账号；deepseek：DeepSeek API（需要 DEEPSEEK_API_KEY）",
           "type": "string",
           "enum": [
             "cli",
-            "api"
+            "deepseek"
           ]
         },
         "name": {

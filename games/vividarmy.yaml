@@ -1,0 +1,108 @@
+# yaml-language-server: $schema=./schema.json
+appId: vividarmy
+url: https://h5.stg.g123.jp/game/vividarmy
+
+browser:
+  # 截图放大 2 倍：沿用 arifure、hotd 的经验，引导手指、小字在 1 倍时看不清
+  scale: 2
+
+safety:
+  blockKeywords: [購入, 課金, チャージ, ¥, 円, ショップ]
+
+# hints 待第一局摸底后补
+
+goals:
+  levelup:
+    name: 升级
+    text: |
+      尽量推进主线剧情和新手引导，把角色升到 2 级。
+    success:
+      levelGte: 2
+
+  # TestHub 打点校验全流程：checklist（1-6）+ 换新号的异常流程 anomaly_checklist（7-9）
+  tracking:
+    name: 打点校验全流程
+    text: |
+      这是一次打点校验：按顺序完成下面的每一步。
+    limits:
+      maxSteps: 400
+      maxCostUsd: 25
+      maxMinutes: 90
+    steps:
+      # ── 阶段 1：checklist ──
+      - id: createrole          # 1
+        name: 创角
+        text: |
+          这是新账号。进入游戏，按引导完成创建角色（选角色、取名、确认等）。
+          尽量快：平台要求注册后 1 分钟内完成创角。
+        success:
+          events: [g_createrole]
+        limits: { maxSteps: 40, maxMinutes: 10 }
+
+      - id: first-quest         # 2
+        name: 完成第一个任务
+        text: |
+          按新手引导推进主线剧情，完成第一个任务。
+        success:
+          events: [g_milestone]
+        limits: { maxSteps: 80, maxMinutes: 20 }
+
+      - id: levelup             # 3
+        name: 升级
+        text: |
+          继续推进主线剧情和新手引导，把角色升到 2 级。
+        success:
+          levelGte: 2
+        limits: { maxSteps: 200, maxMinutes: 40 }
+
+      # 4 支付：先不启用（stg 测试支付怎么付还没定，并且这一步要能放开 safety.blockKeywords）
+
+      - id: refresh             # 5
+        name: 刷新
+        text: |
+          只等上报，不操作。
+        start: reload
+        act: false
+        success:
+          stepEvents: [g_login]
+        limits: { maxMinutes: 2 }
+
+      - id: switch-server       # 6
+        name: 切换服
+        text: |
+          打开设置，找变更服务器（「サーバー変更」「サーバー選択」之类）的功能，换到另一个服务器进入游戏。
+          新服务器上如果要创建角色，就按引导完成创角。
+        success:
+          changed: payload.game_server_id
+        limits: { maxSteps: 60, maxMinutes: 15 }
+
+      # ── 阶段 2：anomaly_checklist（换新号）：注册后不创角就刷新，刷新后再创角 ──
+      - id: anomaly-register    # 7
+        name: 异常流程：注册不创角
+        text: |
+          只等上报，不操作；这一步不能创角。
+        start: new-account
+        act: false
+        success:
+          stepEvents: [g_register]
+          forbid: [g_createrole]
+        limits: { maxMinutes: 2 }
+
+      - id: anomaly-refresh     # 8
+        name: 异常流程：刷新
+        text: |
+          只等上报，不操作。
+        start: reload
+        act: false
+        success:
+          stepEvents: [g_login]
+        limits: { maxMinutes: 2 }
+
+      - id: anomaly-createrole  # 9
+        name: 异常流程：刷新后创角
+        text: |
+          这个账号注册后还没创角，刚刚刷新过。进入游戏，按引导完成创建角色。
+          尽量快：平台要求登录后 1 分钟内完成创角。
+        success:
+          events: [g_createrole]
+        limits: { maxSteps: 40, maxMinutes: 10 }

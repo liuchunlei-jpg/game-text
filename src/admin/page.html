@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>游戏接入管理</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1d2129;--dim:#86909c;--line:#e5e6eb;--ok:#16a34a;--bad:#dc2626;--warn:#d97706;--todo:#a3a9b3;--acc:#2563eb;--hl:#fff7e6}
+@media (prefers-color-scheme:dark){:root{--bg:#17181a;--card:#222326;--fg:#e5e6eb;--dim:#8a8f98;--line:#33353a;--hl:#3a2f1a;--todo:#5c6069}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans",sans-serif;padding-bottom:var(--dock,44px)}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:10px 20px;background:var(--card);border-bottom:1px solid var(--line)}
+header h1{font-size:16px;margin:0}
+header .sp{flex:1}
+main{padding:16px 20px;max-width:1400px}
+h2{font-size:15px;margin:20px 0 8px}h3{font-size:14px;margin:0}
+a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
+button{font:inherit;font-size:13px;padding:3px 10px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:5px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+.dim{color:var(--dim)}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+table{border-collapse:collapse;width:100%;background:var(--card)}
+th,td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
+th{font-weight:600;background:var(--bg);white-space:nowrap}
+tr.sel td{background:var(--hl)}
+#overview tbody tr{cursor:pointer}
+#overview td.c{text-align:center;white-space:nowrap}
+.icon{display:inline-block;vertical-align:middle;width:18px;height:18px;line-height:18px;border-radius:50%;text-align:center;font-size:12px;font-weight:700;color:#fff}
+.icon.ok{background:var(--ok)}.icon.warn{background:var(--warn)}.icon.todo{background:transparent;border:1.5px dashed var(--todo);color:var(--todo);line-height:15px}.icon.na{background:transparent;color:var(--todo)}
+.badge{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;line-height:20px;white-space:nowrap;border:1px solid currentColor}
+.st0{color:var(--bad)}.st1,.st2{color:var(--dim)}.st3,.st4,.st5{color:var(--warn)}.st6{color:var(--ok)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin:12px 0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:minmax(280px,1fr) minmax(320px,1.4fr);gap:12px}
+@media (max-width:900px){.grid{grid-template-columns:1fr}}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:13px}
+.kv b{font-weight:500;color:var(--dim)}
+.hints{font-size:13px;margin:6px 0 0;padding:0;list-style:none}
+.hints li{padding:2px 6px;border-radius:4px}
+.hints li.unv{background:var(--hl)}
+.checklist{display:grid;grid-template-columns:auto auto 1fr;gap:4px 8px;align-items:center;font-size:13px}
+.goal h3{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.goal .actions{margin-left:auto}
+details{margin-top:8px}
+summary{cursor:pointer;font-weight:600;font-size:13px;padding:2px 0}
+.small{font-size:12px}
+ol.route{font-size:13px;margin:4px 0;padding-left:22px}
+/* 任务面板 */
+#dock{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-top:1px solid var(--line);display:flex;flex-direction:column;height:var(--dock,44px)}
+#dock.open{--dock:42vh}
+#dockbar{display:flex;align-items:center;gap:10px;padding:8px 20px;cursor:pointer;flex:none}
+#dockbody{display:none;flex:1;min-height:0;border-top:1px solid var(--line)}
+#dock.open #dockbody{display:flex}
+#tasklist{width:340px;overflow:auto;border-right:1px solid var(--line)}
+.task{padding:6px 12px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13px}
+.task.sel{background:var(--hl)}
+#log{flex:1;margin:0;padding:8px 12px;overflow:auto;font:12px/1.5 Menlo,monospace;white-space:pre-wrap;word-break:break-all}
+.spin{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--acc);animation:p 1s infinite}
+@keyframes p{50%{opacity:.2}}
+dialog{border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);padding:16px;width:min(900px,94vw)}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+dialog textarea{width:100%;height:62vh;font:12px/1.5 Menlo,monospace;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:5px;padding:8px}
+dialog input,dialog select{font:inherit;padding:3px 6px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--fg)}
+.errors{color:var(--bad);font-size:13px;white-space:pre-wrap}
+.legend{font-size:12px;color:var(--dim);display:flex;gap:14px;margin-top:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>游戏接入管理</h1>
+  <span class="dim small" id="updated"></span>
+  <span class="sp"></span>
+  <button onclick="runTask('check')">检查所有配置</button>
+  <button class="primary" onclick="openNewGame()">新增游戏</button>
+</header>
+<main>
+  <h2>总览</h2>
+  <table id="overview"></table>
+  <div class="legend"><span><span class="icon ok">✓</span> 已具备</span><span><span class="icon warn">!</span> 有，但要注意</span><span><span class="icon todo"></span> 还没有</span><span>鼠标停在图标上看详情，点一行看这款游戏</span></div>
+  <div id="detail"></div>
+</main>
+
+<div id="dock">
+  <div id="dockbar" onclick="toggleDock()"><b>任务</b><span id="dockinfo" class="dim small"></span><span class="sp" style="flex:1"></span><span class="dim small" id="dockarrow">▲</span></div>
+  <div id="dockbody"><div id="tasklist"></div><pre id="log"></pre></div>
+</div>
+
+<dialog id="yamlDlg">
+  <div class="row"><h3 id="yamlTitle"></h3><span class="sp" style="flex:1"></span><span class="dim small">保存前会校验，有错不会写入</span></div>
+  <textarea id="yamlText" spellcheck="false"></textarea>
+  <div class="errors" id="yamlErr"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:8px"><button onclick="yamlDlg.close()">取消</button><button class="primary" onclick="saveYaml()">保存</button></div>
+</dialog>
+
+<dialog id="newDlg" style="width:min(460px,94vw)">
+  <h3>新增游戏</h3>
+  <p class="dim small">在 games/ 下新建 &lt;appId&gt;.yaml：网址按 stg 规则生成，目标从另一款游戏整段复制。建好后接着编辑，再按 docs/add-game.md 的流程走。</p>
+  <div class="kv" style="align-items:center;gap:8px 12px"><b>appId</b><input id="newId" placeholder="比如 foo"><b>目标复制自</b><select id="newFrom"></select></div>
+  <div class="errors" id="newErr"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button onclick="newDlg.close()">取消</button><button class="primary" onclick="createGame()">新建</button></div>
+</dialog>
+
+<script>
+const S = { games: [], kinds: {}, tasks: [], sel: decodeURIComponent(location.hash.slice(1)) || null, logTask: null, logTotal: 0, yamlApp: null, runningIds: new Set() };
+const CHECK = [["hints","提示"],["demo","人类演示"],["explore","自我探索"],["memory","界面库/跳转图/经验"],["route","通关路线"],["replay","回放脚本"],["status","步骤标签"],["verify","验证"]];
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const icon = (st, title) => `<span class="icon ${st}" title="${esc(title)}">${st === "ok" ? "✓" : st === "warn" ? "!" : st === "na" ? "–" : ""}</span>`;
+const badge = (stage) => `<span class="badge st${stage.order}">${esc(stage.text)}</span>`;
+const file = (p) => "/files/" + p.split("/").map(encodeURIComponent).join("/");
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json" }, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || (data.errors || []).join("\n") || res.statusText), { data });
+  return data;
+}
+
+async function refresh() {
+  try {
+    const s = await api("/api/status");
+    S.games = s.games; S.kinds = s.kinds;
+    document.getElementById("updated").textContent = "更新于 " + new Date().toLocaleTimeString();
+    render();
+  } catch (e) { document.getElementById("updated").textContent = "读取失败：" + e.message; }
+}
+
+function select(appId) {
+  S.sel = appId; location.hash = encodeURIComponent(appId); render();
+  document.getElementById("detail").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// ───────────── 总览 ─────────────
+function renderOverview() {
+  const head = `<thead><tr><th>游戏</th><th>目标</th><th>阶段</th>${CHECK.map(([, n]) => `<th class="c">${n}</th>`).join("")}<th>在跑</th></tr></thead>`;
+  const rows = S.games.map((g) => {
+    const running = S.tasks.filter((t) => t.running && t.appId === g.appId);
+    const run = (goalId) => running.filter((t) => !goalId || t.goalId === goalId || !t.goalId).map((t) => `<span title="${esc(t.name)}"><span class="spin"></span> ${esc(t.name.split("（")[0])}</span>`).join("<br>");
+    const cls = g.appId === S.sel ? "sel" : "";
+    if (!g.goals.length) {
+      const why = g.orphan ? "没有 games/" + g.appId + ".yaml，只有知识或局" : g.errors.join("\n");
+      return `<tr class="${cls}" onclick="select('${esc(g.appId)}')"><td><b>${esc(g.appId)}</b></td><td class="dim">—</td><td>${badge(g.stage)}</td><td colspan="${CHECK.length}" class="dim small">${esc(why)}</td><td>${run()}</td></tr>`;
+    }
+    return g.goals.map((goal, i) => {
+      const by = Object.fromEntries(goal.checklist.map((c) => [c.key, c]));
+      return `<tr class="${cls}" onclick="select('${esc(g.appId)}')">` +
+        (i === 0 ? `<td rowspan="${g.goals.length}"><b>${esc(g.appId)}</b></td>` : "") +
+        `<td>${esc(goal.name)} <span class="dim small">${esc(goal.id)}</span></td><td>${badge(goal.stage)}</td>` +
+        CHECK.map(([k, n]) => `<td class="c">${by[k] ? icon(by[k].state, n + "：" + by[k].text) : ""}</td>`).join("") +
+        `<td class="small">${run(goal.id)}</td></tr>`;
+    }).join("");
+  }).join("");
+  document.getElementById("overview").innerHTML = head + `<tbody>${rows}</tbody>`;
+}
+
+// ───────────── 详情 ─────────────
+function runRows(runs, limit) {
+  if (!runs.length) return '<div class="dim small">没有</div>';
+  const shown = runs.slice(0, limit);
+  return `<table class="small"><tr><th>时间</th><th>结果</th><th>步数</th><th>AI 次数</th><th>分钟</th><th>花费</th><th></th></tr>` +
+    shown.map((r) => `<tr><td>${esc(r.at)}</td><td class="${r.ok ? "ok" : r.interrupted ? "dim" : "bad"}">${r.ok ? "✓" : "✗"} ${esc(r.stopReason)}</td>` +
+      `<td>${r.steps}</td><td>${r.llmCalls}</td><td>${r.minutes}</td><td>$${r.costUsd}</td>` +
+      `<td>${r.hasReport ? `<a href="${file(r.path + "/report.html")}" target="_blank">回放</a>` : ""}</td></tr>`).join("") +
+    `</table>${runs.length > limit ? `<div class="dim small">只显示最近 ${limit} 局，共 ${runs.length} 局</div>` : ""}`;
+}
+
+function verifyRows(vs) {
+  if (!vs.length) return '<div class="dim small">没有</div>';
+  return `<table class="small"><tr><th>时间</th><th>结论</th><th>异常</th><th>知识版本</th><th></th></tr>` +
+    vs.slice(0, 10).map((v) => `<tr><td>${esc(v.at)}</td><td class="${v.done ? "ok" : "bad"}">${v.done ? "完成" : "未完成"}（${v.passed}/${v.total}）</td>` +
+      `<td class="${v.alerts ? "warn" : "dim"}">${v.alerts || "无"}</td><td class="dim">${esc(v.knowledge || "—")}</td>` +
+      `<td><a href="${file(v.path + "/report.html")}" target="_blank">报告</a></td></tr>`).join("") + `</table>`;
+}
+
+function goalCard(g, goal) {
+  const busy = (k) => S.tasks.some((t) => t.running && t.kind === k && t.appId === g.appId && t.goalId === goal.id);
+  const btn = (k, label) => `<button ${busy(k) ? "disabled" : ""} onclick="runTask('${k}','${esc(g.appId)}','${esc(goal.id)}')">${busy(k) ? "在跑…" : label}</button>`;
+  const multi = goal.steps.length > 1;
+  const steps = `<table class="small"><tr><th>步骤</th><th>提示</th><th>走通过</th><th>回放</th><th>标签</th><th>最近验证</th></tr>` +
+    goal.steps.map((s, i) => `<tr><td>${multi ? i + 1 + ". " : ""}${esc(s.name)} <span class="dim">${esc(s.id)}</span>${s.act ? "" : ' <span class="dim">（只等上报）</span>'}</td>` +
+      `<td>${s.hints || '<span class="dim">—</span>'}</td>` +
+      `<td>${s.everOk ? '<span class="ok">✓</span>' : '<span class="dim">还没有</span>'}</td>` +
+      `<td>${!s.act ? '<span class="dim">不需要</span>' : s.replay ? `${s.replay.steps} 步${s.replay.rules ? ` + ${s.replay.rules} 规则` : ""}` : '<span class="dim">没有</span>'}</td>` +
+      `<td>${esc(s.label || "—")}</td>` +
+      `<td>${s.verify ? `<span class="${s.verify.ok === s.verify.total ? "ok" : "bad"}">${s.verify.ok}/${s.verify.total}</span>` : '<span class="dim">—</span>'}</td></tr>`).join("") + `</table>`;
+  const checklist = `<div class="checklist">` + goal.checklist.map((c) => `${icon(c.state, "")}<span>${esc(c.name)}</span><span class="dim">${esc(c.text)}</span>`).join("") + `</div>`;
+  const route = goal.route ? `<details><summary>通关路线（${goal.route.length} 段）</summary><ol class="route">${goal.route.map((r) => `<li>${esc(typeof r === "string" ? r : JSON.stringify(r))}</li>`).join("")}</ol></details>` : "";
+  return `<div class="card goal">
+    <h3>${esc(goal.name)} <span class="dim small">${esc(goal.id)}</span> ${badge(goal.stage)}
+      <span class="row actions">${btn("probe", "AI 摸底")}${btn("run", "正式跑一局")}${btn("pretrain", "预训练")}${btn("verify", "验证 3 局")}</span></h3>
+    <div class="grid" style="margin-top:10px"><div>${checklist}</div><div>${steps}</div></div>
+    ${route}
+    <details ${goal.verifies.length ? "open" : ""}><summary>验证（${goal.verifies.length}）</summary>${verifyRows(goal.verifies)}</details>
+    <details><summary>预训练局（${goal.pretrain.length}）</summary>${runRows(goal.pretrain, 10)}</details>
+    <details><summary>摸底 / 正式局（${goal.sessions.length}）</summary>${runRows(goal.sessions, 10)}</details>
+    <details><summary>人类演示（${goal.demos.length}）</summary>${runRows(goal.demos, 10)}</details>
+  </div>`;
+}
+
+function renderDetail() {
+  const el = document.getElementById("detail");
+  const g = S.games.find((x) => x.appId === S.sel);
+  if (!g) { el.innerHTML = ""; return; }
+  const openDetails = [...el.querySelectorAll("details")].map((d) => d.open);
+  const k = g.knowledge;
+  const unv = new Set(g.unverifiedHints);
+  const hintLines = g.hints.split("\n").map((l) => l.trim()).filter(Boolean);
+  const hints = hintLines.length ? `<ul class="hints">${hintLines.map((l) => `<li class="${unv.has(l) ? "unv" : ""}" ${unv.has(l) ? 'title="待确认"' : ""}>${esc(l)}</li>`).join("")}</ul>` : '<div class="dim small">还没写。人示范一局后补（docs/add-game.md 第 5 步）</div>';
+  const info = g.orphan
+    ? `<div class="dim">没有 games/${esc(g.appId)}.yaml。这里只显示已有的知识和局。</div>`
+    : g.errors.length
+      ? `<div class="errors">${esc(g.errors.join("\n"))}</div>`
+      : `<div class="kv"><b>网址</b><a href="${esc(g.url)}" target="_blank">${esc(g.url)}</a><b>模型</b><span>${esc(g.model)}</span><b>屏幕</b><span>${esc(g.orientation)}</span>` +
+        `<b>知识</b><span>${k ? `版本 ${esc(k.version)}：界面 ${k.counts.screens ?? 0}、跳转 ${k.counts.transitions ?? 0}、经验 ${k.counts.facts ?? 0}` : '<span class="dim">还没生成</span>'}</span>` +
+        `<b>yaml 建议</b><span>${k ? (k.hasSuggestions ? `<a href="${file(`knowledge/${g.appId}/suggestions.md`)}" target="_blank">有建议待审核</a> · <a href="${file(`knowledge/${g.appId}/suggested.yaml`)}" target="_blank">suggested.yaml</a>` : '<span class="dim">没有</span>') : '<span class="dim">—</span>'}</span></div>`;
+  el.innerHTML = `<h2>${esc(g.appId)} ${badge(g.stage)}</h2>
+    <div class="grid">
+      <div class="card"><div class="row"><h3>配置</h3><span style="flex:1"></span>
+        ${g.orphan ? "" : `<button onclick="openYaml('${esc(g.appId)}')">编辑 yaml</button>`}
+        ${k && !g.orphan && !g.errors.length ? `<button onclick="runTask('rebuild','${esc(g.appId)}')">重新生成知识</button>` : ""}</div>
+        <div style="margin-top:8px">${info}</div></div>
+      <div class="card"><div class="row"><h3>提示 hints</h3><span class="dim small">游戏 ${g.hintLines} 条${g.unverifiedHints.length ? ` · <span class="warn">${g.unverifiedHints.length} 条待确认（高亮）</span>` : ""}</span></div>${hints}</div>
+    </div>
+    ${g.goals.map((goal) => goalCard(g, goal)).join("")}`;
+  el.querySelectorAll("details").forEach((d, i) => { if (openDetails[i] !== undefined) d.open = openDetails[i]; });
+}
+
+function render() { renderOverview(); renderDetail(); }
+
+// ───────────── 任务 ─────────────
+async function runTask(kind, appId = "", goalId = "") {
+  const where = goalId ? `${appId} / ${goalId}` : appId;
+  const warn = {
+    probe: `用 AI 跑一局 ${where}（不回放），会打开浏览器、消耗 AI 额度。`,
+    run: `正式跑一局 ${where}，会打开浏览器。`,
+    pretrain: `预训练 ${where}：会清空 knowledge/${appId}/${goalId}/runs/，再跑 3 局并重新生成知识。耗时较长，消耗 AI 额度。`,
+    verify: `验证 ${where}：跑 3 局，每局一个新账号。`,
+    rebuild: `用 ${appId} 现有的局重新生成知识（会调用一次 AI 整理）。`,
+  }[kind];
+  if (warn && !confirm(warn + "\n\n确定开始？")) return;
+  try {
+    const t = await api("/api/tasks", { method: "POST", body: { kind, appId, goalId } });
+    await refreshTasks();
+    openDock(); showLog(t.id);
+  } catch (e) { alert(e.message); }
+}
+
+async function stopTask(id, force) {
+  if (force && !confirm("强制结束不会写总结和报告，确定？")) return;
+  await api(`/api/tasks/${id}/stop`, { method: "POST", body: { force } }).catch((e) => alert(e.message));
+  refreshTasks();
+}
+
+async function refreshTasks() {
+  const { tasks } = await api("/api/tasks").catch(() => ({ tasks: S.tasks }));
+  const running = new Set(tasks.filter((t) => t.running).map((t) => t.id));
+  const ended = [...S.runningIds].some((id) => !running.has(id));
+  S.tasks = tasks; S.runningIds = running;
+  renderTasks();
+  if (ended) refresh(); else renderOverview();
+}
+
+function renderTasks() {
+  const n = S.tasks.filter((t) => t.running).length;
+  document.getElementById("dockinfo").innerHTML = n ? `<span class="spin"></span> ${n} 个在跑` : S.tasks.length ? `${S.tasks.length} 个已结束` : "还没有任务";
+  document.getElementById("tasklist").innerHTML = S.tasks.map((t) => {
+    const st = t.running ? (t.stopping ? '<span class="warn">停止中…</span>' : '<span class="spin"></span> 在跑') : t.exitCode === 0 ? '<span class="ok">完成</span>' : `<span class="bad">退出 ${t.exitCode}</span>`;
+    return `<div class="task ${t.id === S.logTask ? "sel" : ""}" onclick="showLog(${t.id})">
+      <div class="row"><b>#${t.id} ${esc(t.name.split("（")[0])}</b><span style="flex:1"></span>${st}</div>
+      <div class="dim small">${esc(t.appId)}${t.goalId ? " / " + esc(t.goalId) : ""} · ${new Date(t.startedAt).toLocaleTimeString()}</div>
+      ${t.running ? `<div class="row" style="margin-top:4px"><button onclick="event.stopPropagation();stopTask(${t.id},false)">停止（照常收尾）</button><button onclick="event.stopPropagation();stopTask(${t.id},true)">强制结束</button></div>` : ""}
+    </div>`;
+  }).join("") || '<div class="task dim">点游戏里的按钮启动任务</div>';
+}
+
+async function showLog(id) {
+  if (S.logTask !== id) { S.logTask = id; S.logTotal = 0; document.getElementById("log").textContent = ""; }
+  renderTasks();
+  await pollLog();
+}
+
+async function pollLog() {
+  if (S.logTask === null) return;
+  const id = S.logTask;
+  const r = await api(`/api/tasks/${id}/log?since=${S.logTotal}`).catch(() => null);
+  if (!r || id !== S.logTask) return;
+  const el = document.getElementById("log");
+  const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 20;
+  if (r.lines.length) el.textContent += r.lines.join("\n") + "\n";
+  if (!el.textContent) el.textContent = `$ ${r.task.command}\n`;
+  S.logTotal = r.total;
+  if (atBottom) el.scrollTop = el.scrollHeight;
+}
+
+function openDock() { document.getElementById("dock").classList.add("open"); document.body.style.setProperty("--dock", "42vh"); document.getElementById("dockarrow").textContent = "▼"; }
+function toggleDock() {
+  const d = document.getElementById("dock");
+  if (d.classList.contains("open")) { d.classList.remove("open"); document.body.style.removeProperty("--dock"); document.getElementById("dockarrow").textContent = "▲"; }
+  else { openDock(); if (S.logTask === null && S.tasks[0]) showLog(S.tasks[0].id); }
+}
+
+// ───────────── yaml、新增游戏 ─────────────
+async function openYaml(appId) {
+  try {
+    const { text } = await api(`/api/games/${encodeURIComponent(appId)}/yaml`);
+    S.yamlApp = appId;
+    document.getElementById("yamlTitle").textContent = `games/${appId}.yaml`;
+    document.getElementById("yamlText").value = text;
+    document.getElementById("yamlErr").textContent = "";
+    document.getElementById("yamlDlg").showModal();
+  } catch (e) { alert(e.message); }
+}
+
+async function saveYaml() {
+  const text = document.getElementById("yamlText").value;
+  try {
+    await api(`/api/games/${encodeURIComponent(S.yamlApp)}/yaml`, { method: "PUT", body: { text } });
+    document.getElementById("yamlDlg").close();
+    refresh();
+  } catch (e) { document.getElementById("yamlErr").textContent = (e.data?.errors || [e.message]).join("\n"); }
+}
+
+function openNewGame() {
+  const sel = document.getElementById("newFrom");
+  const opts = S.games.filter((g) => !g.orphan && !g.errors.length);
+  sel.innerHTML = `<option value="">不复制（只有 levelup）</option>` + opts.map((g) => `<option value="${esc(g.appId)}">${esc(g.appId)}（${g.goals.map((x) => x.id).join("、")}）</option>`).join("");
+  const best = opts.find((g) => g.goals.some((x) => x.id === "tracking"));
+  if (best) sel.value = best.appId;
+  document.getElementById("newId").value = "";
+  document.getElementById("newErr").textContent = "";
+  document.getElementById("newDlg").showModal();
+}
+
+async function createGame() {
+  const appId = document.getElementById("newId").value.trim();
+  const from = document.getElementById("newFrom").value;
+  try {
+    await api("/api/games", { method: "POST", body: { appId, from } });
+    document.getElementById("newDlg").close();
+    await refresh();
+    select(appId);
+    openYaml(appId);
+  } catch (e) { document.getElementById("newErr").textContent = (e.data?.errors || [e.message]).join("\n"); }
+}
+
+// ───────────── 轮询 ─────────────
+refresh();
+refreshTasks();
+setInterval(() => { refreshTasks(); pollLog(); }, 2000);
+setInterval(() => { if (!document.querySelector("dialog[open]")) refresh(); }, 10000);
+window.addEventListener("hashchange", () => { S.sel = decodeURIComponent(location.hash.slice(1)) || null; render(); });
+</script>
+</body>
+</html>

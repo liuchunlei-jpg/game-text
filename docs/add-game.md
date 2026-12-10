@@ -1,13 +1,16 @@
 # 新增一款游戏
 
-> 依据 hotd 的接入过程整理（2026-12-09）。命令和字段的完整说明见 [README.md](../README.md)。
+> 依据 hotd、kusuriya 的接入过程整理（2026-12-10）。命令和字段的完整说明见 [README.md](../README.md)。
 
 新增游戏不改 `src/`，只新增两样东西：配置 `games/<appId>.yaml` 和知识目录 `knowledge/<appId>/`。下文以 appId = `foo` 为例。
+
+下面的每一步都可以在管理页面里做（`npm run admin`）：新增游戏、编辑 yaml、启动摸底 / 预训练 / 验证、看每款游戏走到哪一步、还缺什么。文中的命令是同一件事的命令行写法。
 
 ## 1. 准备（只做一次）
 
 - Node.js 22+、本机安装的 Google Chrome、已登录的 Claude Code（`claude` 命令）
 - 复制 `.env.example` 为 `.env`，填写 stg 的 Basic 认证（`G123_BASIC_USER` / `G123_BASIC_PASS`）
+- 默认模型通过 Claude Code 订阅调用；如需 DeepSeek，在 `.env` 配置 `DEEPSEEK_API_KEY`，并在游戏 yaml 设置 `model.backend: deepseek`、`model.name: deepseek-flash`
 - `npm install`
 
 ## 2. 写配置 `games/foo.yaml`
@@ -27,7 +30,7 @@ browser:
 safety:
   blockKeywords: [購入, 課金, チャージ, ¥, 円, ショップ]
 
-# hints 第一次可以不写，第 4 步再补
+# hints 第一次可以不写，第 5 步再写
 
 goals:
   levelup:
@@ -45,7 +48,7 @@ goals:
 写法约定：
 
 - `text` 只写这个目标 / 这一步要达成什么；按引导走、领奖励、不付费这些通用规矩已经在 system 提示词里，不要重复
-- 和默认值一样的字段不写。`limits` 先不写（默认 300 步、$15、60 分钟），等第 6 步按预训练的建议收紧
+- 和默认值一样的字段不写。`limits` 先不写（默认 300 步、$15、60 分钟），等第 8 步按预训练的建议收紧
 - 注释只写这款游戏特有的原因
 
 写完运行：
@@ -56,30 +59,62 @@ npm run check-games
 
 它会检查拼错的键、和默认值重复的字段，报错带行号。
 
-## 3. 跑一局摸底
+## 3. 先上网查攻略
+
+先确认游戏的日文正式名称，再搜索官方介绍、官方指南和可信的玩家攻略。优先看官方来源；社区攻略可用来补充具体玩法。记录来源 URL 和查阅日期，重点整理：
+
+- 主线、新手引导和升级的大致流程
+- 战斗是否自动、是否需要手动点击或选择技能
+- 升级、领奖励等目标可能涉及的界面和操作
+
+把攻略里有用的信息记作待验证的 hints 候选，不要照抄攻略或把未经验证的内容当成事实；后续在实际摸底时核实。
+
+## 4. 人示范一局
+
+AI 第一次玩新游戏，常卡在人一眼就懂的地方。kusuriya 的两局都没升到 2 级，原因是：
+
+- 点「募集」每次都弹了「成功」，但弹窗只占画面 5%，AI 以为没点中，重试了约 15 次
+- 右侧「GM / key / 日志 / 地图 / 引导 / 性能 / id」是 stg 调试菜单，AI 把「地图」当成游戏地图点了 6 次；又把 G123 悬浮球当成引导光圈
+- 引导结束后，AI 不知道玩家经验从哪来，在几个入口之间乱点
+
+所以先由人用新账号玩一遍，从打开游戏一直玩到目标达成（`levelup` 就是升到 2 级），边玩边记下第 5 步要写的内容。一般 5～15 分钟。
+
+**录制（待实现）**：计划新增 `npm run demo -- foo levelup`。它打开浏览器让人玩，系统记录每次点击的位置、点之前的截图和平台上报，存到 `knowledge/foo/levelup/demos/<时间>/`，格式和 AI 跑的局相同。预训练时，示范局和 AI 局一起生成界面库和回放脚本，示范局不会被清空。工具做好之前，直接用浏览器打开 `url` 玩，只记提示。
+
+## 5. 人写提示 `hints`
+
+根据示范局，结合第 3 步查到的攻略，写这款游戏的玩法说明。每条一行 `- `，只写这款游戏特有的内容，写人能确认的事实。重点是这几类：
+
+| 类别 | 例子 |
+|---|---|
+| 画面上哪些不是游戏 | 右侧「GM / key / 日志…」是 stg 调试菜单，不要点 |
+| 操作成功是什么样 | 点「募集」后中间弹出「成功」、银币减少，就是点中了；画面变化小不代表没点中 |
+| 目标靠什么达成 | 玩家经验来自哪里、玩家等级显示在哪里（不要和设施、角色的等级混淆） |
+| 引导结束后做什么 | 引导手指消失后，下一步从哪个入口继续 |
+| 必须先做的事 | 某个入口要 Lv.2 才开放，不要提前去点 |
+
+在 yaml 注释里写明每条的来源：人工示范确认的、攻略上写的但还没确认的，要分开写，例如：
+
+```yaml
+# 来源：人工示范（2026-12-10）；攻略站 gamerch.com/hotd-zero。x1.5 的作用只在攻略里看到，还没实测
+```
+
+## 6. AI 跑一局摸底
 
 ```bash
 npm start -- foo levelup --no-replay
 ```
 
-打开 `sessions/foo/levelup/<时间>/report.html` 看回放，记下这款游戏特有的地方：
+目的是检查 AI 有了提示后能不能自己玩下去。打开 `sessions/foo/levelup/<时间>/report.html` 看回放：
 
-- 卡在哪个界面、靠什么脱困
+- AI 卡在哪个界面、靠什么脱困：卡住的原因人一看就懂的，补一条提示，再跑一局
 - 有没有反复弹出的界面（比如战斗中的技能选择）
 - 战斗是自动还是要手动操作
 - 画面上的 Lv 是账号等级还是局内等级
 
-## 4. 补 `hints`
+AI 能稳定走到目标后，再进入预训练。
 
-根据摸底局的截图写玩法说明，可以参考攻略站。每条一行 `- `，只写这款游戏特有的。
-
-在 yaml 注释里写明来源和还没验证的点，例如 hotd：
-
-```yaml
-# 来源：第一局（20261209-155627）的截图、攻略站 gamerch.com/hotd-zero；x1.5 的作用还没实测
-```
-
-## 5. 生成跨局知识（预训练）
+## 7. 生成跨局知识（预训练）
 
 ```bash
 npm run knowledge -- foo levelup     # 跑 3 局 → 生成知识和回放脚本，约 7 分钟、$1.3
@@ -88,7 +123,7 @@ npm run knowledge -- foo tracking    # 长流程，花费更高
 
 产物在 `knowledge/foo/`：界面库、跳转图、经验，各目标的 `route.json`、`replay.json`，以及 yaml 修改建议。
 
-## 6. 审核 yaml 建议
+## 8. 审核 yaml 建议
 
 ```bash
 diff games/foo.yaml knowledge/foo/suggested.yaml
@@ -96,7 +131,7 @@ diff games/foo.yaml knowledge/foo/suggested.yaml
 
 每条建议的理由和依据（哪一局、哪一帧）在 `knowledge/foo/suggestions.md`。由人决定哪些合并回 `games/foo.yaml`，通常是补 hints、收紧 limits。`text` 和 `success` 不在建议范围内。
 
-改了 hints 就回到第 5 步重新生成。只想调整生成结果、不重跑局时：
+改了 hints 就回到第 7 步重新生成。只想调整生成结果、不重跑局时：
 
 ```bash
 npm run knowledge -- foo --no-play       # 用现有的局重新生成全部知识
@@ -104,7 +139,7 @@ npm run knowledge -- foo --replay-only   # 只重新生成回放脚本
 npm run knowledge -- foo --suggest-only  # 只重新生成 yaml 建议
 ```
 
-## 7. 验证
+## 9. 验证
 
 ```bash
 npm run verify -- foo levelup --runs 3
@@ -113,9 +148,9 @@ npm run verify -- foo levelup --runs 3
 看 `sessions/foo/levelup/<时间>-verify/report.html`：
 
 - 3/3 局完成才算通过
-- 有回放脚本时，正常情况下 AI 调用是 0 次。某一步调用了 AI，说明那一步回放不稳，或者游戏更新了，回到第 4、5 步
+- 有回放脚本时，正常情况下 AI 调用是 0 次。某一步调用了 AI，说明那一步回放不稳，或者游戏更新了，回到第 5、7 步
 
-## 8. 提交
+## 10. 提交
 
 提交 `games/foo.yaml` 和 `knowledge/foo/`，这就是发布。`sessions/` 不提交。
 

@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { join, resolve } from "node:path";
 import type { Action } from "./browser.js";
 import type { Config } from "./config.js";
 import { StepJsonSchema, StepSchema, type Step } from "./schema.js";
@@ -219,12 +220,120 @@ export function cliBackend(config: Config): Backend {
   };
 }
 
+/** 通过 DeepSeek Chat Completions API 调用；按峰时价格估算花费，避免低估预算。 */
+export function deepseekBackend(config: Config): Backend {
+  try {
+    process.loadEnvFile(join(resolve(import.meta.dirname, ".."), ".env"));
+  } catch (error) {
+    if (typeof error !== "object" || error === null || !("code" in error) || error.code !== "ENOENT") throw error;
+  }
+  const apiKey = process.env.DEEPSEEK_API_KEY;
+  if (!apiKey) throw new Error("使用 DeepSeek 后端需要在 .env 或环境变量中设置 DEEPSEEK_API_KEY");
+
+  return {
+    name: "deepseek",
+    call: async ({ system, text, png, schema }) => {
+      const started = Date.now();
+      const systemWithSchema =
+        `${system}\n\n## JSON 输出\n必须只输出符合以下 JSON Schema 的 JSON 对象，不要输出 Markdown 或额外文字：\n${JSON.stringify(schema)}`;
+      const content = [
+        ...(png
+          ? [
+              { type: "text", text },
+              {
+                type: "image_url",
+                image_url: { url: `data:image/png;base64,${png.toString("base64")}`, detail: "original" },
+              },
+            ]
+          : [{ type: "text", text }]),
+      ];
+      const response = await fetch("https://api.deepseek.com/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        signal: AbortSignal.timeout(120_000),
+        body: JSON.stringify({
+          model: config.model.name,
+          messages: [
+            { role: "system", content: systemWithSchema },
+            { role: "user", content },
+          ],
+          response_format: { type: "json_object" },
+          reasoning_effort:
+            config.model.effort === "medium" || config.model.effort === "xhigh"
+              ? "high"
+              : config.model.effort,
+          max_tokens: 8192,
+        }),
+      });
+
+      const body: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const detail =
+          typeof body === "object" && body !== null && "error" in body
+            ? JSON.stringify(body.error).slice(0, 500)
+            : JSON.stringify(body).slice(0, 500);
+        throw new Error(`DeepSeek API HTTP ${response.status}: ${detail}`);
+      }
+      if (typeof body !== "object" || body === null || !("choices" in body) || !Array.isArray(body.choices)) {
+        throw new Error("DeepSeek API 返回格式无效：缺少 choices");
+      }
+      const choice = body.choices[0];
+      const message = typeof choice === "object" && choice !== null && "message" in choice ? choice.message : null;
+      const rawOutput = typeof message === "object" && message !== null && "content" in message ? message.content : null;
+      if (typeof rawOutput !== "string" || !rawOutput.trim()) {
+        throw new Error("DeepSeek API 没有返回 JSON 内容");
+      }
+
+      let output: unknown;
+      try {
+        output = JSON.parse(rawOutput);
+      } catch {
+        throw new Error(`DeepSeek API 返回的内容不是有效 JSON：${rawOutput.slice(0, 300)}`);
+      }
+
+      const usage =
+        typeof body === "object" && body !== null && "usage" in body && typeof body.usage === "object" && body.usage !== null
+          ? body.usage
+          : {};
+      const numeric = (key: string) => {
+        const value = key in usage ? usage[key as keyof typeof usage] : 0;
+        return typeof value === "number" && Number.isFinite(value) ? value : 0;
+      };
+      const promptTokens = numeric("prompt_tokens");
+      const completionTokens = numeric("completion_tokens");
+      const cachedTokens = Math.min(
+        promptTokens,
+        numeric("prompt_cache_hit_tokens") ||
+          (typeof usage === "object" && "prompt_tokens_details" in usage && usage.prompt_tokens_details
+            ? (usage.prompt_tokens_details as { cached_tokens?: number }).cached_tokens ?? 0
+            : 0),
+      );
+
+      return {
+        output,
+        usage: {
+          inputTokens: promptTokens - cachedTokens,
+          cacheWriteTokens: 0,
+          cacheReadTokens: cachedTokens,
+          outputTokens: completionTokens,
+          // 峰时 DeepSeek Flash 单价：输入 $0.30/M、输出 $1.20/M。
+          costUsd: (promptTokens * 0.3 + completionTokens * 1.2) / 1_000_000,
+        },
+        ms: Date.now() - started,
+      };
+    },
+  };
+}
+
 export function makeBackend(config: Config): Backend {
   switch (config.model.backend) {
     case "cli":
       return cliBackend(config);
-    case "api":
-      throw new Error("API 后端还没实现：拿到 ANTHROPIC_API_KEY 后再接 @anthropic-ai/sdk");
+    case "deepseek":
+      return deepseekBackend(config);
   }
 }
 

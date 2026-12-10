@@ -10,7 +10,7 @@
 ## 准备
 
 - Node.js 22+、本机安装的 Google Chrome
-- 已登录的 Claude Code（`claude` 命令）：默认通过 `claude -p` 调用，走订阅额度，不需要 API Key
+- 已登录的 Claude Code（`claude` 命令）：默认通过 `claude -p` 调用，走订阅额度，不需要 API Key；也可在游戏配置中设 `model.backend: deepseek`，通过 DeepSeek API 调用 `deepseek-flash`（支持截图），需在 `.env` 配置 `DEEPSEEK_API_KEY`
 - stg 环境的 Basic 认证：复制 `.env.example` 为 `.env` 并填写（不会被提交）
 
 ```bash
@@ -22,6 +22,7 @@ npm install
 每款游戏一份 `games/<appId>.yaml`（文件名就是 appId）：
 
 - 游戏设置：网址、模型、屏幕方向（`browser.orientation`，默认竖屏；不写视口时竖屏 375×667、横屏 667×375）、付费拦截关键词
+- DeepSeek 示例：`model: { backend: deepseek, name: deepseek-flash }`；DeepSeek 的花费按峰时价格估算
 - 提示词 `hints`：这款游戏特有的玩法说明，所有目标共用
 - 目标 `goals`：key 是 goalId，每个目标有名字、给 AI 的描述、成功条件、上限，也可以有只属于它的 `hints`；`act: false` 表示不调用 AI，只打开游戏等上报
 - 分步目标：不写 `text` + `success`，改写 `steps`，一局里按顺序做完；每步有 `id`、`name`、`text`、`success`，可选 `act`、`hints`、自己的 `limits`，以及开始前系统先做的 `start`：`reload`（刷新页面，同一账号再登录）或 `new-account`（关掉浏览器，用全新的浏览器换新号）
@@ -49,6 +50,20 @@ npm install
 - 改了 `src/config.ts` 里的 schema 要运行 `npm run schema` 重新生成 `games/schema.json`
 
 `games/arifure.yaml` 有两个目标：`levelup`（升到 2 级），和 `tracking`（TestHub 打点校验全流程，8 步：创角 → 完成第一个任务 → 升级 → 刷新 → 切换服 → 换新号注册不创角 → 刷新 → 刷新后创角；支付那步先注释掉了）。
+
+## 管理页面
+
+```bash
+npm run admin        # 打开 http://127.0.0.1:4123
+```
+
+本地常驻服务（只监听本机），每次刷新都现读 `games/`、`knowledge/`、`sessions/`：
+
+- 总览：每款游戏每个目标走到哪个阶段，上线要有的东西（提示、人类演示、自我探索、界面库、路线、回放、步骤标签、验证）哪些有、哪些缺
+- 详情：配置、hints（待确认的高亮）、每一步有没有走通过 / 有没有回放 / 最近验证结果，各类局和验证报告的链接
+- 操作：AI 摸底、正式跑一局、预训练、重新生成知识、验证 3 局、检查配置，实时看日志，可以停止（照常收尾）；编辑 yaml（保存前校验，有错不写入）；新增游戏
+
+关掉管理页面（Ctrl+C）时，还在跑的任务会收到停止通知，照常收尾。
 
 ## 两个命令
 
