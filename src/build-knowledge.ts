@@ -2,19 +2,21 @@
  * 生成跨局知识（本地运行，npm run knowledge）。跑局时知识只读，新知识只由这个脚本生成。
  *
  * 一条命令做完：
- *   1. 清空 knowledge/<appId>/<goalId>/runs/，用当前知识跑这个目标 3 局（每局新账号，逐局跑）存进去
- *   2. 汇总（不调用 AI）：用**所有目标** runs/ 里成功的步骤 → 界面库、跳转图、经验（游戏本身的知识，各目标共用）
+ *   1. 清空 runs/<appId>/<goalId>/pretrain/，用当前知识跑这个目标 3 局（每局新账号，逐局跑）存进去
+ *   2. 汇总（不调用 AI）：用**所有目标**的预训练局和人类演示（runs/<appId>/<goalId>/demos/）里成功的步骤
+ *      → 界面库、跳转图、经验（游戏本身的知识，各目标共用）
  *   3. AI 整理（只发文字，一次调用）：合并同义界面、合并重复经验、给每个有成功步骤的目标总结通关路线；程序校验后才采用
  *   4. 打印和当前版本的差异，写到 knowledge/<appId>/（共用部分）和 knowledge/<appId>/<goalId>/route.json
  *   5. 回放脚本（不调用 AI）：每个目标按 step 切段，每段把这一步成功了的局对齐成固定步骤 → knowledge/<appId>/<goalId>/replay.json
- *   6. yaml 修改建议（一次 AI 调用 + 程序算上限，见 suggest.ts）：所有局（含失败的）→ knowledge/<appId>/suggested.yaml、suggestions.md
+ *   6. 配置修改建议（一次 AI 调用 + 程序算上限，见 suggest.ts）：所有局（含失败的）
+ *      → knowledge/<appId>/suggested.hints.md、suggested.yaml、suggestions.md
  *
  * 成功按步计算（run.json 的 goalSteps）：失败局里成功了的步骤也参与汇总和回放，只扔掉没成功的步骤的帧。
  * 没写 steps 的目标只有一步，等于整局成功才算。早期的局没有 goalSteps，按整局成功与否算。
  *
- * 每个目标的 runs/ 里始终是这个目标最近一批的局，不和更早的局累加。加 --no-play 跳过第 1 步，
+ * 每个目标的 pretrain/ 里始终是这个目标最近一批的局，不和更早的局累加；demos/ 是人录的，程序从不删除。加 --no-play 跳过第 1 步，
  * 直接用现有的局重新生成（这时 goalId 可以不写），调整生成逻辑时用。
- * 加 --replay-only 只重新生成回放脚本（不汇总、不调用 AI，其他知识不变），调整回放逻辑时用。
+ * 加 --replay-only 只重新生成回放脚本（不汇总、不调用 AI，其他知识不变；知识版本号照样更新），调整回放逻辑时用。
  * 加 --suggest-only 只重新生成 yaml 修改建议（用现有知识里的经验，其他知识不变），调整建议逻辑时用。
  * 这次跑的目标一步都没成功时不生成知识（现有知识不变），但仍然生成 yaml 修改建议。写入后不提交就不算发布；不满意用 git 撤销。
  *
@@ -24,18 +26,18 @@
  */
 import { spawn } from "node:child_process";
 import { readdir, readFile, rm } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { makeBackend } from "./brain.js";
 import { goalConfig, loadGame, type Config, type Game } from "./config.js";
 import { dhashFile } from "./hash.js";
-import { Knowledge, type Fact, type Manifest } from "./memory/knowledge.js";
+import { bumpManifest, Knowledge, type Fact, type Manifest } from "./memory/knowledge.js";
+import { goalKnowledgeDir, knowledgeDir, ROOT_DIR, runsDir } from "./paths.js";
 import { buildReplay, saveReplay, type ReplayRun } from "./replay.js";
 import { StepSchema } from "./schema.js";
 import { writeSuggestions } from "./suggest.js";
 
-const ROOT_DIR = resolve(import.meta.dirname, "..");
 /** 每次生成跑几局 */
 const RUNS = 3;
 const BIG_CHANGE = 0.3;
@@ -48,6 +50,9 @@ interface RunInfo extends ReplayRun {
   success: boolean;
   startedAt: string;
 }
+
+/** manifest 里记的来源局：pretrain/<时间>-run、demos/<时间>-run */
+const runLabel = (dir: string) => `${basename(dirname(dir))}/${basename(dir)}`;
 
 function timestamp(d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, "0");
@@ -307,12 +312,12 @@ function printDiff(old: Knowledge, next: Knowledge): void {
 // ───────────────────────────── 回放脚本 ─────────────────────────────
 
 /** 每个有成功步骤的目标生成回放脚本（按 step 切段） */
-async function writeReplays(dir: string, useful: RunInfo[]): Promise<void> {
+async function writeReplays(appId: string, useful: RunInfo[]): Promise<void> {
   console.log("\n回放脚本（每段只用这一步成功了的局对齐，过半数局都有的步骤才保留）：");
   for (const goal of new Set(useful.map((r) => r.goal))) {
     const runs = useful.filter((x) => x.goal === goal);
     const r = await buildReplay(goal, runs[0].stepIds, runs);
-    await saveReplay(join(dir, goal, "replay.json"), r);
+    await saveReplay(join(goalKnowledgeDir(appId, goal), "replay.json"), r);
     const multi = runs[0].stepIds.length > 1;
     console.log(`  ${goal}：${r.segments.length ? "" : "没有生成出步骤"}`);
     for (const seg of r.segments) {
@@ -356,16 +361,23 @@ async function main() {
   const config = goalConfig(game, goalId ?? Object.keys(game.goals)[0]); // 校验 goalId；整理时用它的模型设置
   const s = config.browser.scale;
   const shot = { width: config.browser.viewport.width * s, height: config.browser.viewport.height * s };
-  const dir = join(ROOT_DIR, "knowledge", appId);
-  const runsDir = (goal: string) => join(dir, goal, "runs");
-  const listRuns = async (goal: string) =>
-    (await readdir(runsDir(goal)).catch(() => [] as string[])).filter((d) => d.endsWith("-run")).sort();
+  const dir = knowledgeDir(appId);
+  const pretrainDir = (goal: string) => runsDir(appId, goal, "pretrain");
+  /** 一个目标的局：人类演示 + 预训练局（完整路径） */
+  const listRuns = async (goal: string, kinds: ("demos" | "pretrain")[] = ["demos", "pretrain"]) => {
+    const out: string[] = [];
+    for (const kind of kinds) {
+      const d = runsDir(appId, goal, kind);
+      for (const name of (await readdir(d).catch(() => [] as string[])).filter((x) => x.endsWith("-run")).sort()) out.push(join(d, name));
+    }
+    return out;
+  };
 
-  // 1. 清空这个目标的 runs/，跑 3 局（--no-play 跳过，直接用现有的局）
+  // 1. 清空这个目标的预训练局，跑 3 局（--no-play 跳过，直接用现有的局）。人类演示不动
   if (play) {
-    const old = await listRuns(goalId);
-    for (const d of old) await rm(join(runsDir(goalId), d), { recursive: true, force: true });
-    if (old.length) console.log(`清掉 ${goalId} 上一批的 ${old.length} 局`);
+    const old = await listRuns(goalId, ["pretrain"]);
+    for (const d of old) await rm(d, { recursive: true, force: true });
+    if (old.length) console.log(`清掉 ${goalId} 上一批的 ${old.length} 局（${pretrainDir(goalId)}）`);
     await playRuns(appId, goalId, RUNS);
   }
 
@@ -373,8 +385,10 @@ async function main() {
   const all: RunInfo[] = [];
   for (const goal of Object.keys(game.goals)) {
     const stepIds = goalConfig(game, goal).steps.map((s) => s.id);
-    for (const d of await listRuns(goal)) all.push(await runInfo(goal, stepIds, join(runsDir(goal), d)));
+    for (const d of await listRuns(goal)) all.push(await runInfo(goal, stepIds, d));
   }
+  const demos = all.filter((r) => basename(dirname(r.dir)) === "demos").length;
+  if (demos) console.log(`其中人类演示 ${demos} 局`);
   /** 至少有一步成功的局：只用其中成功了的步骤 */
   const useful = all.filter((r) => r.okSteps.size > 0);
   console.log(`\n━━ 各目标的局 ━━`);
@@ -401,13 +415,16 @@ async function main() {
   if (failed) {
     console.error(
       all.length
-        ? `${play ? goalId : "所有目标"}一步都没有成功：不生成知识，现有知识不变。局在 ${play ? runsDir(goalId) : dir}，可以查看失败原因`
-        : `${dir} 下没有局：先不加 --no-play 跑一次`,
+        ? `${play ? goalId : "所有目标"}一步都没有成功：不生成知识，现有知识不变。局在 ${play ? pretrainDir(goalId) : join(ROOT_DIR, "runs", appId)}，可以查看失败原因`
+        : `${join(ROOT_DIR, "runs", appId)} 下没有预训练局和人类演示：先不加 --no-play 跑一次`,
     );
     process.exit(1);
   }
   if (replayOnly) {
-    await writeReplays(dir, useful);
+    await writeReplays(appId, useful);
+    // 回放脚本变了，跑局的表现就可能变：知识版本号要变，验证结果才看得出过期
+    const version = await bumpManifest(dir, timestamp());
+    if (version) console.log(`\n知识版本更新为 ${version}`);
     return;
   }
 
@@ -449,8 +466,8 @@ async function main() {
   for (const goal of paths.keys()) {
     const runs = useful.filter((r) => r.goal === goal);
     goals[goal] = {
-      sources: runs.map((r) => basename(r.dir)),
-      steps: Object.fromEntries(runs[0].stepIds.map((id) => [id, runs.filter((r) => r.okSteps.has(id)).map((r) => basename(r.dir))])),
+      sources: runs.map((r) => runLabel(r.dir)),
+      steps: Object.fromEntries(runs[0].stepIds.map((id) => [id, runs.filter((r) => r.okSteps.has(id)).map((r) => runLabel(r.dir))])),
       route: k.routes.some((r) => r.goal === goal),
     };
   }
@@ -462,10 +479,10 @@ async function main() {
     counts: { screens: k.screens.length, transitions: k.transitions.length, facts: k.facts.length, routes: k.routes.length },
     goals,
   });
-  await writeReplays(dir, useful);
+  await writeReplays(appId, useful);
   await writeSuggestions(game, config, dir, all, factLines(k));
   console.log(
-    `\n已写入 ${dir}（版本 ${version}）。各目标的 runs/ 保留，可以用 --no-play 重新生成。确认无误后提交到 git 即发布；不满意用 git 撤销。`,
+    `\n已写入 ${dir}（版本 ${version}）。局在 runs/${appId}/（不提交），可以用 --no-play 重新生成。确认无误后提交 knowledge/ 即发布；不满意用 git 撤销。`,
   );
 }
 

@@ -1,13 +1,16 @@
 /**
- * 配置：每款游戏一份 games/<appId>.yaml，里面是这款游戏的设置、提示词，以及它的各个目标（goals）。
- * 跑局时用 (appId, goalId) 取出一份展开后的 Config：游戏设置 + 这个目标的描述、成功条件、上限。
+ * 配置：每款游戏两个文件，都是人写的：
+ * - games/<appId>.yaml      测什么：这款游戏的设置、各个目标（goals）的描述、成功条件、上限
+ * - games/<appId>.hints.md  怎么玩：给 AI 的提示（游戏通用的、某个目标的、某一步的），见 parseHints
+ * 跑局时用 (appId, goalId) 取出一份展开后的 Config：游戏设置 + 这个目标的描述、成功条件、上限、提示。
  */
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
 import { isMap, isScalar, LineCounter, parseDocument, type Node } from "yaml";
 import { z } from "zod";
+import { gameHintsPath, gameYamlPath, GAMES_DIR } from "./paths.js";
 
-export const GAMES_DIR = resolve(import.meta.dirname, "..", "games");
+export { GAMES_DIR };
 
 // 校验报错用中文
 z.config(z.locales.zhCN());
@@ -53,7 +56,6 @@ const StepSchema = z
       .default("none")
       .describe("这一步开始前系统先做的事。reload：刷新页面（同一账号再次登录）；new-account：关掉浏览器，用全新的浏览器（新账号）重新打开游戏"),
     limits: LimitsSchema.partial().prefault({}).describe("这一步自己的上限；不写就只受整个目标的上限约束"),
-    hints: z.string().default("").describe("只对这一步有用的提示词"),
   })
   .describe("一局里按顺序做的一步：这一步的成功条件满足了就进入下一步");
 
@@ -65,7 +67,6 @@ const GoalSchema = z
     act: z.boolean().default(true).describe("没有 steps 时用：false 表示不调用 AI，只打开游戏等上报"),
     steps: z.array(StepSchema).min(1).optional().describe("分步的目标：一局里按顺序做完这些步。写了 steps 就不写 success"),
     limits: LimitsSchema.prefault({}).describe("整个目标（一局）的上限"),
-    hints: z.string().default("").describe("只对这个目标有用的提示词，接在游戏的 hints 后面"),
   })
   .refine((g) => (g.steps ? !g.success : !!g.success && !!g.text.trim()), "目标要么写 text + success，要么写 steps（不能同时写 success 和 steps）")
   .refine((g) => !g.steps || new Set(g.steps.map((s) => s.id)).size === g.steps.length, "steps 的 id 不能重复");
@@ -111,7 +112,6 @@ export const GameSchema = z
     model: ModelSchema.prefault({}).describe("AI 模型；只写和默认值不同的项"),
     browser: BrowserSchema.prefault({}).describe("浏览器；只写和默认值不同的项"),
     safety: SafetySchema.prefault({}).describe("安全守卫"),
-    hints: z.string().default("").describe("这款游戏的玩法说明，所有目标共用，放进 system 提示词；只写这款游戏特有的，每条一行「- 」"),
     goals: z
       .record(ID, GoalSchema)
       .refine((g) => Object.keys(g).length > 0, "至少要有一个目标")
@@ -119,11 +119,13 @@ export const GameSchema = z
   })
   .describe("一款游戏的配置：games/<appId>.yaml");
 
-export type Game = z.infer<typeof GameSchema>;
-export type Goal = z.infer<typeof GoalSchema>;
-
 export type Success = z.infer<typeof SuccessSchema>;
-export type GoalStep = z.infer<typeof StepSchema>;
+/** yaml 里的一份配置（不含提示） */
+export type GameYaml = z.infer<typeof GameSchema>;
+/** 下面三个类型带上了 hints.md 里的提示：每条一行「- 」，没有为空字符串 */
+export type GoalStep = z.infer<typeof StepSchema> & { hints: string };
+export type Goal = Omit<z.infer<typeof GoalSchema>, "steps"> & { hints: string; steps?: GoalStep[] };
+export type Game = Omit<GameYaml, "goals"> & { hints: string; goals: Record<string, Goal> };
 
 /**
  * 一次跑局用的配置：游戏设置 + 选中的目标。
@@ -150,12 +152,25 @@ export type Config = Omit<Game, "goals" | "hints"> & {
   baseHints: string;
 };
 
-/** 把一份游戏配置的问题定位到行号：「games/x.yaml:12 goals.levelup.limit：不认识的键」 */
-export function parseGame(text: string, file: string): { game: Game | null; errors: string[] } {
+/**
+ * 解析一款游戏的配置：yaml 原文 + hints.md 原文（没有这个文件传 null）。
+ * 问题定位到行号：「games/x.yaml:12 goals.levelup.limit：不认识的键」「games/x.hints.md:8 没有目标 foo」
+ */
+export function parseGame(text: string, file: string, hintsText: string | null = null): { game: Game | null; errors: string[] } {
+  const { yaml, errors } = parseGameYaml(text, file);
+  if (!yaml) return { game: null, errors };
+  const hintsFile = file.replace(/\.yaml$/, ".hints.md");
+  const h = parseHints(hintsText ?? "", hintsFile, yaml);
+  if (h.errors.length) return { game: null, errors: h.errors };
+  return { game: withHints(yaml, h.hints), errors: [] };
+}
+
+/** 只解析 yaml（不含提示） */
+export function parseGameYaml(text: string, file: string): { yaml: GameYaml | null; errors: string[] } {
   const lineCounter = new LineCounter();
   const doc = parseDocument(text, { lineCounter });
   const at = (offset: number | undefined) => (offset === undefined ? file : `${file}:${lineCounter.linePos(offset).line}`);
-  if (doc.errors.length) return { game: null, errors: doc.errors.map((e) => `${at(e.pos[0])} yaml 语法错误：${e.message.split("\n")[0]}`) };
+  if (doc.errors.length) return { yaml: null, errors: doc.errors.map((e) => `${at(e.pos[0])} yaml 语法错误：${e.message.split("\n")[0]}`) };
 
   /** 沿着路径找最近的节点，返回它的起始位置 */
   const offsetOf = (path: PropertyKey[], key?: string): number | undefined => {
@@ -171,26 +186,143 @@ export function parseGame(text: string, file: string): { game: Game | null; erro
     return undefined;
   };
   const result = GameSchema.safeParse(doc.toJS());
-  if (result.success) return { game: result.data, errors: [] };
+  if (result.success) return { yaml: result.data, errors: [] };
+  const hintsFile = file.replace(/\.yaml$/, ".hints.md").replace(/^.*\//, "");
   const errors = result.error.issues.flatMap((issue) => {
     const where = issue.path.join(".") || "（顶层）";
     if (issue.code === "unrecognized_keys") {
-      return issue.keys.map((k) => `${at(offsetOf(issue.path, k))} ${where === "（顶层）" ? k : `${where}.${k}`}：不认识的键`);
+      return issue.keys.map(
+        (k) =>
+          `${at(offsetOf(issue.path, k))} ${where === "（顶层）" ? k : `${where}.${k}`}：` +
+          (k === "hints" ? `提示不写在 yaml 里，写到 games/${hintsFile}` : "不认识的键"),
+      );
     }
     return [`${at(offsetOf(issue.path))} ${where}：${issue.message}`];
   });
-  return { game: null, errors };
+  return { yaml: null, errors };
+}
+
+// ───────────────────────────── 提示 hints.md ─────────────────────────────
+
+/** 提示按位置分：游戏通用、某个目标、某一步（key 是 goalId/stepId）。值是「- 」开头的行 */
+export interface Hints {
+  game: string;
+  goals: Record<string, string>;
+  steps: Record<string, string>;
+}
+
+/** 游戏通用的小节名 */
+export const HINTS_GAME_SECTION = "通用";
+
+/**
+ * games/<appId>.hints.md 的写法：
+ *
+ *   # foo 的提示                 ← 标题，随意
+ *   ## 通用                      ← 所有目标都用
+ *   - 一条提示                    ← 只有「- 」开头的行（和它下面缩进的续行）交给 AI
+ *   来源：人工示范 2026-12-10      ← 其他文字、<!-- 注释 --> 只给人看
+ *   ## levelup                   ← 只对这个目标
+ *   ## tracking / switch-server  ← 只对这个目标的这一步
+ *
+ * 小节名不是「通用」、已有的 goalId 或「goalId / stepId」就报错；第一个 ## 之前不能写提示。
+ */
+export function parseHints(text: string, file: string, yaml: GameYaml): { hints: Hints; errors: string[] } {
+  const hints: Hints = { game: "", goals: {}, steps: {} };
+  const errors: string[] = [];
+  const items = new Map<string, string[]>();
+  /** 小节名写错了：下面的提示不再重复报错 */
+  const INVALID = "\0invalid";
+  let section: string | null = null;
+  let current: string[] | null = null;
+  let inComment = false;
+  text.split("\n").forEach((raw, i) => {
+    const line = raw.replace(/\s+$/, "");
+    const at = `${file}:${i + 1}`;
+    if (inComment) {
+      if (line.includes("-->")) inComment = false;
+      return;
+    }
+    if (/^\s*<!--/.test(line)) {
+      if (!line.includes("-->")) inComment = true;
+      return;
+    }
+    const h2 = /^##\s+(.+)$/.exec(line);
+    if (h2) {
+      current = null;
+      const name = h2[1].trim();
+      if (name === HINTS_GAME_SECTION) section = "game";
+      else {
+        const [goal, step, ...rest] = name.split("/").map((x) => x.trim());
+        const g = yaml.goals[goal];
+        if (!g || rest.length) {
+          errors.push(`${at} 小节「${name}」：没有这个目标。小节名只能是「${HINTS_GAME_SECTION}」、goalId（${Object.keys(yaml.goals).join("、")}）或「goalId / stepId」`);
+          section = INVALID;
+          return;
+        }
+        if (step !== undefined && !g.steps?.some((s) => s.id === step)) {
+          errors.push(`${at} 小节「${name}」：目标 ${goal} 没有步骤 ${step}${g.steps ? `（有：${g.steps.map((s) => s.id).join("、")}）` : "（这个目标没有 steps）"}`);
+          section = INVALID;
+          return;
+        }
+        section = step === undefined ? goal : `${goal}/${step}`;
+      }
+      if (items.has(section)) errors.push(`${at} 小节「${name}」重复了`);
+      else items.set(section, []);
+      return;
+    }
+    if (/^#\s/.test(line)) {
+      current = null;
+      return;
+    }
+    const item = /^[-*]\s+(.+)$/.exec(line);
+    if (item) {
+      if (section === INVALID) return; // 小节名已经报过错
+      if (section === null) {
+        errors.push(`${at} 提示要写在「## ${HINTS_GAME_SECTION}」「## goalId」「## goalId / stepId」小节下`);
+        return;
+      }
+      current = items.get(section)!;
+      current.push(item[1].trim());
+      return;
+    }
+    // 缩进的续行接到上一条提示；空行、其他文字结束这一条
+    if (current && /^\s{2,}\S/.test(line)) current[current.length - 1] += " " + line.trim();
+    else current = null;
+  });
+  for (const [key, list] of items) {
+    if (!list.length) continue;
+    const text = list.map((l) => `- ${l}`).join("\n");
+    if (key === "game") hints.game = text;
+    else if (key.includes("/")) hints.steps[key] = text;
+    else hints.goals[key] = text;
+  }
+  return { hints, errors };
+}
+
+/** 把提示放进配置 */
+export function withHints(yaml: GameYaml, hints: Hints): Game {
+  const goals: Record<string, Goal> = {};
+  for (const [goalId, g] of Object.entries(yaml.goals)) {
+    goals[goalId] = {
+      ...g,
+      hints: hints.goals[goalId] ?? "",
+      steps: g.steps?.map((s) => ({ ...s, hints: hints.steps[`${goalId}/${s.id}`] ?? "" })),
+    };
+  }
+  return { ...yaml, hints: hints.game, goals };
 }
 
 export async function loadGame(appId: string): Promise<Game> {
-  const path = join(GAMES_DIR, `${appId}.yaml`);
+  const path = gameYamlPath(appId);
   let text: string;
   try {
     text = await readFile(path, "utf8");
   } catch {
     throw new Error(`没有游戏配置 ${path}`);
   }
-  const { game, errors } = parseGame(text, `games/${appId}.yaml`);
+  const hintsPath = gameHintsPath(appId);
+  const hints = existsSync(hintsPath) ? await readFile(hintsPath, "utf8") : null;
+  const { game, errors } = parseGame(text, `games/${appId}.yaml`, hints);
   if (!game) throw new Error(`配置文件有误：\n${errors.join("\n")}`);
   if (game.appId !== appId) throw new Error(`配置文件 ${path} 里的 appId 是 ${game.appId}，和文件名不一致`);
   return game;

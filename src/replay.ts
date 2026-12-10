@@ -19,8 +19,8 @@
  * 回放（main.ts）：每进入一个 step 换成它的那一段，记着走到第几步；规则在整段里一直有效（固定步骤走完了也有效）。画面对上当前步（或往后 2 步、或刚做过的上一步——重试）就执行；
  * 都对不上就等画面变过来，等太久才交给 AI；AI 做完后画面回到脚本里的某一步，就接着回放。
  */
-import { readdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import type { Action } from "./browser.js";
 import { dhashFile, hamming } from "./hash.js";
 
@@ -274,6 +274,7 @@ export async function buildReplay(goal: string, stepIds: string[], runs: ReplayR
 }
 
 export async function saveReplay(path: string, r: ReplayScript): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
   await writeFile(path, JSON.stringify(r, null, 1) + "\n");
 }
 

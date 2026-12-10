@@ -88,7 +88,7 @@ dialog input,dialog select{font:inherit;padding:3px 6px;border:1px solid var(--l
 </div>
 
 <dialog id="yamlDlg">
-  <div class="row"><h3 id="yamlTitle"></h3><span class="sp" style="flex:1"></span><span class="dim small">保存前会校验，有错不会写入</span></div>
+  <div class="row"><h3 id="yamlTitle"></h3><span class="sp" style="flex:1"></span><span class="dim small">保存前和另一个文件（yaml / hints.md）一起校验，有错不会写入</span></div>
   <textarea id="yamlText" spellcheck="false"></textarea>
   <div class="errors" id="yamlErr"></div>
   <div class="row" style="justify-content:flex-end;margin-top:8px"><button onclick="yamlDlg.close()">取消</button><button class="primary" onclick="saveYaml()">保存</button></div>
@@ -96,7 +96,7 @@ dialog input,dialog select{font:inherit;padding:3px 6px;border:1px solid var(--l
 
 <dialog id="newDlg" style="width:min(460px,94vw)">
   <h3>新增游戏</h3>
-  <p class="dim small">在 games/ 下新建 &lt;appId&gt;.yaml：网址按 stg 规则生成，目标从另一款游戏整段复制。建好后接着编辑，再按 docs/add-game.md 的流程走。</p>
+  <p class="dim small">在 games/ 下新建 &lt;appId&gt;.yaml 和 &lt;appId&gt;.hints.md：网址按 stg 规则生成，目标从另一款游戏整段复制。建好后接着编辑，再按 docs/add-game.md 的流程走。</p>
   <div class="kv" style="align-items:center;gap:8px 12px"><b>appId</b><input id="newId" placeholder="比如 foo"><b>目标复制自</b><select id="newFrom"></select></div>
   <div class="errors" id="newErr"></div>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button onclick="newDlg.close()">取消</button><button class="primary" onclick="createGame()">新建</button></div>
@@ -139,7 +139,7 @@ function renderOverview() {
     const run = (goalId) => running.filter((t) => !goalId || t.goalId === goalId || !t.goalId).map((t) => `<span title="${esc(t.name)}"><span class="spin"></span> ${esc(t.name.split("（")[0])}</span>`).join("<br>");
     const cls = g.appId === S.sel ? "sel" : "";
     if (!g.goals.length) {
-      const why = g.orphan ? "没有 games/" + g.appId + ".yaml，只有知识或局" : g.errors.join("\n");
+      const why = g.orphan ? "没有 games/" + g.appId + ".yaml，只有知识或 runs/ 下的局" : g.errors.join("\n");
       return `<tr class="${cls}" onclick="select('${esc(g.appId)}')"><td><b>${esc(g.appId)}</b></td><td class="dim">—</td><td>${badge(g.stage)}</td><td colspan="${CHECK.length}" class="dim small">${esc(why)}</td><td>${run()}</td></tr>`;
     }
     return g.goals.map((goal, i) => {
@@ -170,7 +170,7 @@ function verifyRows(vs) {
   return `<table class="small"><tr><th>时间</th><th>结论</th><th>异常</th><th>知识版本</th><th></th></tr>` +
     vs.slice(0, 10).map((v) => `<tr><td>${esc(v.at)}</td><td class="${v.done ? "ok" : "bad"}">${v.done ? "完成" : "未完成"}（${v.passed}/${v.total}）</td>` +
       `<td class="${v.alerts ? "warn" : "dim"}">${v.alerts || "无"}</td><td class="dim">${esc(v.knowledge || "—")}</td>` +
-      `<td><a href="${file(v.path + "/report.html")}" target="_blank">报告</a></td></tr>`).join("") + `</table>`;
+      `<td>${v.local ? `<a href="${file(v.path + "/report.html")}" target="_blank">报告</a>` : '<span class="dim" title="原始局不提交，只在跑验证的那台机器上">本机没有</span>'}</td></tr>`).join("") + `</table>`;
 }
 
 function goalCard(g, goal) {
@@ -205,22 +205,25 @@ function renderDetail() {
   const openDetails = [...el.querySelectorAll("details")].map((d) => d.open);
   const k = g.knowledge;
   const unv = new Set(g.unverifiedHints);
-  const hintLines = g.hints.split("\n").map((l) => l.trim()).filter(Boolean);
-  const hints = hintLines.length ? `<ul class="hints">${hintLines.map((l) => `<li class="${unv.has(l) ? "unv" : ""}" ${unv.has(l) ? 'title="待确认"' : ""}>${esc(l)}</li>`).join("")}</ul>` : '<div class="dim small">还没写。人示范一局后补（docs/add-game.md 第 5 步）</div>';
+  const hints = g.hints.length
+    ? g.hints.map((sec) => `<div class="small dim" style="margin-top:6px">## ${esc(sec.name)}</div><ul class="hints">${sec.lines.map((l) => `<li class="${unv.has(l) ? "unv" : ""}" ${unv.has(l) ? 'title="待确认"' : ""}>${esc(l)}</li>`).join("")}</ul>`).join("")
+    : `<div class="dim small">还没写${g.hasHintsFile ? "" : `（没有 games/${esc(g.appId)}.hints.md）`}。人示范一局后补（docs/add-game.md 第 5 步）</div>`;
+  const nHints = g.hints.reduce((n, sec) => n + sec.lines.length, 0);
   const info = g.orphan
-    ? `<div class="dim">没有 games/${esc(g.appId)}.yaml。这里只显示已有的知识和局。</div>`
+    ? `<div class="dim">没有 games/${esc(g.appId)}.yaml。这里只显示已有的知识和 runs/ 下的局。</div>`
     : g.errors.length
       ? `<div class="errors">${esc(g.errors.join("\n"))}</div>`
       : `<div class="kv"><b>网址</b><a href="${esc(g.url)}" target="_blank">${esc(g.url)}</a><b>模型</b><span>${esc(g.model)}</span><b>屏幕</b><span>${esc(g.orientation)}</span>` +
         `<b>知识</b><span>${k ? `版本 ${esc(k.version)}：界面 ${k.counts.screens ?? 0}、跳转 ${k.counts.transitions ?? 0}、经验 ${k.counts.facts ?? 0}` : '<span class="dim">还没生成</span>'}</span>` +
-        `<b>yaml 建议</b><span>${k ? (k.hasSuggestions ? `<a href="${file(`knowledge/${g.appId}/suggestions.md`)}" target="_blank">有建议待审核</a> · <a href="${file(`knowledge/${g.appId}/suggested.yaml`)}" target="_blank">suggested.yaml</a>` : '<span class="dim">没有</span>') : '<span class="dim">—</span>'}</span></div>`;
+        `<b>配置建议</b><span>${k ? (k.hasSuggestions ? [`<a href="${file(`knowledge/${g.appId}/suggestions.md`)}" target="_blank">有建议待审核</a>`, ...k.suggested.map((f) => `<a href="${file(`knowledge/${g.appId}/${f}`)}" target="_blank">${f}</a>`)].join(" · ") : '<span class="dim">没有</span>') : '<span class="dim">—</span>'}</span></div>`;
   el.innerHTML = `<h2>${esc(g.appId)} ${badge(g.stage)}</h2>
     <div class="grid">
       <div class="card"><div class="row"><h3>配置</h3><span style="flex:1"></span>
-        ${g.orphan ? "" : `<button onclick="openYaml('${esc(g.appId)}')">编辑 yaml</button>`}
+        ${g.orphan ? "" : `<button onclick="openEditor('${esc(g.appId)}','yaml')">编辑 yaml</button>`}
         ${k && !g.orphan && !g.errors.length ? `<button onclick="runTask('rebuild','${esc(g.appId)}')">重新生成知识</button>` : ""}</div>
         <div style="margin-top:8px">${info}</div></div>
-      <div class="card"><div class="row"><h3>提示 hints</h3><span class="dim small">游戏 ${g.hintLines} 条${g.unverifiedHints.length ? ` · <span class="warn">${g.unverifiedHints.length} 条待确认（高亮）</span>` : ""}</span></div>${hints}</div>
+      <div class="card"><div class="row"><h3>提示</h3><span class="dim small">games/${esc(g.appId)}.hints.md · 共 ${nHints} 条${g.unverifiedHints.length ? ` · <span class="warn">${g.unverifiedHints.length} 条待确认（高亮）</span>` : ""}</span><span style="flex:1"></span>
+        ${g.orphan ? "" : `<button onclick="openEditor('${esc(g.appId)}','hints')">编辑提示</button>`}</div>${hints}</div>
     </div>
     ${g.goals.map((goal) => goalCard(g, goal)).join("")}`;
   el.querySelectorAll("details").forEach((d, i) => { if (openDetails[i] !== undefined) d.open = openDetails[i]; });
@@ -300,12 +303,12 @@ function toggleDock() {
   else { openDock(); if (S.logTask === null && S.tasks[0]) showLog(S.tasks[0].id); }
 }
 
-// ───────────── yaml、新增游戏 ─────────────
-async function openYaml(appId) {
+// ───────────── 编辑 yaml / hints.md、新增游戏 ─────────────
+async function openEditor(appId, kind) {
   try {
-    const { text } = await api(`/api/games/${encodeURIComponent(appId)}/yaml`);
-    S.yamlApp = appId;
-    document.getElementById("yamlTitle").textContent = `games/${appId}.yaml`;
+    const { text, file } = await api(`/api/games/${encodeURIComponent(appId)}/${kind}`);
+    S.yamlApp = appId; S.editKind = kind;
+    document.getElementById("yamlTitle").textContent = file;
     document.getElementById("yamlText").value = text;
     document.getElementById("yamlErr").textContent = "";
     document.getElementById("yamlDlg").showModal();
@@ -315,7 +318,7 @@ async function openYaml(appId) {
 async function saveYaml() {
   const text = document.getElementById("yamlText").value;
   try {
-    await api(`/api/games/${encodeURIComponent(S.yamlApp)}/yaml`, { method: "PUT", body: { text } });
+    await api(`/api/games/${encodeURIComponent(S.yamlApp)}/${S.editKind}`, { method: "PUT", body: { text } });
     document.getElementById("yamlDlg").close();
     refresh();
   } catch (e) { document.getElementById("yamlErr").textContent = (e.data?.errors || [e.message]).join("\n"); }
@@ -340,7 +343,7 @@ async function createGame() {
     document.getElementById("newDlg").close();
     await refresh();
     select(appId);
-    openYaml(appId);
+    openEditor(appId, "yaml");
   } catch (e) { document.getElementById("newErr").textContent = (e.data?.errors || [e.message]).join("\n"); }
 }
 

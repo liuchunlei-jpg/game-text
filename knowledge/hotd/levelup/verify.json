@@ -1,0 +1,75 @@
+{
+  "appId": "hotd",
+  "goalId": "levelup",
+  "goalName": "升级",
+  "builtAt": "2026-12-10T02:58:23.068Z",
+  "knowledge": "20261209-162724",
+  "replayBuiltAt": "2026-12-09T08:36:57.449Z",
+  "hasStatus": false,
+  "planned": 1,
+  "verdict": {
+    "done": true,
+    "passed": 1,
+    "total": 1
+  },
+  "steps": [
+    {
+      "id": "levelup",
+      "name": "升级",
+      "success": "等级达到 2 级",
+      "act": true,
+      "label": "replayable"
+    }
+  ],
+  "runs": [
+    {
+      "dir": "20261209-163816-run",
+      "ok": true,
+      "stopReason": "成功：等级 3",
+      "minutes": 6.3,
+      "steps": 43,
+      "llmCalls": 0,
+      "costUsd": 0,
+      "level": 3,
+      "goalSteps": [
+        {
+          "id": "levelup",
+          "reached": true,
+          "ok": true,
+          "reason": "成功：等级 3",
+          "steps": 43,
+          "minutes": 6.3,
+          "costUsd": 0,
+          "llmCalls": 0,
+          "replaySteps": 21,
+          "hasReplay": true,
+          "aiFrames": [],
+          "events": [
+            "p_register",
+            "g_init",
+            "p_game_loaded",
+            "g_register",
+            "g_createrole",
+            "misc_gtm_createrole",
+            "misc_auxin_clicks",
+            "misc_auxin_clicks",
+            "misc_auxin_clicks",
+            "g_heartbeat",
+            "g_active",
+            "misc_auxin_clicks",
+            "misc_auxin_clicks",
+            "misc_auxin_clicks",
+            "g_heartbeat",
+            "g_heartbeat",
+            "g_milestone",
+            "g_milestone",
+            "g_levelup",
+            "g_levelup"
+          ]
+        }
+      ]
+    }
+  ],
+  "alerts": [],
+  "dir": "runs/hotd/levelup/sessions/20261209-163816-verify"
+}

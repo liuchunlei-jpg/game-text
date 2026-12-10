@@ -19,13 +19,26 @@ npm install
 
 ## 配置
 
-每款游戏一份 `games/<appId>.yaml`（文件名就是 appId）：
+每款游戏两个人写的文件（文件名就是 appId）：`games/<appId>.yaml` 管**测什么**，`games/<appId>.hints.md` 管**怎么玩**。
+
+`games/<appId>.yaml`：
 
 - 游戏设置：网址、模型、屏幕方向（`browser.orientation`，默认竖屏；不写视口时竖屏 375×667、横屏 667×375）、付费拦截关键词
 - DeepSeek 示例：`model: { backend: deepseek, name: deepseek-flash }`；DeepSeek 的花费按峰时价格估算
-- 提示词 `hints`：这款游戏特有的玩法说明，所有目标共用
-- 目标 `goals`：key 是 goalId，每个目标有名字、给 AI 的描述、成功条件、上限，也可以有只属于它的 `hints`；`act: false` 表示不调用 AI，只打开游戏等上报
-- 分步目标：不写 `text` + `success`，改写 `steps`，一局里按顺序做完；每步有 `id`、`name`、`text`、`success`，可选 `act`、`hints`、自己的 `limits`，以及开始前系统先做的 `start`：`reload`（刷新页面，同一账号再登录）或 `new-account`（关掉浏览器，用全新的浏览器换新号）
+- 目标 `goals`：key 是 goalId，每个目标有名字、给 AI 的描述、成功条件、上限；`act: false` 表示不调用 AI，只打开游戏等上报
+- 分步目标：不写 `text` + `success`，改写 `steps`，一局里按顺序做完；每步有 `id`、`name`、`text`、`success`，可选 `act`、自己的 `limits`，以及开始前系统先做的 `start`：`reload`（刷新页面，同一账号再登录）或 `new-account`（关掉浏览器，用全新的浏览器换新号）
+
+`games/<appId>.hints.md`：给 AI 的提示，按小节放：
+
+```markdown
+## 通用                       所有目标都用
+- 一条提示                     只有「- 」开头的行（和下面缩进的续行）交给 AI
+来源：人工示范 2026-12-10       其他文字、<!-- 注释 --> 只给人看
+## levelup                    只对这个目标
+## tracking / switch-server   只对这个目标的这一步
+```
+
+小节名写错（不是已有的目标或步骤）、提示写在小节外，`check-games` 都会报错。yaml 里写 `hints` 也会报错，提示改到 hints.md。
 
 成功条件 `success` 只看浏览器发出的平台上报，写了的几项要同时满足（至少写 `levelGte`、`events`、`stepEvents`、`changed` 中的一项）：
 
@@ -44,7 +57,7 @@ npm install
 - 不认识的键直接报错（拼错 `limits`、`viewport` 不会再被悄悄忽略），报错带行号
 - goalId、步骤 id 用小写字母、数字，`-` 连接，比如 `switch-server`
 - 和默认值一样的不写（`check-games` 会提示）
-- 游戏 `hints` 只写这款游戏的玩法，每条一行 `- `
+- 提示只写这款游戏的玩法，每条一行 `- `，注明来源（人工确认的、攻略上写的还没确认的分开）
 - `text` 只写这一步 / 这个目标要达成什么；按引导走、领奖励、不付费这些通用规矩已经在 system 提示词里，不要重复
 - 注释只写这款游戏、这一步特有的原因；字段是什么意思不在 yaml 里解释
 - 改了 `src/config.ts` 里的 schema 要运行 `npm run schema` 重新生成 `games/schema.json`
@@ -57,11 +70,11 @@ npm install
 npm run admin        # 打开 http://127.0.0.1:4123
 ```
 
-本地常驻服务（只监听本机），每次刷新都现读 `games/`、`knowledge/`、`sessions/`：
+本地常驻服务（只监听本机），每次刷新都现读 `games/`、`knowledge/`、`runs/`：
 
 - 总览：每款游戏每个目标走到哪个阶段，上线要有的东西（提示、人类演示、自我探索、界面库、路线、回放、步骤标签、验证）哪些有、哪些缺
 - 详情：配置、hints（待确认的高亮）、每一步有没有走通过 / 有没有回放 / 最近验证结果，各类局和验证报告的链接
-- 操作：AI 摸底、正式跑一局、预训练、重新生成知识、验证 3 局、检查配置，实时看日志，可以停止（照常收尾）；编辑 yaml（保存前校验，有错不写入）；新增游戏
+- 操作：AI 摸底、正式跑一局、预训练、重新生成知识、验证 3 局、检查配置，实时看日志，可以停止（照常收尾）；编辑 yaml 和提示（保存前两个文件一起校验，有错不写入）；新增游戏
 
 关掉管理页面（Ctrl+C）时，还在跑的任务会收到停止通知，照常收尾。
 
@@ -76,11 +89,11 @@ npm start -- arifure levelup             # 线上：自动玩一局，跨局知�
 npm run verify -- arifure levelup --runs 3  # 线上：验证，跑 N 局（默认 1）→ 最终报告
 ```
 
-目录按 appId → goalId 分：
+存储按生命周期分三处（见下面的「目录」和 `src/paths.ts`）：人写的 `games/`、程序生成的 `knowledge/`（这两处提交），原始局 `runs/`（截图大，不提交）。
 
 - 跨局知识：`knowledge/<appId>/` 下是游戏本身的知识（界面库、跳转图、经验），所有目标共用；
-  `knowledge/<appId>/<goalId>/` 下是这个目标自己的：通关路线 `route.json`、回放脚本 `replay.json`、生成知识用的局 `runs/`
-- 正式运行的局：`sessions/<appId>/<goalId>/`（不提交，也不用于生成知识）
+  `knowledge/<appId>/<goalId>/` 下是这个目标自己的：通关路线 `route.json`、回放脚本 `replay.json`、最近一次验证 `verify.json`
+- 原始局：`runs/<appId>/<goalId>/` 下分 `demos/`（人类演示）、`pretrain/`（预训练局）、`sessions/`（摸底、正式运行、验证）
 
 ### npm start：自动玩
 
@@ -110,8 +123,10 @@ npm run verify -- arifure levelup --runs 3  # 线上：验证，跑 N 局（默�
 
 ### npm run verify：验证
 
-用当前知识（只读）跑一个目标 N 局，每局一个新账号，汇总成最终报告。产物在 `sessions/<appId>/<goalId>/<时间>-verify/`：
+用当前知识（只读）跑一个目标 N 局，每局一个新账号，汇总成最终报告。产物在 `runs/<appId>/<goalId>/sessions/<时间>-verify/`：
 每一局的目录（和 `npm start` 的局一样）、`summary.json`（机器可读）、`report.html`（最终报告）。
+最近一次验证的 `summary.json` 另存一份到 `knowledge/<appId>/<goalId>/verify.json` 并提交：这是上线证据，换一台机器也看得到。
+它记着验证时用的知识版本，知识重新生成（包括只重新生成回放脚本）后版本变了，管理页面就会提示"需要重新验证"。
 
 报告从上到下：
 - **结论**：完成 / 未完成（x/N 局完成），N 局全部完成才算完成
@@ -125,23 +140,24 @@ npm run verify -- arifure levelup --runs 3  # 线上：验证，跑 N 局（默�
 
 ### npm run knowledge：生成跨局知识
 
-1. 清空 `knowledge/<appId>/<goalId>/runs/`，用当前知识跑这个目标 3 局（每局新账号，逐局跑）存进去
-2. 用**所有目标** `runs/` 里成功的步骤汇总（不调用 AI）：画面指纹、AI 当时的决策和经验 → 界面库、跳转图、经验
+1. 清空 `runs/<appId>/<goalId>/pretrain/`，用当前知识跑这个目标 3 局（每局新账号，逐局跑）存进去
+2. 用**所有目标**的预训练局和人类演示（`runs/<appId>/<goalId>/demos/`，程序从不删除）里成功的步骤汇总（不调用 AI）：画面指纹、决策和经验 → 界面库、跳转图、经验
 3. AI 整理（一次纯文字调用，约 10 秒）：合并同义界面、合并重复经验、给每个有成功步骤的目标总结通关路线（分步目标按步骤写）；程序校验后才采用
 4. 打印和当前版本的差异，写入 `knowledge/<appId>/`（共用部分、`manifest.json` 记版本号、每个目标和每个 step 的来源局）和各目标的 `route.json`
 5. 回放脚本（不调用 AI）：每个目标按 step 切段，每段把这一步成功了的局对齐成固定步骤和画面规则，写到各目标的 `replay.json`
-6. yaml 修改建议：用**所有局**（含失败的）。hints 由 AI 看每局的时间线提出（一次纯文字调用），每条注明依据（哪一局哪一帧）；
-   上限由程序算（每一步在成功局里用的步数、分钟数 × 1.5）。写到 `knowledge/<appId>/suggested.yaml`（在原 yaml 上改，
-   其他部分一个字不动，可以直接 diff）和 `suggestions.md`（理由和依据）。人决定是否合并回 `games/<appId>.yaml`；`text`、`success` 不在建议范围内
+6. 配置修改建议：用**所有局**（含失败的）。提示由 AI 看每局的时间线提出（一次纯文字调用），每条注明依据（哪一局哪一帧），
+   写到 `knowledge/<appId>/suggested.hints.md`（在原 hints.md 上加，可以直接 diff）；上限由程序算（每一步在成功局里用的步数、分钟数 × 1.5），
+   写到 `suggested.yaml`（在原 yaml 上改，其他部分一个字不动）；理由和依据在 `suggestions.md`。人决定是否合并回 `games/`；`text`、`success` 不在建议范围内
 
 成功按步计算：失败的局里，已经成功的步骤也参与汇总和回放，只扔掉没成功的步骤。没写 `steps` 的目标只有一步，等于整局成功才算。
 
 生成知识用的局不回放，每步都问 AI，这样知识和回放脚本都来自 AI 的判断。
 
-每个目标的 `runs/` 里始终是这个目标最近一批的局，不和更早的局累加；跑一个目标不会动其他目标的局。
+每个目标的 `pretrain/` 里始终是这个目标最近一批的局，不和更早的局累加；跑一个目标不会动其他目标的局，也不会动人类演示。
 加 `--no-play` 跳过第 1 步，直接用现有的局重新生成，调整生成逻辑时不用重跑。
-这次跑的目标一步都没成功时不生成知识，现有知识不变，但仍然生成 yaml 修改建议（失败的局最需要补提示）。
-跑局约 7 分钟、$1.3；`--no-play` 约 20 秒、$0.05。写入后提交到 git 就是发布，不满意用 git 撤销。
+这次跑的目标一步都没成功时不生成知识，现有知识不变，但仍然生成配置修改建议（失败的局最需要补提示）。
+跑局约 7 分钟、$1.3；`--no-play` 约 20 秒、$0.05。写入后提交 `knowledge/` 就是发布，不满意用 git 撤销。
+原始局不提交，所以 `--no-play` 只能在跑过这些局的机器上用。
 
 ## 其他
 
@@ -156,20 +172,26 @@ npm run verify -- arifure levelup --runs 3  # 线上：验证，跑 N 局（默�
 
 ```
 AGENT_PLAN.md          方案、实测记录、里程碑
-games/<appId>.yaml     每款游戏一份配置：设置、提示词、目标
-games/schema.json      配置的 JSON Schema（编辑器用，由 npm run schema 生成）
-knowledge/<appId>/     跨局知识，跑局时只读
-  manifest.json        版本、每个目标的来源局
+games/                 人写的（提交）
+  <appId>.yaml         测什么：设置、目标、成功条件、上限
+  <appId>.hints.md     怎么玩：给 AI 的提示，按小节放
+  schema.json          yaml 的 JSON Schema（编辑器用，由 npm run schema 生成）
+knowledge/<appId>/     程序生成的（提交），跑局时只读
+  manifest.json        版本（完整生成或只重新生成回放脚本时都会更新）、每个目标的来源局
   screens.json         界面库（所有目标共用）
   transitions.json     跳转图（所有目标共用）
   facts.json           经验（所有目标共用）
-  suggested.yaml       yaml 修改建议：改好的完整文件，和 games/<appId>.yaml diff
+  suggested.hints.md   提示建议：改好的完整文件，和 games/<appId>.hints.md diff
+  suggested.yaml       上限建议：改好的完整文件，和 games/<appId>.yaml diff
   suggestions.md       每条建议的理由和依据
   <goalId>/
     route.json         这个目标的通关路线
     replay.json        回放脚本（按 step 分段：固定步骤 + 画面规则）
-    runs/              生成知识用的最近一批局
-sessions/<appId>/<goalId>/   正式运行的局、验证目录 <时间>-verify/（不提交）
+    verify.json        最近一次验证的汇总（上线证据）
+runs/<appId>/<goalId>/ 原始局（截图大，不提交）
+  demos/               人类演示，程序从不删除
+  pretrain/            预训练局，每次预训练这个目标时清空重跑
+  sessions/            摸底、正式运行的局，验证目录 <时间>-verify/
 src/
   main.ts              主循环
   config.ts            游戏配置的 schema、读配置（报错带行号），按 goalId / 步骤展开

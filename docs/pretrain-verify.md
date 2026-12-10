@@ -67,13 +67,13 @@
 
 "需要 AI"的例子：切服时当前所在的服务器每局不同，要点的位置也跟着变；取名需要手动输入。这类步骤如果不打标签，验证时每次都会报"游戏可能更新"，变成误报。
 
-### 3.4 yaml 修改建议
+### 3.4 配置修改建议
 
-预训练写出 `knowledge/<appId>/suggested.yaml`。这是一份完整的 yaml，可以直接和 `games/<appId>.yaml` 做 diff。每条修改的依据（哪一局、哪一帧）写在预训练报告里。
+预训练写出 `knowledge/<appId>/suggested.hints.md`（补提示）和 `suggested.yaml`（改上限等）。都是完整文件，可以直接和 `games/<appId>.hints.md`、`games/<appId>.yaml` 做 diff。每条修改的依据（哪一局、哪一帧）写在预训练报告里。
 
 | 建议 | 来源 |
 |---|---|
-| 补 `hints` | 卡住后靠某个做法脱困的经验，或者失败局和成功局的差别 |
+| 补提示（hints.md） | 卡住后靠某个做法脱困的经验，或者失败局和成功局的差别 |
 | 收紧 `limits` | 自测里这一步实测的最大步数、最长时间 × 1.5 |
 | 拆步骤 | 某一步学满 3 轮仍未掌握，而且失败集中在其中某个阶段 |
 | 标"需要 AI" | 3.3 的判定结果 |
@@ -85,15 +85,15 @@
 ### 3.5 产物
 
 ```
-knowledge/<appId>/
+knowledge/<appId>/                               提交
   screens.json / transitions.json / facts.json   游戏级知识（和现在一样）
-  suggested.yaml                                 yaml 修改建议
+  suggested.hints.md / suggested.yaml            配置修改建议
   <goalId>/
     route.json        通关路线
     replay.json       回放脚本，按 step 切段
     status.json       每一步的状态、学了几轮、花费
-    pretrain.html     预训练报告：每步状态、yaml 建议和依据、未掌握步骤的失败原因
-    runs/             这次预训练的所有局（探索 + 自测）
+    pretrain.html     预训练报告：每步状态、配置建议和依据、未掌握步骤的失败原因
+runs/<appId>/<goalId>/pretrain/                  不提交：这次预训练的所有局（探索 + 自测）
 ```
 
 ## 4. 验证
@@ -105,7 +105,8 @@ knowledge/<appId>/
 
 ### 4.2 最终报告
 
-位置：`sessions/<appId>/<goalId>/<时间>-verify/report.html`，配一份机器可读的 `summary.json`。每局的目录放在它下面，每局自己的 `report.html` 保持不变。
+位置：`runs/<appId>/<goalId>/sessions/<时间>-verify/report.html`，配一份机器可读的 `summary.json`。每局的目录放在它下面，每局自己的 `report.html` 保持不变。
+最近一次验证的 `summary.json` 另存到 `knowledge/<appId>/<goalId>/verify.json` 并提交，作为上线证据。
 
 报告从上到下分四块。异常提示放在结论下面，因为它决定了怎么理解这个结论：
 

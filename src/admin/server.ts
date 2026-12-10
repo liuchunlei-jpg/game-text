@@ -3,10 +3,10 @@
  *
  * 用法：npm run admin [-- --port 4123]，然后打开 http://127.0.0.1:4123
  *
- * - 每款游戏走到哪个阶段、已经有哪些东西（每次请求现读 games/、knowledge/、sessions/）
+ * - 每款游戏走到哪个阶段、已经有哪些东西（每次请求现读 games/、knowledge/、runs/）
  * - 在页面上启动摸底、正式跑一局、预训练、重新生成知识、验证、检查配置，看实时日志，可以停止
- * - 编辑游戏的 yaml（保存前校验，有错不写入）、新增游戏
- * - 打开 sessions/、knowledge/ 下的报告和截图
+ * - 编辑游戏的 yaml、提示 hints.md（保存前两个文件一起校验，有错不写入）、新增游戏
+ * - 打开 runs/、knowledge/ 下的报告和截图
  *
  * 任务只能是下面 KINDS 里固定的几种命令，appId、goalId 必须是已有配置里的。
  */
@@ -16,8 +16,9 @@ import { readFile, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, join, normalize, sep } from "node:path";
 import { parseDocument } from "yaml";
-import { GAMES_DIR, loadGame, parseGame } from "../config.js";
-import { allStatus, gameStatus, ROOT_DIR } from "./status.js";
+import { loadGame, parseGame } from "../config.js";
+import { gameHintsPath, gameYamlPath, ROOT_DIR } from "../paths.js";
+import { allStatus, gameStatus } from "./status.js";
 
 const TSX = join(ROOT_DIR, "node_modules", ".bin", "tsx");
 const PAGE = join(import.meta.dirname, "page.html");
@@ -130,7 +131,15 @@ const taskView = ({ proc: _, log, ...rest }: Task) => ({ ...rest, running: rest.
 // ───────────────────────────── yaml ─────────────────────────────
 
 const APP_ID = /^[a-z0-9][a-z0-9_-]*$/;
-const yamlPath = (appId: string) => join(GAMES_DIR, `${appId}.yaml`);
+const yamlPath = gameYamlPath;
+const hintsPath = gameHintsPath;
+const readOr = async (path: string) => (existsSync(path) ? await readFile(path, "utf8") : null);
+
+/** 新游戏的 hints.md */
+const newHintsMd = (appId: string) =>
+  `# ${appId} 的提示\n\n` +
+  `只有「- 」开头的行交给 AI；其他文字只给人看。小节：「## 通用」所有目标都用，「## goalId」只对这个目标，「## goalId / stepId」只对这一步。\n\n` +
+  `## 通用\n\n还没写：人示范一局后补（docs/add-game.md 第 5 步）。\n`;
 
 /** 新游戏的 yaml：目标从另一款游戏整段复制（保留注释），其他用最小配置 */
 async function newGameYaml(appId: string, from: string | null): Promise<string> {
@@ -140,7 +149,6 @@ async function newGameYaml(appId: string, from: string | null): Promise<string> 
       `url: https://h5.stg.g123.jp/game/${appId}\n\n` +
       `browser:\n  # 截图放大 2 倍：引导手指、小字在 1 倍时看不清\n  scale: 2\n\n` +
       `safety:\n  blockKeywords: [購入, 課金, チャージ, ¥, 円, ショップ]\n\n` +
-      `# hints 在人示范一局之后写，见 docs/add-game.md 第 5 步\n` +
       `goals:\n  levelup:\n    name: 升级\n    text: |\n      尽量推进主线剧情和新手引导，把角色升到 2 级。\n    success:\n      levelGte: 2\n`,
   );
   if (from) {
@@ -176,9 +184,9 @@ async function body(req: IncomingMessage): Promise<any> {
 }
 
 async function serveFile(res: ServerResponse, rel: string) {
-  // 只开放 sessions/ 和 knowledge/ 下的文件
+  // 只开放 runs/ 和 knowledge/ 下的文件
   const path = normalize(join(ROOT_DIR, rel));
-  const ok = ["sessions", "knowledge"].some((d) => path.startsWith(join(ROOT_DIR, d) + sep));
+  const ok = ["runs", "knowledge"].some((d) => path.startsWith(join(ROOT_DIR, d) + sep));
   if (!ok || !existsSync(path)) return send(res, 404, { error: "没有这个文件" });
   res.writeHead(200, { "Content-Type": TYPES[extname(path)] ?? "application/octet-stream", "Cache-Control": "no-store" });
   res.end(await readFile(path));
@@ -200,20 +208,22 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   let r: RegExpExecArray | null;
   if ((r = /^\/api\/games\/([^/]+)$/.exec(p)) && m === "GET") return send(res, 200, await gameStatus(r[1]));
 
-  if ((r = /^\/api\/games\/([^/]+)\/yaml$/.exec(p))) {
-    const appId = r[1];
+  // 编辑 yaml / hints.md：保存前两个文件一起校验（改了目标、步骤，提示的小节也要对得上）
+  if ((r = /^\/api\/games\/([^/]+)\/(yaml|hints)$/.exec(p))) {
+    const [, appId, kind] = r;
     if (!APP_ID.test(appId)) return send(res, 400, { error: "appId 不合法" });
-    if (m === "GET") {
-      if (!existsSync(yamlPath(appId))) return send(res, 404, { error: "没有配置" });
-      return send(res, 200, { text: await readFile(yamlPath(appId), "utf8") });
-    }
+    if (!existsSync(yamlPath(appId))) return send(res, 404, { error: "没有配置" });
+    const path = kind === "yaml" ? yamlPath(appId) : hintsPath(appId);
+    if (m === "GET") return send(res, 200, { text: (await readOr(path)) ?? (kind === "hints" ? newHintsMd(appId) : ""), file: `games/${path.split("/").pop()}` });
     if (m === "PUT") {
       const { text } = await body(req);
       if (typeof text !== "string") return send(res, 400, { error: "缺少 text" });
-      const { game, errors } = parseGame(text, `games/${appId}.yaml`);
+      const yaml = kind === "yaml" ? text : await readFile(yamlPath(appId), "utf8");
+      const hints = kind === "hints" ? text : await readOr(hintsPath(appId));
+      const { game, errors } = parseGame(yaml, `games/${appId}.yaml`, hints);
       if (!game) return send(res, 422, { errors });
       if (game.appId !== appId) return send(res, 422, { errors: [`appId 是 ${game.appId}，和文件名 ${appId} 不一致`] });
-      await writeFile(yamlPath(appId), text.endsWith("\n") ? text : text + "\n");
+      await writeFile(path, text.endsWith("\n") ? text : text + "\n");
       return send(res, 200, { ok: true });
     }
   }
@@ -224,9 +234,11 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     if (existsSync(yamlPath(appId))) return send(res, 409, { error: `games/${appId}.yaml 已经存在` });
     if (from && (!APP_ID.test(from) || !existsSync(yamlPath(from)))) return send(res, 400, { error: `没有游戏 ${from}` });
     const text = await newGameYaml(appId, from || null);
-    const { game, errors } = parseGame(text, `games/${appId}.yaml`);
+    const hints = existsSync(hintsPath(appId)) ? await readFile(hintsPath(appId), "utf8") : newHintsMd(appId);
+    const { game, errors } = parseGame(text, `games/${appId}.yaml`, hints);
     if (!game) return send(res, 422, { errors });
     await writeFile(yamlPath(appId), text);
+    if (!existsSync(hintsPath(appId))) await writeFile(hintsPath(appId), hints);
     return send(res, 200, { ok: true });
   }
 

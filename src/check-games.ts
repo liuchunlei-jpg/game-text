@@ -1,17 +1,20 @@
 /**
- * 检查所有游戏配置（games/*.yaml），以及编辑器用的 games/schema.json 是不是最新的。
+ * 检查所有游戏配置（games/*.yaml 和对应的 games/*.hints.md），以及编辑器用的 games/schema.json 是不是最新的。
  *
  * 用法：
  *   npm run check-games            检查；有错误或 schema.json 过期时退出码为 1
  *   npm run schema                 重新生成 games/schema.json（改了 config.ts 里的 schema 之后运行）
  *
- * 错误：yaml 语法、不认识的键、类型不对、appId 和文件名不一致、目标展开失败。
+ * 错误：yaml 语法、不认识的键、类型不对、appId 和文件名不一致、目标展开失败；hints.md 的小节不是已有的目标或步骤、提示写在小节外；
+ *       有 hints.md 却没有对应的 yaml。
  * 警告（不影响退出码）：写了和默认值相同的项，可以删掉。
  */
+import { existsSync } from "node:fs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { LineCounter, parseDocument } from "yaml";
 import { DEFAULTS, GAMES_DIR, gameJsonSchema, goalConfig, parseGame, stepConfig } from "./config.js";
+import { gameHintsPath } from "./paths.js";
 
 const SCHEMA_FILE = join(GAMES_DIR, "schema.json");
 
@@ -51,11 +54,17 @@ async function main() {
 
   const errors: string[] = [];
   const warnings: string[] = [];
-  const files = (await readdir(GAMES_DIR)).filter((f) => f.endsWith(".yaml") && !f.startsWith("_")).sort();
+  const all = await readdir(GAMES_DIR);
+  const files = all.filter((f) => f.endsWith(".yaml") && !f.startsWith("_")).sort();
+  for (const f of all.filter((x) => x.endsWith(".hints.md"))) {
+    if (!files.includes(f.replace(/\.hints\.md$/, ".yaml"))) errors.push(`games/${f}：没有对应的 ${f.replace(/\.hints\.md$/, ".yaml")}`);
+  }
   for (const f of files) {
     const file = `games/${f}`;
     const text = await readFile(join(GAMES_DIR, f), "utf8");
-    const { game, errors: errs } = parseGame(text, file);
+    const hintsPath = gameHintsPath(f.replace(/\.yaml$/, ""));
+    const hints = existsSync(hintsPath) ? await readFile(hintsPath, "utf8") : null;
+    const { game, errors: errs } = parseGame(text, file, hints);
     if (!game) {
       errors.push(...errs);
       continue;
@@ -73,7 +82,11 @@ async function main() {
       }
     }
     warnings.push(...defaultWarnings(text, file));
-    console.log(`✓ ${file}：${Object.keys(game.goals).length} 个目标，共 ${steps} 步`);
+    const hintCount = [game.hints, ...Object.values(game.goals).flatMap((g) => [g.hints, ...(g.steps ?? []).map((s) => s.hints)])]
+      .join("\n")
+      .split("\n")
+      .filter((l) => l.startsWith("- ")).length;
+    console.log(`✓ ${file}：${Object.keys(game.goals).length} 个目标，共 ${steps} 步；提示 ${hints === null ? "（没有 hints.md）" : `${hintCount} 条`}`);
   }
 
   if (!write) {

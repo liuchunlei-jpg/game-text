@@ -1,0 +1,73 @@
+{
+  "appId": "arifure",
+  "goalId": "levelup",
+  "goalName": "升级",
+  "builtAt": "2026-12-10T02:58:22.662Z",
+  "knowledge": "20261209-113840",
+  "replayBuiltAt": "2026-12-09T08:36:57.893Z",
+  "hasStatus": false,
+  "planned": 1,
+  "verdict": {
+    "done": true,
+    "passed": 1,
+    "total": 1
+  },
+  "steps": [
+    {
+      "id": "levelup",
+      "name": "升级",
+      "success": "等级达到 2 级",
+      "act": true,
+      "label": "replayable"
+    }
+  ],
+  "runs": [
+    {
+      "dir": "20261209-165401-run",
+      "ok": true,
+      "stopReason": "成功：等级 2",
+      "minutes": 1.3,
+      "steps": 14,
+      "llmCalls": 0,
+      "costUsd": 0,
+      "level": 2,
+      "goalSteps": [
+        {
+          "id": "levelup",
+          "reached": true,
+          "ok": true,
+          "reason": "成功：等级 2",
+          "steps": 14,
+          "minutes": 1.3,
+          "costUsd": 0,
+          "llmCalls": 0,
+          "replaySteps": 7,
+          "hasReplay": true,
+          "aiFrames": [],
+          "events": [
+            "p_init",
+            "misc_flashlaunch_cloud_game_speedtest",
+            "p_register",
+            "p_game_loaded",
+            "g_init",
+            "g_register",
+            "misc_auxin_clicks",
+            "misc_auxin_clicks",
+            "g_createrole",
+            "misc_gtm_createrole",
+            "g_milestone",
+            "g_milestone",
+            "g_milestone",
+            "misc_auxin_clicks",
+            "g_heartbeat",
+            "g_active",
+            "g_milestone",
+            "g_levelup"
+          ]
+        }
+      ]
+    }
+  ],
+  "alerts": [],
+  "dir": "runs/arifure/levelup/sessions/20261209-165401-verify"
+}

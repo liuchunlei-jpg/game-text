@@ -3,7 +3,7 @@
  *
  * 用法：
  *   npx tsx src/report.ts <运行目录> [<运行目录> ...]
- *   例：npm run report -- sessions/arifure/levelup/*-run
+ *   例：npm run report -- runs/arifure/levelup/sessions/*-run
  *
  * 正式运行和生成知识的局结束时由 main.ts 自动生成；这个命令用来给旧的局补生成。
  * 图片用相对路径引用（NNNN.png / NNNN.mark.png），report.html 要和运行目录放在一起打开。

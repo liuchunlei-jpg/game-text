@@ -1,4 +1,5 @@
-sessions/
+# 原始局（截图大，不提交），见 src/paths.ts
+runs/
 node_modules/
 .env
 temp/

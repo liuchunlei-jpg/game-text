@@ -9,8 +9,6 @@ browser:
 safety:
   blockKeywords: [購入, 課金, チャージ, ¥, 円, ショップ]
 
-# hints 待第一局摸底后补
-
 goals:
   levelup:
     name: 升级

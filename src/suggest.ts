@@ -1,21 +1,24 @@
 /**
- * yaml 修改建议（由 build-knowledge.ts 在生成知识后调用）：从这批局里提炼对 games/<appId>.yaml 的修改，人决定是否写回。
+ * 配置修改建议（由 build-knowledge.ts 在生成知识后调用）：从这批局里提炼对配置的修改，人决定是否写回。
  *
  * - hints：AI 看每局的时间线（卡住、被拦截、预期没达成、经验），提出这款游戏特有的玩法说明，每条注明依据（哪一局哪一帧）
  * - limits：程序算，每一步在成功局里用的步数、分钟数的最大值 × 1.5
  *
  * text、success 不在建议范围内：success 是验收标准，agent 不能自己改。
  *
- * 产物（knowledge/<appId>/）：
- *   suggested.yaml   在 games/<appId>.yaml 上改好的完整文件（保留注释），每处修改前有一行「预训练建议 #n」的注释，可以直接 diff
- *   suggestions.md   每条建议的内容、理由、依据（链接到那一局的回放）
+ * 产物（knowledge/<appId>/），没有这类建议就不写（删掉上次的）：
+ *   suggested.hints.md  在 games/<appId>.hints.md 上改好的完整文件，每条前有「预训练建议 #n」的注释，可以直接 diff
+ *   suggested.yaml      在 games/<appId>.yaml 上改好上限的完整文件（保留注释），每处修改前有「预训练建议 #n」的注释
+ *   suggestions.md      每条建议的内容、理由、依据（链接到那一局的回放）
  */
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
-import { isMap, isScalar, isSeq, parseDocument, Scalar, type Document, type Node, type YAMLMap } from "yaml";
+import { isMap, isScalar, isSeq, parseDocument, type Document, type Node, type YAMLMap } from "yaml";
 import { z } from "zod";
 import { makeBackend } from "./brain.js";
-import { GAMES_DIR, goalConfig, parseGame, type Config, type Game } from "./config.js";
+import { goalConfig, HINTS_GAME_SECTION, parseGame, type Config, type Game } from "./config.js";
+import { gameHintsPath, gameYamlPath } from "./paths.js";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- 存档 JSON 按可选字段读 */
 type Json = any;
@@ -283,42 +286,6 @@ function insertPoint(src: string, node: YAMLMap, before?: string): number {
   return src[end - 1] === "\n" ? end : nextLine(src, end);
 }
 
-function hintEdits(src: string, doc: Document, scope: Scope, items: Suggestion[]): Edit[] {
-  const node = scopeNode(doc, scope);
-  if (!node) return [];
-  const ind = keyIndent(src, node);
-  const comment = `${sp(ind)}${note(items.map((s) => s.n))}\n`;
-  const pair = pairOf(node, "hints");
-  if (!pair) {
-    // 游戏级放在 goals 前面（空一行）；目标、步骤放在末尾
-    const lines = items.map((s) => `${sp(ind + 2)}- ${s.hint}\n`).join("");
-    const text = `${comment}${sp(ind)}hints: |\n${lines}${scope === "game" ? "\n" : ""}`;
-    return [{ at: insertPoint(src, node, scope === "game" ? "goals" : undefined), del: 0, text }];
-  }
-  const keyAt = lineStart(src, rangeOf(pair.key)![0]);
-  const v = pair.value as Scalar;
-  const r = rangeOf(v)!;
-  if (isScalar(v) && v.type === Scalar.BLOCK_LITERAL) {
-    // 接在块的最后一行非空内容后面，缩进和块里第一行一样
-    const body = nextLine(src, r[0]);
-    let end = r[1];
-    while (end > body && /\s/.test(src[end - 1])) end--;
-    const inner = /^ */.exec(src.slice(body))![0].length || ind + 2;
-    const lines = items.map((s) => `${sp(inner)}- ${s.hint}\n`).join("");
-    return [
-      { at: keyAt, del: 0, text: comment },
-      { at: end > body ? nextLine(src, end - 1) : body, del: 0, text: lines },
-    ];
-  }
-  // 不是 | 块（比如 hints: ""）：换成 | 块，保留原来的内容
-  const old = String(v?.value ?? "").trim();
-  const lines = [...(old ? old.split("\n") : []), ...items.map((s) => `- ${s.hint}`)].map((l) => `${sp(ind + 2)}${l}\n`).join("");
-  return [
-    { at: keyAt, del: 0, text: comment },
-    { at: r[0], del: nextLine(src, r[1] - 1) - r[0], text: `|\n${lines}` },
-  ];
-}
-
 function limitEdits(src: string, doc: Document, s: Suggestion): Edit[] {
   const node = scopeNode(doc, s.scope);
   if (!node || !s.limits) return [];
@@ -330,11 +297,11 @@ function limitEdits(src: string, doc: Document, s: Suggestion): Edit[] {
   ];
   const pair = pairOf(node, "limits");
   if (!pair || !isMap(pair.value)) {
-    // 步骤里用一行的 { } 写法（和现有配置一致），目标用块写法；放在 hints 前面
+    // 步骤里用一行的 { } 写法（和现有配置一致），目标用块写法；放在最后
     const text = s.scope.includes("/")
       ? `${sp(ind)}limits: { ${want.map(([k, v]) => `${k}: ${v}`).join(", ")} }\n`
       : `${sp(ind)}limits:\n${want.map(([k, v]) => `${sp(ind + 2)}${k}: ${v}\n`).join("")}`;
-    return [{ at: insertPoint(src, node, "hints"), del: 0, text: comment + text }];
+    return [{ at: insertPoint(src, node), del: 0, text: comment + text }];
   }
   const map = pair.value;
   const edits: Edit[] = [{ at: lineStart(src, rangeOf(pair.key)![0]), del: 0, text: comment }];
@@ -363,17 +330,38 @@ function applyEdits(src: string, edits: Edit[]): string {
   return out;
 }
 
-/** 把建议改进 yaml 原文 */
+/** 把上限建议改进 yaml 原文 */
 export function suggestedYaml(src: string, list: Suggestion[]): string {
   const doc = parseDocument(src);
+  return applyEdits(src, list.filter((s) => s.kind === "limits").flatMap((s) => limitEdits(src, doc, s)));
+}
+
+// ───────────────────────────── 写 hints.md ─────────────────────────────
+
+/** scope → hints.md 的小节名 */
+const sectionName = (scope: Scope) => (scope === "game" ? HINTS_GAME_SECTION : scope.split("/").join(" / "));
+const normSection = (name: string) => name.replace(/\s*\/\s*/g, "/").trim();
+
+/** 把提示建议加进 hints.md 原文：接在对应小节的最后一行内容后面，没有这个小节就加在文件末尾 */
+export function suggestedHints(src: string, appId: string, list: Suggestion[]): string {
+  let lines = (src || `# ${appId} 的提示\n`).replace(/\n+$/, "").split("\n");
   const byScope = new Map<string, Suggestion[]>();
   for (const s of list.filter((s) => s.kind === "hints")) byScope.set(s.scope, [...(byScope.get(s.scope) ?? []), s]);
-  // 同一位置的插入按生成顺序：limits 在 hints 前面
-  const edits = [
-    ...list.filter((s) => s.kind === "limits").flatMap((s) => limitEdits(src, doc, s)),
-    ...[...byScope].flatMap(([scope, ss]) => hintEdits(src, doc, scope, ss)),
-  ];
-  return applyEdits(src, edits);
+  for (const [scope, items] of byScope) {
+    const block = [`<!-- 预训练建议 ${items.map((s) => `#${s.n}`).join(" ")}（见 suggestions.md） -->`, ...items.map((s) => `- ${s.hint}`)];
+    const want = normSection(sectionName(scope));
+    const head = lines.findIndex((l) => /^##\s/.test(l) && normSection(l.slice(3)) === want);
+    if (head < 0) {
+      lines = [...lines, "", `## ${sectionName(scope)}`, "", ...block];
+      continue;
+    }
+    let end = lines.findIndex((l, i) => i > head && /^##?\s/.test(l));
+    if (end < 0) end = lines.length;
+    let at = end;
+    while (at > head + 1 && !lines[at - 1].trim()) at--;
+    lines = [...lines.slice(0, at), ...(at === head + 1 ? [""] : []), ...block, ...lines.slice(at)];
+  }
+  return lines.join("\n") + "\n";
 }
 
 function markdown(appId: string, list: Suggestion[], knowledgeDir: string, runs: SuggestRun[]): string {
@@ -385,10 +373,10 @@ function markdown(appId: string, list: Suggestion[], knowledgeDir: string, runs:
   };
   const where = (scope: string) => (scope === "game" ? "游戏 hints（所有目标）" : scope.includes("/") ? `步骤 ${scope}` : `目标 ${scope}`);
   const lines = [
-    `# ${appId}：yaml 修改建议`,
+    `# ${appId}：配置修改建议`,
     "",
-    `完整的修改后文件是同目录的 \`suggested.yaml\`，和 \`games/${appId}.yaml\` 做 diff 看改了哪里；每处修改前有一行「预训练建议 #n」的注释。`,
-    "要采用就把需要的部分合并进 `games/" + appId + ".yaml`（注释可以删掉），再跑 `npm run check-games`。",
+    `补提示的建议改在同目录的 \`suggested.hints.md\` 里，和 \`games/${appId}.hints.md\` 做 diff；改上限的建议改在 \`suggested.yaml\` 里，和 \`games/${appId}.yaml\` 做 diff。每处修改前有「预训练建议 #n」的注释。`,
+    `要采用就把需要的部分合并回 games/ 下的文件（注释可以删掉），再跑 \`npm run check-games\`。`,
     "",
   ];
   if (!list.length) lines.push("这批局没有提出修改建议。");
@@ -406,7 +394,7 @@ function markdown(appId: string, list: Suggestion[], knowledgeDir: string, runs:
 
 /** 生成并写出建议；返回建议条数。AI 失败时只给 limits 建议 */
 export async function writeSuggestions(game: Game, config: Config, knowledgeDir: string, runs: SuggestRun[], facts: string[]): Promise<number> {
-  console.log("\nyaml 修改建议：");
+  console.log("\n配置修改建议：");
   const items: Omit<Suggestion, "n">[] = [];
   try {
     const h = await hintSuggestions(game, config, runs, facts);
@@ -418,17 +406,32 @@ export async function writeSuggestions(game: Game, config: Config, knowledgeDir:
   items.push(...(await limitSuggestions(game, runs)));
   const list: Suggestion[] = items.map((s, i) => ({ ...s, n: i + 1 }));
 
-  const file = `${game.appId}.yaml`;
-  const out = suggestedYaml(await readFile(join(GAMES_DIR, file), "utf8"), list);
-  const { errors } = parseGame(out, file);
-  if (errors.length) console.error(`  ⚠ 改出来的 yaml 校验不通过（建议仍然写出，合并前要改）：\n    ${errors.join("\n    ")}`);
+  const appId = game.appId;
+  const hintsPath = gameHintsPath(appId);
+  const yamlSrc = await readFile(gameYamlPath(appId), "utf8");
+  const hintsSrc = existsSync(hintsPath) ? await readFile(hintsPath, "utf8") : "";
+  const hasHints = list.some((s) => s.kind === "hints");
+  const hasLimits = list.some((s) => s.kind === "limits");
+  const yamlOut = hasLimits ? suggestedYaml(yamlSrc, list) : yamlSrc;
+  const hintsOut = hasHints ? suggestedHints(hintsSrc, appId, list) : hintsSrc;
+  const { errors } = parseGame(yamlOut, `games/${appId}.yaml`, hintsOut);
+  if (errors.length) console.error(`  ⚠ 改出来的配置校验不通过（建议仍然写出，合并前要改）：\n    ${errors.join("\n    ")}`);
 
-  await writeFile(join(knowledgeDir, "suggested.yaml"), out);
-  await writeFile(join(knowledgeDir, "suggestions.md"), markdown(game.appId, list, knowledgeDir, runs));
+  const written: string[] = [];
+  const put = async (name: string, on: boolean, text: string) => {
+    const path = join(knowledgeDir, name);
+    if (on) {
+      await writeFile(path, text);
+      written.push(name);
+    } else await rm(path, { force: true });
+  };
+  await put("suggested.hints.md", hasHints, hintsOut);
+  await put("suggested.yaml", hasLimits, yamlOut);
+  await put("suggestions.md", true, markdown(appId, list, knowledgeDir, runs));
   for (const s of list) {
     const what = s.hint ? s.hint : `maxSteps ${s.limits!.maxSteps}，maxMinutes ${s.limits!.maxMinutes}`;
     console.log(`  #${s.n} [${s.scope}] ${what}`);
   }
-  console.log(`  写到 ${join(knowledgeDir, "suggested.yaml")} 和 suggestions.md`);
+  console.log(`  写到 ${knowledgeDir}：${written.join("、")}`);
   return list.length;
 }

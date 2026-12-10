@@ -121,11 +121,6 @@
       },
       "additionalProperties": false
     },
-    "hints": {
-      "default": "",
-      "description": "这款游戏的玩法说明，所有目标共用，放进 system 提示词；只写这款游戏特有的，每条一行「- 」",
-      "type": "string"
-    },
     "goals": {
       "type": "object",
       "propertyNames": {
@@ -293,11 +288,6 @@
                     }
                   },
                   "additionalProperties": false
-                },
-                "hints": {
-                  "default": "",
-                  "description": "只对这一步有用的提示词",
-                  "type": "string"
                 }
               },
               "required": [
@@ -336,11 +326,6 @@
               }
             },
             "additionalProperties": false
-          },
-          "hints": {
-            "default": "",
-            "description": "只对这个目标有用的提示词，接在游戏的 hints 后面",
-            "type": "string"
           }
         },
         "required": [

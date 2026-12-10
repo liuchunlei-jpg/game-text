@@ -1,18 +1,18 @@
 /**
- * 管理页面用的状态扫描：每次请求都现读 games/、knowledge/、sessions/，不缓存。
+ * 管理页面用的状态扫描：每次请求都现读 games/、knowledge/、runs/，不缓存。路径见 paths.ts。
  *
  * 一款游戏上线要有的东西（见 docs/add-game.md），按目标逐项检查：
  * 配置 → 提示 → 人类演示 → 自我探索 → 界面库/跳转图/经验 → 路线 → 回放 → 步骤标签 → 验证。
+ * 验证以提交的 knowledge/<appId>/<goalId>/verify.json 为准；runs/ 只在本机，有就列出来。
  * 只读文件，不改任何东西。
  */
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
+import { join, relative } from "node:path";
 import { GAMES_DIR, goalConfig, parseGame, type Game } from "../config.js";
+import { gameHintsPath, gameYamlPath, goalKnowledgeDir, knowledgeDir, KNOWLEDGE_DIR, ROOT_DIR, RUNS_DIR, runsDir } from "../paths.js";
 
-export const ROOT_DIR = resolve(import.meta.dirname, "..", "..");
-const KNOWLEDGE_DIR = join(ROOT_DIR, "knowledge");
-const SESSIONS_DIR = join(ROOT_DIR, "sessions");
+export { ROOT_DIR };
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- 存档 JSON 跨版本格式不完全一致，按可选字段读 */
 type Json = any;
@@ -49,6 +49,8 @@ export interface VerifyInfo {
   dir: string;
   path: string;
   at: string;
+  /** 验证目录在本机（有报告可以打开） */
+  local: boolean;
   done: boolean;
   passed: number;
   total: number;
@@ -86,6 +88,12 @@ export interface GoalStatus {
   stage: { order: number; text: string };
 }
 
+export interface HintSection {
+  /** 「通用」「levelup」「tracking / switch-server」 */
+  name: string;
+  lines: string[];
+}
+
 export interface GameStatus {
   appId: string;
   /** 没有 yaml，只有知识或局 */
@@ -94,7 +102,9 @@ export interface GameStatus {
   url: string | null;
   model: string | null;
   orientation: string | null;
-  hints: string;
+  /** 有没有 games/<appId>.hints.md */
+  hasHintsFile: boolean;
+  hints: HintSection[];
   hintLines: number;
   /** 写着待确认、待验证之类的提示行 */
   unverifiedHints: string[];
@@ -104,6 +114,8 @@ export interface GameStatus {
     counts: Record<string, number>;
     goals: string[];
     hasSuggestions: boolean;
+    /** 建议改好的文件：suggested.hints.md、suggested.yaml（有哪个列哪个） */
+    suggested: string[];
   } | null;
   goals: GoalStatus[];
   stage: { order: number; text: string };
@@ -173,29 +185,36 @@ async function readRuns(dir: string): Promise<RunInfo[]> {
   return Promise.all((await listDirs(dir)).filter((d) => d.endsWith("-run")).map((d) => readRun(join(dir, d))));
 }
 
-async function readVerifies(dir: string): Promise<VerifyInfo[]> {
+function verifyInfo(s: Json, path: string): VerifyInfo {
+  const d = path.split("/").pop()!;
+  const steps: VerifyInfo["steps"] = {};
+  (s.steps ?? []).forEach((st: Json, i: number) => {
+    const runs = (s.runs ?? []).map((r: Json) => r.goalSteps?.[i]);
+    steps[st.id] = { ok: runs.filter((x: Json) => x?.ok).length, total: runs.length };
+  });
+  return {
+    dir: d,
+    path,
+    at: dirTime(d),
+    local: existsSync(join(ROOT_DIR, path, "report.html")),
+    done: !!s.verdict?.done,
+    passed: s.verdict?.passed ?? 0,
+    total: s.verdict?.total ?? 0,
+    alerts: (s.alerts ?? []).length,
+    knowledge: s.knowledge ?? null,
+    steps,
+  };
+}
+
+/** 本机的验证（runs/.../sessions/*-verify），加上提交的 verify.json 里那次（本机没有时也列出来）；新的在前 */
+async function readVerifies(sessionsDir: string, published: Json | null): Promise<VerifyInfo[]> {
   const out: VerifyInfo[] = [];
-  for (const d of (await listDirs(dir)).filter((x) => x.endsWith("-verify"))) {
-    const s = await readJson(join(dir, d, "summary.json"));
-    if (!s) continue;
-    const steps: VerifyInfo["steps"] = {};
-    (s.steps ?? []).forEach((st: Json, i: number) => {
-      const runs = (s.runs ?? []).map((r: Json) => r.goalSteps?.[i]);
-      steps[st.id] = { ok: runs.filter((x: Json) => x?.ok).length, total: runs.length };
-    });
-    out.push({
-      dir: d,
-      path: relative(ROOT_DIR, join(dir, d)),
-      at: dirTime(d),
-      done: !!s.verdict?.done,
-      passed: s.verdict?.passed ?? 0,
-      total: s.verdict?.total ?? 0,
-      alerts: (s.alerts ?? []).length,
-      knowledge: s.knowledge ?? null,
-      steps,
-    });
+  for (const d of (await listDirs(sessionsDir)).filter((x) => x.endsWith("-verify"))) {
+    const s = await readJson(join(sessionsDir, d, "summary.json"));
+    if (s) out.push(verifyInfo(s, relative(ROOT_DIR, join(sessionsDir, d))));
   }
-  return out;
+  if (published?.dir && !out.some((v) => v.path === published.dir)) out.push(verifyInfo(published, published.dir));
+  return out.sort((a, b) => (a.dir < b.dir ? 1 : -1));
 }
 
 /** 预训练的 yaml 建议里有没有实际内容 */
@@ -215,18 +234,19 @@ function item(key: string, name: string, state: State, text: string): CheckItem 
 async function goalStatus(appId: string, game: Game, goalId: string, manifest: Json | null, gameHintLines: number, unverified: number): Promise<GoalStatus> {
   const config = goalConfig(game, goalId);
   const g = game.goals[goalId];
-  const kDir = join(KNOWLEDGE_DIR, appId, goalId);
-  const sDir = join(SESSIONS_DIR, appId, goalId);
+  const kDir = goalKnowledgeDir(appId, goalId);
+  const published = await readJson(join(kDir, "verify.json"));
   const [demos, pretrain, sessions, verifies] = await Promise.all([
-    readRuns(join(kDir, "demos")),
-    readRuns(join(kDir, "runs")),
-    readRuns(sDir),
-    readVerifies(sDir),
+    readRuns(runsDir(appId, goalId, "demos")),
+    readRuns(runsDir(appId, goalId, "pretrain")),
+    readRuns(runsDir(appId, goalId, "sessions")),
+    readVerifies(runsDir(appId, goalId, "sessions"), published),
   ]);
   const route = await readJson(join(kDir, "route.json"));
   const replay = await readJson(join(kDir, "replay.json"));
   const status = await readJson(join(kDir, "status.json"));
-  const latestVerify = verifies[0] ?? null;
+  /** 验证列以提交的 verify.json 为准（换一台机器也一样）；没有时用本机最新的 */
+  const latestVerify = published?.dir ? verifyInfo(published, published.dir) : (verifies[0] ?? null);
   const multi = config.steps.length > 1;
 
   const allRuns = [...demos, ...pretrain, ...sessions];
@@ -257,7 +277,7 @@ async function goalStatus(appId: string, game: Game, goalId: string, manifest: J
   const goalHints = lines(g.hints).length + steps.reduce((n, s) => n + s.hints, 0);
   checklist.push(
     gameHintLines + goalHints === 0
-      ? item("hints", "提示", "todo", "没有写 hints")
+      ? item("hints", "提示", "todo", `还没写（games/${appId}.hints.md）`)
       : unverified > 0
         ? item("hints", "提示", "warn", `${gameHintLines + goalHints} 条，其中 ${unverified} 条待确认`)
         : item("hints", "提示", "ok", `游戏 ${gameHintLines} 条${goalHints ? `，目标/步骤 ${goalHints} 条` : ""}`),
@@ -293,7 +313,8 @@ async function goalStatus(appId: string, game: Game, goalId: string, manifest: J
   if (!latestVerify) checklist.push(item("verify", "验证", "todo", "还没验证"));
   else {
     const stale = manifestVersion && latestVerify.knowledge && latestVerify.knowledge !== manifestVersion;
-    const base = `${latestVerify.at}：${latestVerify.passed}/${latestVerify.total} 局通过${latestVerify.alerts ? `，${latestVerify.alerts} 条异常` : ""}`;
+    const where = published?.dir ? "" : "（只在本机，verify.json 还没生成）";
+    const base = `${latestVerify.at}${where}：${latestVerify.passed}/${latestVerify.total} 局通过${latestVerify.alerts ? `，${latestVerify.alerts} 条异常` : ""}`;
     checklist.push(
       !latestVerify.done
         ? item("verify", "验证", "warn", `${base}，未通过`)
@@ -337,8 +358,9 @@ async function goalStatus(appId: string, game: Game, goalId: string, manifest: J
 }
 
 export async function gameStatus(appId: string): Promise<GameStatus> {
-  const file = join(GAMES_DIR, `${appId}.yaml`);
-  const kDir = join(KNOWLEDGE_DIR, appId);
+  const file = gameYamlPath(appId);
+  const hintsFile = gameHintsPath(appId);
+  const kDir = knowledgeDir(appId);
   const manifest = await readJson(join(kDir, "manifest.json"));
   const knowledge = manifest
     ? {
@@ -347,6 +369,7 @@ export async function gameStatus(appId: string): Promise<GameStatus> {
         counts: manifest.counts ?? {},
         goals: Object.keys(manifest.goals ?? {}),
         hasSuggestions: await hasSuggestions(kDir),
+        suggested: ["suggested.hints.md", "suggested.yaml"].filter((f) => existsSync(join(kDir, f))),
       }
     : null;
 
@@ -357,7 +380,8 @@ export async function gameStatus(appId: string): Promise<GameStatus> {
     url: null,
     model: null,
     orientation: null,
-    hints: "",
+    hasHintsFile: existsSync(hintsFile),
+    hints: [],
     hintLines: 0,
     unverifiedHints: [],
     knowledge,
@@ -366,11 +390,17 @@ export async function gameStatus(appId: string): Promise<GameStatus> {
   };
   if (base.orphan) return base;
 
-  const { game, errors } = parseGame(await readFile(file, "utf8"), `games/${appId}.yaml`);
+  const hintsText = base.hasHintsFile ? await readFile(hintsFile, "utf8") : null;
+  const { game, errors } = parseGame(await readFile(file, "utf8"), `games/${appId}.yaml`, hintsText);
   if (!game) return { ...base, errors, stage: { order: 0, text: "配置有误" } };
 
-  const allHints = [game.hints, ...Object.values(game.goals).flatMap((g) => [g.hints, ...(g.steps ?? []).map((s) => s.hints)])];
-  const unverifiedHints = allHints.flatMap(lines).filter((l) => UNVERIFIED.test(l));
+  const sections: HintSection[] = [];
+  if (game.hints) sections.push({ name: "通用", lines: lines(game.hints) });
+  for (const [goalId, g] of Object.entries(game.goals)) {
+    if (g.hints) sections.push({ name: goalId, lines: lines(g.hints) });
+    for (const st of g.steps ?? []) if (st.hints) sections.push({ name: `${goalId} / ${st.id}`, lines: lines(st.hints) });
+  }
+  const unverifiedHints = sections.flatMap((x) => x.lines).filter((l) => UNVERIFIED.test(l));
   const hintLines = lines(game.hints).length;
   const goals = await Promise.all(Object.keys(game.goals).map((id) => goalStatus(appId, game, id, manifest, hintLines, unverifiedHints.length)));
   // 游戏的阶段：取走得最远的目标
@@ -381,7 +411,7 @@ export async function gameStatus(appId: string): Promise<GameStatus> {
     url: game.url,
     model: `${game.model.backend} · ${game.model.name}`,
     orientation: game.browser.orientation === "landscape" ? "横屏" : "竖屏",
-    hints: game.hints,
+    hints: sections,
     hintLines,
     unverifiedHints,
     goals,
@@ -393,7 +423,7 @@ export async function gameStatus(appId: string): Promise<GameStatus> {
 export async function listGameIds(): Promise<string[]> {
   const ids = new Set<string>();
   for (const f of await readdir(GAMES_DIR)) if (f.endsWith(".yaml")) ids.add(f.slice(0, -5));
-  for (const d of [...(await listDirs(KNOWLEDGE_DIR)), ...(await listDirs(SESSIONS_DIR))]) ids.add(d);
+  for (const d of [...(await listDirs(KNOWLEDGE_DIR)), ...(await listDirs(RUNS_DIR))]) ids.add(d);
   return [...ids].sort();
 }
 

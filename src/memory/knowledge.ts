@@ -9,7 +9,9 @@
  *
  * 每个目标自己的知识，在 knowledge/<appId>/<goalId>/：
  * - route.json        通关路线：从这个目标成功的局总结出来的流程
- * - runs/             生成知识用的最近一批局
+ * - replay.json       回放脚本（replay.ts）；status.json 步骤标签；verify.json 最近一次验证的摘要（verify.ts）
+ *
+ * 生成知识用的局不在这里，在 runs/<appId>/<goalId>/pretrain/ 和 demos/（不提交，见 paths.ts）。
  *
  * 只由 build-knowledge.ts 在本地生成；跑局（main.ts）时只读，不写回。
  * 全是 JSON，可以直接打开看、手动改，用 git 管版本。
@@ -36,14 +38,14 @@ const GRID_ROWS = 10;
 
 export interface Manifest {
   appId: string;
-  /** 生成时间，形如 20261209-101500 */
+  /** 版本：完整生成或只重新生成回放脚本时更新，形如 20261209-101500。跑局时记下它，验证时用它判断结果是否过期 */
   version: string;
   builtAt: string;
   /** 整理用的模型；没经过 AI 整理为 null */
   curatedBy: string | null;
   counts: { screens: number; transitions: number; facts: number; routes: number };
   /**
-   * 每个目标用了哪些局（<goalId>/runs/ 下的目录名，至少有一步成功的）、每个 step 用了哪些局（这一步成功的），
+   * 每个目标用了哪些局（pretrain/<时间>-run 或 demos/<时间>-run，至少有一步成功的）、每个 step 用了哪些局（这一步成功的），
    * 有没有生成路线
    */
   goals: Record<string, { sources: string[]; steps?: Record<string, string[]>; route: boolean }>;
@@ -135,7 +137,7 @@ export class Knowledge {
     return k;
   }
 
-  /** 只由 build-knowledge.ts 调用。没有路线的目标，删掉它旧的 route.json（runs/ 不动） */
+  /** 只由 build-knowledge.ts 调用。没有路线的目标，删掉它旧的 route.json */
   async save(manifest: Manifest): Promise<void> {
     this.manifest = manifest;
     await mkdir(this.dir, { recursive: true });
@@ -348,6 +350,24 @@ export class Knowledge {
     const drop = new Set(group.slice(1));
     this.facts = this.facts.filter((f) => !drop.has(f));
   }
+}
+
+/**
+ * 只更新版本号（只重新生成回放脚本时用）：返回新版本；还没有 manifest.json 时返回 null。
+ * builtAt 仍是完整生成的时间，replayBuiltAt 记这次的时间。
+ */
+export async function bumpManifest(dir: string, version: string): Promise<string | null> {
+  const path = join(dir, "manifest.json");
+  let m: Manifest & { replayBuiltAt?: string };
+  try {
+    m = JSON.parse(await readFile(path, "utf8"));
+  } catch {
+    return null;
+  }
+  m.version = version;
+  m.replayBuiltAt = new Date().toISOString();
+  await writeFile(path, JSON.stringify(m, null, 1) + "\n");
+  return version;
 }
 
 /** knowledge/<appId>/ 下的目标目录名 */

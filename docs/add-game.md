@@ -2,7 +2,7 @@
 
 > 依据 hotd、kusuriya 的接入过程整理（2026-12-10）。命令和字段的完整说明见 [README.md](../README.md)。
 
-新增游戏不改 `src/`，只新增两样东西：配置 `games/<appId>.yaml` 和知识目录 `knowledge/<appId>/`。下文以 appId = `foo` 为例。
+新增游戏不改 `src/`，只新增三样东西：配置 `games/<appId>.yaml`、提示 `games/<appId>.hints.md`（人写），知识目录 `knowledge/<appId>/`（程序生成）。跑出来的原始局在 `runs/<appId>/`，不提交。下文以 appId = `foo` 为例。
 
 下面的每一步都可以在管理页面里做（`npm run admin`）：新增游戏、编辑 yaml、启动摸底 / 预训练 / 验证、看每款游戏走到哪一步、还缺什么。文中的命令是同一件事的命令行写法。
 
@@ -30,7 +30,6 @@ browser:
 safety:
   blockKeywords: [購入, 課金, チャージ, ¥, 円, ショップ]
 
-# hints 第一次可以不写，第 5 步再写
 
 goals:
   levelup:
@@ -57,7 +56,7 @@ goals:
 npm run check-games
 ```
 
-它会检查拼错的键、和默认值重复的字段，报错带行号。
+它会检查拼错的键、和默认值重复的字段，报错带行号。提示另外写在 `games/foo.hints.md`，第 5 步再写；现在可以先建一个只有标题的文件。
 
 ## 3. 先上网查攻略
 
@@ -79,11 +78,12 @@ AI 第一次玩新游戏，常卡在人一眼就懂的地方。kusuriya 的两�
 
 所以先由人用新账号玩一遍，从打开游戏一直玩到目标达成（`levelup` 就是升到 2 级），边玩边记下第 5 步要写的内容。一般 5～15 分钟。
 
-**录制（待实现）**：计划新增 `npm run demo -- foo levelup`。它打开浏览器让人玩，系统记录每次点击的位置、点之前的截图和平台上报，存到 `knowledge/foo/levelup/demos/<时间>/`，格式和 AI 跑的局相同。预训练时，示范局和 AI 局一起生成界面库和回放脚本，示范局不会被清空。工具做好之前，直接用浏览器打开 `url` 玩，只记提示。
+**录制（待实现）**：计划新增 `npm run demo -- foo levelup`。它打开浏览器让人玩，系统记录每次点击的位置、点之前的截图和平台上报，存到 `runs/foo/levelup/demos/<时间>-run/`，格式和 AI 跑的局相同。预训练已经会读这个目录：示范局和 AI 局一起生成界面库和回放脚本，示范局不会被清空。工具做好之前，直接用浏览器打开 `url` 玩，只记提示。
 
-## 5. 人写提示 `hints`
+## 5. 人写提示 `games/foo.hints.md`
 
-根据示范局，结合第 3 步查到的攻略，写这款游戏的玩法说明。每条一行 `- `，只写这款游戏特有的内容，写人能确认的事实。重点是这几类：
+根据示范局，结合第 3 步查到的攻略，写这款游戏的玩法说明。每条一行 `- `，只写这款游戏特有的内容，写人能确认的事实。
+放在 `## 通用`（所有目标）、`## levelup`（只对这个目标）或 `## tracking / switch-server`（只对这一步）小节下。重点是这几类：
 
 | 类别 | 例子 |
 |---|---|
@@ -93,10 +93,14 @@ AI 第一次玩新游戏，常卡在人一眼就懂的地方。kusuriya 的两�
 | 引导结束后做什么 | 引导手指消失后，下一步从哪个入口继续 |
 | 必须先做的事 | 某个入口要 Lv.2 才开放，不要提前去点 |
 
-在 yaml 注释里写明每条的来源：人工示范确认的、攻略上写的但还没确认的，要分开写，例如：
+在小节里写明来源：人工示范确认的、攻略上写的但还没确认的，要分开写。不以「- 」开头的文字只给人看，不会交给 AI，例如：
 
-```yaml
-# 来源：人工示范（2026-12-10）；攻略站 gamerch.com/hotd-zero。x1.5 的作用只在攻略里看到，还没实测
+```markdown
+## 通用
+
+来源：人工示范（2026-12-10）；攻略站 gamerch.com/hotd-zero。x1.5 的作用只在攻略里看到，还没实测
+
+- 战斗是自动射击的塔防：敌人从上往下走，突破底部的护栏就输。
 ```
 
 ## 6. AI 跑一局摸底
@@ -105,7 +109,7 @@ AI 第一次玩新游戏，常卡在人一眼就懂的地方。kusuriya 的两�
 npm start -- foo levelup --no-replay
 ```
 
-目的是检查 AI 有了提示后能不能自己玩下去。打开 `sessions/foo/levelup/<时间>/report.html` 看回放：
+目的是检查 AI 有了提示后能不能自己玩下去。打开 `runs/foo/levelup/sessions/<时间>-run/report.html` 看回放：
 
 - AI 卡在哪个界面、靠什么脱困：卡住的原因人一看就懂的，补一条提示，再跑一局
 - 有没有反复弹出的界面（比如战斗中的技能选择）
@@ -121,15 +125,16 @@ npm run knowledge -- foo levelup     # 跑 3 局 → 生成知识和回放脚本
 npm run knowledge -- foo tracking    # 长流程，花费更高
 ```
 
-产物在 `knowledge/foo/`：界面库、跳转图、经验，各目标的 `route.json`、`replay.json`，以及 yaml 修改建议。
+产物在 `knowledge/foo/`：界面库、跳转图、经验，各目标的 `route.json`、`replay.json`，以及配置修改建议。预训练局在 `runs/foo/<goalId>/pretrain/`。
 
-## 8. 审核 yaml 建议
+## 8. 审核配置建议
 
 ```bash
-diff games/foo.yaml knowledge/foo/suggested.yaml
+diff games/foo.hints.md knowledge/foo/suggested.hints.md   # 补提示
+diff games/foo.yaml knowledge/foo/suggested.yaml           # 收紧上限
 ```
 
-每条建议的理由和依据（哪一局、哪一帧）在 `knowledge/foo/suggestions.md`。由人决定哪些合并回 `games/foo.yaml`，通常是补 hints、收紧 limits。`text` 和 `success` 不在建议范围内。
+没有这类建议时不生成对应的文件。每条建议的理由和依据（哪一局、哪一帧）在 `knowledge/foo/suggestions.md`。由人决定哪些合并回 `games/`。`text` 和 `success` 不在建议范围内。
 
 改了 hints 就回到第 7 步重新生成。只想调整生成结果、不重跑局时：
 
@@ -145,14 +150,14 @@ npm run knowledge -- foo --suggest-only  # 只重新生成 yaml 建议
 npm run verify -- foo levelup --runs 3
 ```
 
-看 `sessions/foo/levelup/<时间>-verify/report.html`：
+看 `runs/foo/levelup/sessions/<时间>-verify/report.html`；汇总同时写到 `knowledge/foo/levelup/verify.json`，随知识一起提交，作为上线证据：
 
 - 3/3 局完成才算通过
 - 有回放脚本时，正常情况下 AI 调用是 0 次。某一步调用了 AI，说明那一步回放不稳，或者游戏更新了，回到第 5、7 步
 
 ## 10. 提交
 
-提交 `games/foo.yaml` 和 `knowledge/foo/`，这就是发布。`sessions/` 不提交。
+提交 `games/foo.yaml`、`games/foo.hints.md` 和 `knowledge/foo/`（含各目标的 `verify.json`），这就是发布。`runs/` 不提交。
 
 ## 常见问题
 

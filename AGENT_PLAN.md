@@ -1,5 +1,7 @@
 # AI 自动玩游戏 Agent 方案（TypeScript）
 
+> 2026-12-10 起存储结构改了：提示移到 `games/<appId>.hints.md`，原始局移到 `runs/<appId>/<goalId>/{demos,pretrain,sessions}/`（不提交），最近一次验证存 `knowledge/<appId>/<goalId>/verify.json`。下文是当时的记录，路径以 README 和 `src/paths.ts` 为准。
+
 > 状态：**MVP 目标已达成**（第 4 步的循环就让新账号自动升到了 2 级，16 步 / 3 分钟 / 等价 $0.53）。见第 14 节
 > 日期：2026-12-08（最后更新：第 2 步完成后，按 M0 实测修订第 4、5、10、13～15 节）
 

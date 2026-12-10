@@ -5,10 +5,11 @@
  *   npx tsx src/verify.ts <appId> <goalId> [--runs N] [--max-steps N] [--max-cost USD]
  *   npx tsx src/verify.ts --report <验证目录>      只重新生成报告（不跑局）
  *
- * 产物在 sessions/<appId>/<goalId>/<时间>-verify/：
+ * 产物在 runs/<appId>/<goalId>/sessions/<时间>-verify/（不提交）：
  *   <时间>-run/     每一局（和 npm start 的局一样，有自己的 report.html）
  *   summary.json    机器可读的汇总
  *   report.html     最终报告：结论 → 异常提示 → 每一步 → 每一局
+ * 最近一次验证的汇总另存一份到 knowledge/<appId>/<goalId>/verify.json（提交）：上线证据，换一台机器也看得到。
  *
  * 结论：N 局全部完成才算完成。
  * 异常提示：有回放脚本、没标成"需要 AI"的步骤调用了 AI，说明画面和预训练时不一样了，游戏可能更新了。
@@ -19,12 +20,11 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { loadConfig, type Config } from "./config.js";
+import { goalKnowledgeDir, ROOT_DIR, runsDir } from "./paths.js";
 import { describeSuccess } from "./success.js";
-
-const ROOT_DIR = resolve(import.meta.dirname, "..");
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- 存档 JSON 按可选字段读 */
 type Json = any;
@@ -126,7 +126,7 @@ async function readJson(path: string): Promise<Json | null> {
 }
 
 async function loadLabels(appId: string, goalId: string): Promise<Record<string, StepLabel> | null> {
-  const st = await readJson(join(ROOT_DIR, "knowledge", appId, goalId, "status.json"));
+  const st = await readJson(join(goalKnowledgeDir(appId, goalId), "status.json"));
   if (!st?.steps) return null;
   const out: Record<string, StepLabel> = {};
   for (const [id, v] of Object.entries<Json>(st.steps)) if (v?.state in LABEL_TEXT) out[id] = v.state;
@@ -193,9 +193,9 @@ function findAlerts(runs: RunSummary[], steps: StepDef[]): Alert[] {
   return alerts;
 }
 
-/** 验证目录是 sessions/<appId>/<goalId>/<时间>-verify：局都没写出 run.json 时从路径取 appId、goalId */
+/** 验证目录是 runs/<appId>/<goalId>/sessions/<时间>-verify：局都没写出 run.json 时从路径取 appId、goalId */
 function idsFromPath(verifyDir: string): { appId: string; goalId: string } {
-  const goalDir = dirname(resolve(verifyDir));
+  const goalDir = dirname(dirname(resolve(verifyDir)));
   return { appId: basename(dirname(goalDir)), goalId: basename(goalDir) };
 }
 
@@ -375,7 +375,24 @@ export async function writeVerifyReport(verifyDir: string, planned: number | nul
   const v = await summarize(verifyDir, planned);
   await writeFile(join(verifyDir, "summary.json"), JSON.stringify(v, null, 2) + "\n");
   await writeFile(join(verifyDir, "report.html"), renderReport(v));
+  await publishVerify(verifyDir, v);
   return v;
+}
+
+/** knowledge/<appId>/<goalId>/verify.json：最近一次验证的汇总（提交）。比已有的旧才不覆盖 */
+export interface PublishedVerify extends VerifySummary {
+  /** 验证目录，相对仓库根目录（原始局不提交，只在跑验证的那台机器上有） */
+  dir: string;
+}
+
+async function publishVerify(verifyDir: string, v: VerifySummary): Promise<void> {
+  const path = join(goalKnowledgeDir(v.appId, v.goalId), "verify.json");
+  const dir = relative(ROOT_DIR, resolve(verifyDir));
+  const prev = await readJson(path);
+  if (prev?.dir && basename(prev.dir) > basename(dir)) return;
+  await mkdir(dirname(path), { recursive: true });
+  const out: PublishedVerify = { ...v, dir };
+  await writeFile(path, JSON.stringify(out, null, 2) + "\n");
 }
 
 // ───────────────────────────── 主流程 ─────────────────────────────
@@ -404,7 +421,7 @@ async function main() {
     process.exit(1);
   }
   await loadConfig(appId, goalId); // 先校验配置和 goalId
-  const dir = join(ROOT_DIR, "sessions", appId, goalId, `${timestamp()}-verify`);
+  const dir = join(runsDir(appId, goalId, "sessions"), `${timestamp()}-verify`);
   await mkdir(dir, { recursive: true });
   const extra: string[] = [];
   if (values["max-steps"]) extra.push("--max-steps", values["max-steps"]);

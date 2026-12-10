@@ -11,14 +11,14 @@
  *   --keep                    结束后不关浏览器
  *   --no-knowledge            不用跨局知识（knowledge/<appId>/），用来对比；也不回放
  *   --no-replay               不按回放脚本（knowledge/<appId>/<goalId>/replay.json）执行，每步都问 AI，用来对比
- *   --for-knowledge           这一局是给生成知识用的：产物写到 knowledge/<appId>/<goalId>/runs/（由 build-knowledge.ts 传入）
+ *   --for-knowledge           这一局是给生成知识用的：产物写到 runs/<appId>/<goalId>/pretrain/（由 build-knowledge.ts 传入）
  *   --out <目录>              这一局的目录建在这个目录下（由 verify.ts 传入，多局放在同一个验证目录里）
  *
  * 跨局知识只读：由 build-knowledge.ts 从存档离线生成，跑局时不写回。
  * 正式运行时，有回放脚本就先按脚本走（不调用 AI），对不上才问 AI；给生成知识用的局不回放。
  *
  * 按 Ctrl+C 会在当前这一步做完后停下，并照常写总结。
- * 产物在 sessions/<appId>/<goalId>/<时间>-run/（正式运行，不用于生成知识）或 knowledge/<appId>/<goalId>/runs/<时间>-run/（--for-knowledge）：
+ * 产物在 runs/<appId>/<goalId>/sessions/<时间>-run/（摸底、正式运行，不用于生成知识）或 runs/<appId>/<goalId>/pretrain/<时间>-run/（--for-knowledge），路径见 paths.ts：
  * NNNN.png（送给模型的图）、NNNN.mark.png（标注）、NNNN.json、run.json、memory.json、report.html（HTML 回放，见 report.ts）
  */
 import { mkdir, writeFile } from "node:fs/promises";
@@ -39,8 +39,8 @@ import { capturePaths, describeSuccess, judge } from "./success.js";
 import type { Step } from "./schema.js";
 import { nextAccount, watchSignals, type Report } from "./signals.js";
 import { StuckDetector, type StuckSign } from "./stuck.js";
+import { goalKnowledgeDir, knowledgeDir, ROOT_DIR, runsDir } from "./paths.js";
 
-const ROOT_DIR = resolve(import.meta.dirname, "..");
 try {
   process.loadEnvFile(join(ROOT_DIR, ".env"));
 } catch {}
@@ -123,21 +123,21 @@ async function main() {
   const parentDir = values.out
     ? resolve(values.out)
     : purpose === "knowledge"
-      ? join(ROOT_DIR, "knowledge", config.appId, config.goalId, "runs")
-      : join(ROOT_DIR, "sessions", config.appId, config.goalId);
+      ? runsDir(config.appId, config.goalId, "pretrain")
+      : runsDir(config.appId, config.goalId, "sessions");
   const outDir = join(parentDir, `${timestamp()}-run`);
   await mkdir(outDir, { recursive: true });
   const startedAt = Date.now();
 
   const knowledge = values["no-knowledge"]
     ? null
-    : await Knowledge.load(join(ROOT_DIR, "knowledge", config.appId), {
+    : await Knowledge.load(knowledgeDir(config.appId), {
         width: config.browser.viewport.width * scale,
         height: config.browser.viewport.height * scale,
       });
   const replay =
     knowledge && purpose === "online" && !values["no-replay"]
-      ? await loadReplay(join(ROOT_DIR, "knowledge", config.appId, config.goalId, "replay.json"))
+      ? await loadReplay(join(goalKnowledgeDir(config.appId, config.goalId), "replay.json"))
       : null;
   /** 每个 step 一个回放器（用到才建）；没有这一段的 step 为 null，全程问 AI */
   const replayers = new Map<string, Replayer>();
