@@ -53,14 +53,14 @@ export const STEPS: Step[] = [
     doc: 4,
     name: "人示范",
     command: { name: "demo", usage: "<app> <goal> [--port 8130]", run: ["src/demo.ts"] },
-    note: "人用新账号在录制页上玩一遍，系统转发并录下每个动作；示范局和训练的局一起生成回放脚本",
+    note: "人用新账号在录制页上玩一遍，系统转发并录下每个动作；录完自动做演示后学习（第 5 步）",
     columns: [{ key: "demo", name: "人类演示", who: "human", src: "runs/<app>/<goal>/demos/" }],
   },
   {
     doc: 5,
-    name: "写提示",
-    command: null,
-    note: "人写 games/<app>.hints.md；训练没掌握的步骤会给出建议（第 7 步审核）",
+    name: "演示后学习",
+    command: { name: "learn", usage: "<app> <goal> [--force]", run: ["src/learn-demo.ts"] },
+    note: "demo 录完自动跑：AI 给演示逐帧补标注，核对、补充 games/<app>.hints.md，生成初版知识",
     columns: [{ key: "hints", name: "提示", who: "mix", src: "games/<app>.hints.md" }],
   },
   {

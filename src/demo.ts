@@ -16,7 +16,8 @@
  *
  * 成功条件和分步目标与跑局一样（只看平台上报）：一步达成就进入下一步，下一步要刷新、换新号的由系统来做；全部达成后自动结束。
  * 没达成也可以点「结束录制」或按 Ctrl+C；已经达成的步骤照样能用来生成回放脚本。
- * 存在 runs/<appId>/<goalId>/demos/<时间>-run/，程序从不删除。录完运行 npm run g -- knowledge <appId> 生成知识。
+ * 存在 runs/<appId>/<goalId>/demos/<时间>-run/，程序从不删除。录完自动做演示后学习（learn-demo.ts：补标注、核对补充提示、生成知识），
+ * --no-learn 不做，之后用 npm run g -- learn <appId> <goalId>。
  */
 import { spawn } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -31,6 +32,7 @@ import { drawDecision, frameDiff, type Frame } from "./frames.js";
 import { dhash } from "./hash.js";
 import type { StepRecord } from "./memory/run.js";
 import { ROOT_DIR, runsDir } from "./paths.js";
+import { learnDemos } from "./learn-demo.js";
 import { writeReport } from "./report.js";
 import { nextAccount, watchSignals, type Report } from "./signals.js";
 import { capturePaths, describeSuccess, judge } from "./success.js";
@@ -148,11 +150,12 @@ async function main() {
     options: {
       port: { type: "string", default: "8130" },
       "no-open": { type: "boolean", default: false },
+      "no-learn": { type: "boolean", default: false },
     },
   });
   const [appId, goalId] = positionals;
   if (!appId || !goalId) {
-    console.error("用法：npm run g -- demo <appId> <goalId> [--port 8130] [--no-open]");
+    console.error("用法：npm run g -- demo <appId> <goalId> [--port 8130] [--no-open] [--no-learn]");
     process.exit(1);
   }
   let config = await loadConfig(appId, goalId);
@@ -603,11 +606,6 @@ async function main() {
   console.log(`\n结束：${stopReason}。${step} 个动作，${minutes} 分钟，等级 ${signals.level ?? "?"}${multi ? `，完成 ${okSteps}/${config.steps.length} 步` : ""}`);
   console.log(`产物：${outDir}`);
   if (report) console.log(`回放：${report}`);
-  console.log(
-    okSteps
-      ? `生成知识（回放脚本会用上这局）：npm run g -- knowledge ${config.appId}`
-      : "这局一步都没达成，生成知识时只用来提配置建议，不进回放脚本",
-  );
 
   // 留一会儿给录制页取到「已结束」的状态
   await new Promise((r) => setTimeout(r, 1500));
@@ -615,6 +613,21 @@ async function main() {
   server.closeAllConnections();
   await screen.detach();
   await game.close().catch(() => {});
+
+  if (!okSteps) {
+    console.log("这局一步都没达成，不做演示后学习（生成知识时只用来提配置建议，不进回放脚本）");
+  } else if (values["no-learn"]) {
+    console.log(`演示后学习：npm run g -- learn ${config.appId} ${config.goalId}`);
+  } else {
+    // 录制时的 Ctrl+C 是"结束录制"；录完了换成直接退出（标过的帧每帧都已写盘，之后 learn 接着标）
+    process.removeAllListeners("SIGINT");
+    process.on("SIGINT", () => {
+      console.log(`\n停止演示后学习；之后接着跑：npm run g -- learn ${config.appId} ${config.goalId}`);
+      process.exit(130);
+    });
+    console.log(`\n━━━━ 演示后学习（npm run g -- learn ${config.appId} ${config.goalId}；不想现在跑按 Ctrl+C，之后再跑）━━━━`);
+    await learnDemos(config.appId, config.goalId).catch((err) => console.error(`演示后学习失败：${(err as Error).message}`));
+  }
   process.exit(0);
 }
 

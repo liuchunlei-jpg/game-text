@@ -1,0 +1,191 @@
+[
+ {
+  "name": "剧情-ものがたり开场",
+  "type": "story",
+  "aliases": [],
+  "hashes": [
+   "3445123b4d99c430c434c32ccc6ccdecc96cc1ecd780d0f8c874c87c7cc97f11"
+  ],
+  "seen": 1,
+  "actions": {
+   "click": 1
+  }
+ },
+ {
+  "name": "剧情对话",
+  "type": "story",
+  "aliases": [],
+  "hashes": [
+   "30b53072960d009f01d1f66178217b3163833f05361c93c39bb2bcec7a707b31",
+   "38b53472a70d819f03d1e66178217b3163833f05361c93c399dabcec7a707b31",
+   "460f4184c7ccc7496cc158f48c673643065cc8f57ce174639b6eb998349d929a",
+   "26011e057c0fa03c56f00e6706e50c9404a6a0018e11874a17449799961b97ce",
+   "b18ca724b671f63ce42f9678b34e9a96fc6671e5f0737cc366e5c37390f69136",
+   "27e151e55ccd0f8919c946156e913613429d916abb46e49952b5527510f71035",
+   "29d972c9630742e1f16abb8ab2e07ce944330e09020d64d972b9427510f75035",
+   "0e010e011c0ff01c20f019e71b2704d004a28001800980210402400c2228838a"
+  ],
+  "seen": 8,
+  "actions": {
+   "click": 8
+  }
+ },
+ {
+  "name": "建造面板-カスカベへようこそ",
+  "type": "popup",
+  "aliases": [],
+  "hashes": [
+   "383691b04ff119c0616100499c7d61319a629acaa49c79e366992699669924da",
+   "387691b04ff119c060e100c99ecd61319a629baaa0bc79c366992699669924da",
+   "387691b04ff119c060e102c99e6d50313623384ab0b679a326d924d964d924da",
+   "258d35899c0f849703f1f22178317a1963033f05360cd38d66d126d96699a4da",
+   "318d2589660bb08f19f1f42178316b1967033f05360cd38566d126d96699a4da"
+  ],
+  "seen": 5,
+  "actions": {
+   "click": 5
+  }
+ },
+ {
+  "name": "新手引导-建造面板金币不足对话",
+  "type": "tutorial",
+  "aliases": [],
+  "hashes": [
+   "387691b04ff119c060e102c99e6d60319a729a3aa49c79a366d924d964d924da",
+   "387691b04ff119c060e100c99e6d50313a223a6abcdc79a326d924d964d924da"
+  ],
+  "seen": 2,
+  "actions": {
+   "click": 2
+  }
+ },
+ {
+  "name": "新手引导-点击GO",
+  "type": "tutorial",
+  "aliases": [],
+  "hashes": [
+   "2627a1e4c7ccc74964c151f48c673663370c38cabeda6ce1ba31a39f90f69436",
+   "a4e0e70ee43d967ad74673cd7c4378f3f1923d4367e5cfe38e03078190f69036",
+   "2579248c307c3e252e217a47260bc643677065b469a565d1c2b4e2cf90f69136",
+   "25a42328702c531dc2712118750413a06cec4c8128a510211a314bb190f69136"
+  ],
+  "seen": 4,
+  "actions": {
+   "click": 4
+  }
+ },
+ {
+  "name": "いたずら-風間トオルのボード（对话）",
+  "type": "story",
+  "aliases": [],
+  "hashes": [
+   "7ec1dbf4c593979c7796679266de6381878396936711df619b4ab91e47015009",
+   "79c1d37425873b917b991bcd9b4d13115ccdbc955e855789bb4ab84ecffc7fc2"
+  ],
+  "seen": 2,
+  "actions": {
+   "click": 2
+  }
+ },
+ {
+  "name": "事件-風間トオルのボード",
+  "type": "other",
+  "aliases": [
+   "ゼニゼニくんのボード"
+  ],
+  "hashes": [
+   "7ec1dbf4c593979c679a739661b8698b878196936711db619a6abc4e43015881",
+   "13d08d2d8d6d459933596a56c6716e63359629d4b60df689ca62064110ac48b8"
+  ],
+  "seen": 2,
+  "actions": {
+   "click": 2
+  }
+ },
+ {
+  "name": "恶作剧结果弹窗",
+  "type": "popup",
+  "aliases": [],
+  "hashes": [
+   "5d893b6c2ca72599d98d92cf9b5d135939d2be221ce774d9091a429d433cb332",
+   "83b1cd189199d54d28753bc766c561c33ac62af59cfde4c38498431d036e9f26"
+  ],
+  "seen": 2,
+  "actions": {
+   "click": 2
+  }
+ },
+ {
+  "name": "棋盘",
+  "type": "main",
+  "aliases": [],
+  "hashes": [
+   "29c7f348630723c162f167a574e03ce8e23a9e2983a5e4d932b9c37590f69136",
+   "a7e0b70ec43d8e7ad76653cc7c4778e5f1b93d4167e5cfe38e03066191f69336",
+   "adc497935318799f7317631d69933ce3de41fc617c3d5e3236b3e27191f69336",
+   "25bc33c7183c1e1317911d21b28562c103b861ce3ddb20d1e2b3f36f90f69236",
+   "23cd25e403e5612c710dd6397251641c3ac013ec4b2508852aa1537990f69236",
+   "21e801c4612c790cd6193251651c3f813bbc4b344b052ce112b1cb7190f69436",
+   "a3b1b18e7c176905982d1a0f0ec10c7248924ec196118c3c2619236190f69436",
+   "318c95bc18f959e15c995e3a711d4703e0b3f8951f953d8c3606624b90f69036",
+   "adc493935919791f7317671d69b33de3fca1fcf17c155e3236b3e27190f69036",
+   "318d272d4661763d643d1679572554cd7cc77145706d7c4546a5717370f57135"
+  ],
+  "seen": 10,
+  "actions": {
+   "click": 10
+  }
+ },
+ {
+  "name": "奖励弹窗-GET!骰子",
+  "type": "popup",
+  "aliases": [],
+  "hashes": [
+   "23bd748d745164f179b1723170516cd16e31739171913c454d4f706510f55335"
+  ],
+  "seen": 1,
+  "actions": {
+   "click": 1
+  }
+ },
+ {
+  "name": "BLIND BOX事件-说明对话",
+  "type": "story",
+  "aliases": [],
+  "hashes": [
+   "24f0a4f0e759969c94968ab6c53ccccd8ccc51ddb96ab91a5555cccc88cc5115"
+  ],
+  "seen": 1,
+  "actions": {
+   "click": 1
+  }
+ },
+ {
+  "name": "BLIND BOX",
+  "type": "gacha",
+  "aliases": [],
+  "hashes": [
+   "24f0a4f0e649949c94968ab6c53ccccd8ccc5115cccc8ccc5115cccc88cc5115",
+   "24f0a4f0e759d69c94969ab6c53ccccd8ccc5915c5cc8d8c5355cccc8ccc5115",
+   "24f0a4f0e759d69c949682b6c53ccccd8ccc5995c1dc8cc85325cccc8ccc5115",
+   "24f0a4f0e759d69c969682b6c13ccccd8ccc5995c1dc8cc85325c5cc8d8c5a55",
+   "24f0a4f0e759d49c94969896c13ccccd8ccc5995c1dc8cc85325c4cc8cc85925"
+  ],
+  "seen": 5,
+  "actions": {
+   "click": 5
+  }
+ },
+ {
+  "name": "盲盒中奖弹窗",
+  "type": "popup",
+  "aliases": [],
+  "hashes": [
+   "64f16471620954bd14974895612d4c91d861bb111e51d46d039c42ec93321036"
+  ],
+  "seen": 1,
+  "actions": {
+   "click": 1
+  }
+ }
+]

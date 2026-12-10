@@ -364,7 +364,8 @@ async function sessionDirs(appId: string, goal: string): Promise<string[]> {
 
 /** 学引导标识用的局：所有目标的训练局（不论成败）和正式运行、验证的局；只用其中 AI 标注过的帧 */
 async function guideDirs(appId: string, game: Game, all: RunInfo[]): Promise<string[]> {
-  const dirs = all.filter((r) => r.train !== null).map((r) => r.dir);
+  // 人类演示补过标注（learn-demo.ts）才有引导框；没补的帧没有 decision，guide-build 自己会跳过
+  const dirs = all.map((r) => r.dir);
   for (const goal of Object.keys(game.goals)) dirs.push(...(await sessionDirs(appId, goal)));
   return dirs;
 }

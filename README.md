@@ -85,7 +85,8 @@ npm run admin        # 打开 http://127.0.0.1:4123
 ```bash
 npm run g                                   # 列出所有步骤、命令和每一步产出的列
 npm run g -- new foo                        # 2. 自动配置：打开游戏、联网查资料，生成初版 games/foo.yaml 和 hints.md
-npm run g -- demo arifure levelup           # 4. 人示范：在录制页上玩一局，录下来（见 docs/add-game.md 第 4 步）
+npm run g -- demo arifure levelup           # 4. 人示范：在录制页上玩一局，录下来（见 docs/add-game.md 第 4 步），录完自动做第 5 步
+npm run g -- learn arifure levelup          # 5. 演示后学习：补标注、核对补充 hints、生成初版知识（单独跑或接着跑）
 npm run g -- train arifure levelup          # 6. 训练（第一轮探索就是 AI 自己玩，不用单独摸底）
 npm run g -- verify arifure levelup --runs 3   # 8. 验证
 npm run g -- regress arifure levelup --runs 3  # 10. 线上回归

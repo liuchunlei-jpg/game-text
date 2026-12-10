@@ -269,7 +269,9 @@ export function deepseekBackend(config: Config): Backend {
             config.model.effort === "medium" || config.model.effort === "xhigh"
               ? "high"
               : config.model.effort,
-          max_tokens: 8192,
+          // 推理也算在里面：整理知识（几十个界面、经验）时推理常超过 8192，正文一个字都出不来（finish_reason=length）。
+          // 按实际用量计费，上限调大不多花钱
+          max_tokens: 32768,
         }),
       });
 
@@ -288,7 +290,12 @@ export function deepseekBackend(config: Config): Backend {
       const message = typeof choice === "object" && choice !== null && "message" in choice ? choice.message : null;
       const rawOutput = typeof message === "object" && message !== null && "content" in message ? message.content : null;
       if (typeof rawOutput !== "string" || !rawOutput.trim()) {
-        throw new Error("DeepSeek API 没有返回 JSON 内容");
+        const finish = typeof choice === "object" && choice !== null && "finish_reason" in choice ? String(choice.finish_reason) : "?";
+        const reasoning =
+          typeof message === "object" && message !== null && "reasoning_content" in message && typeof message.reasoning_content === "string"
+            ? message.reasoning_content.length
+            : 0;
+        throw new Error(`DeepSeek API 没有返回 JSON 内容（finish_reason=${finish}，推理 ${reasoning} 字，usage ${JSON.stringify((body as { usage?: unknown }).usage ?? null)}）`);
       }
 
       let output: unknown;

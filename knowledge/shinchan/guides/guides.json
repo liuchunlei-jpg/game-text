@@ -1,0 +1,30 @@
+{
+ "builtAt": "2026-12-10T08:38:43.128Z",
+ "screenWidth": 750,
+ "guides": [
+  {
+   "id": "auto-hand-1",
+   "auto": true,
+   "kind": "手指",
+   "file": "auto-hand-1.png",
+   "threshold": 27.7,
+   "rotatedThreshold": 24.9,
+   "offset": {
+    "x": -35,
+    "y": -24
+   },
+   "source": {
+    "png": "/Users/ctw/projects/game-text/runs/shinchan/levelup/train/20261210-155351/round-1/explore/20261210-155351-run/0009.png",
+    "by": "AI 框选 + OpenCV GrabCut（自动）"
+   },
+   "stats": {
+    "positives": 4,
+    "matched": 4,
+    "negatives": 45,
+    "worstPositive": 22.22932793256606,
+    "bestNegative": 33.14917370938233,
+    "bestNegativeRotated": 25.93935357438501
+   }
+  }
+ ]
+}

@@ -344,11 +344,25 @@ const normSection = (name: string) => name.replace(/\s*\/\s*/g, "/").trim();
 
 /** 把提示建议加进 hints.md 原文：接在对应小节的最后一行内容后面，没有这个小节就加在文件末尾 */
 export function suggestedHints(src: string, appId: string, list: Suggestion[]): string {
-  let lines = (src || `# ${appId} 的提示\n`).replace(/\n+$/, "").split("\n");
   const byScope = new Map<string, Suggestion[]>();
   for (const s of list.filter((s) => s.kind === "hints")) byScope.set(s.scope, [...(byScope.get(s.scope) ?? []), s]);
-  for (const [scope, items] of byScope) {
-    const block = [`<!-- 训练建议 ${items.map((s) => `#${s.n}`).join(" ")}（见 suggestions.md） -->`, ...items.map((s) => `- ${s.hint}`)];
+  return insertHintBlocks(
+    src,
+    appId,
+    [...byScope].map(([scope, items]) => ({
+      scope,
+      lines: [`<!-- 训练建议 ${items.map((s) => `#${s.n}`).join(" ")}（见 suggestions.md） -->`, ...items.map((s) => `- ${s.hint}`)],
+    })),
+  );
+}
+
+/**
+ * 往 hints.md 原文的小节里加几行：接在小节最后一行内容后面，没有这个小节就加在文件末尾。
+ * scope：game（「## 通用」）、goalId、goalId/stepId。原文的其他部分不动。
+ */
+export function insertHintBlocks(src: string, appId: string, blocks: { scope: Scope; lines: string[] }[]): string {
+  let lines = (src || `# ${appId} 的提示\n`).replace(/\n+$/, "").split("\n");
+  for (const { scope, lines: block } of blocks) {
     const want = normSection(sectionName(scope));
     const head = lines.findIndex((l) => /^##\s/.test(l) && normSection(l.slice(3)) === want);
     if (head < 0) {

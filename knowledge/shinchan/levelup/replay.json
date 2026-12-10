@@ -1,0 +1,443 @@
+{
+ "goal": "levelup",
+ "builtAt": "2026-12-10T08:42:40.126Z",
+ "segments": [
+  {
+   "goalStep": "levelup",
+   "sources": [
+    "20261210-130944-run"
+   ],
+   "steps": [
+    {
+     "screen": "剧情-ものがたり开场",
+     "target": "画面下方的「スタート」按钮",
+     "action": {
+      "type": "click",
+      "x": 220,
+      "y": 602
+     },
+     "hashes": [
+      "3445123b4d99c430c434c32ccc6ccdecc96cc1ecd780d0f8c874c87c7cc97f11"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "剧情对话",
+     "target": "对话框右下方的◎准星按钮",
+     "action": {
+      "type": "click",
+      "x": 299,
+      "y": 547
+     },
+     "hashes": [
+      "30b53072960d009f01d1f66178217b3163833f05361c93c39bb2bcec7a707b31",
+      "38b53472a70d819f03d1e66178217b3163833f05361c93c399dabcec7a707b31"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "建造面板-カスカベへようこそ",
+     "target": "「カスカベへようこそ」面板中第3张建筑卡片（英雄雕像，17480金币）",
+     "action": {
+      "type": "click",
+      "x": 185,
+      "y": 554
+     },
+     "hashes": [
+      "383691b04ff119c0616100499c7d61319a629acaa49c79e366992699669924da",
+      "387691b04ff119c060e100c99ecd61319a629baaa0bc79c366992699669924da"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "新手引导-建造面板金币不足对话",
+     "target": "对话气泡「ワーッハッハッハッハ！」右下角的▼箭头",
+     "action": {
+      "type": "click",
+      "x": 250,
+      "y": 422
+     },
+     "hashes": [
+      "387691b04ff119c060e102c99e6d60319a729a3aa49c79a366d924d964d924da",
+      "387691b04ff119c060e100c99e6d50313a223a6abcdc79a326d924d964d924da"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "建造面板-カスカベへようこそ",
+     "target": "建造面板底部的圆形 ✕ 关闭按钮",
+     "action": {
+      "type": "click",
+      "x": 190,
+      "y": 651
+     },
+     "hashes": [
+      "387691b04ff119c060e102c99e6d50313623384ab0b679a326d924d964d924da"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "剧情对话",
+     "target": "对话框右下角的「∨」继续箭头",
+     "action": {
+      "type": "click",
+      "x": 291,
+      "y": 535
+     },
+     "hashes": [
+      "460f4184c7ccc7496cc158f48c673643065cc8f57ce174639b6eb998349d929a"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "新手引导-点击GO",
+     "target": "画面下方的红色「GO」按钮",
+     "action": {
+      "type": "click",
+      "x": 173,
+      "y": 568
+     },
+     "hashes": [
+      "2627a1e4c7ccc74964c151f48c673663370c38cabeda6ce1ba31a39f90f69436",
+      "a4e0e70ee43d967ad74673cd7c4378f3f1923d4367e5cfe38e03078190f69036"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "剧情对话",
+     "target": "对话气泡",
+     "action": {
+      "type": "click",
+      "x": 267,
+      "y": 319
+     },
+     "hashes": [
+      "26011e057c0fa03c56f00e6706e50c9404a6a0018e11874a17449799961b97ce"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "いたずら-風間トオルのボード（对话）",
+     "target": "对话框右下角的▼箭头",
+     "action": {
+      "type": "click",
+      "x": 278,
+      "y": 555
+     },
+     "hashes": [
+      "7ec1dbf4c593979c7796679266de6381878396936711df619b4ab91e47015009"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "事件-風間トオルのボード",
+     "target": "画面中央上方、桌子附近发光的黄色圆环",
+     "action": {
+      "type": "click",
+      "x": 202,
+      "y": 208
+     },
+     "hashes": [
+      "7ec1dbf4c593979c679a739661b8698b878196936711db619a6abc4e43015881"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "いたずら-風間トオルのボード（对话）",
+     "target": "会話ウィンドウ右下の▼（次へボタン）",
+     "action": {
+      "type": "click",
+      "x": 284,
+      "y": 550
+     },
+     "hashes": [
+      "79c1d37425873b917b991bcd9b4d13115ccdbc955e855789bb4ab84ecffc7fc2"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "恶作剧结果弹窗",
+     "target": "受取按钮",
+     "action": {
+      "type": "click",
+      "x": 220,
+      "y": 624
+     },
+     "hashes": [
+      "5d893b6c2ca72599d98d92cf9b5d135939d2be221ce774d9091a429d433cb332"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "剧情对话",
+     "target": "对话文本框（画面中央的小新台词气泡）",
+     "action": {
+      "type": "click",
+      "x": 279,
+      "y": 313
+     },
+     "hashes": [
+      "b18ca724b671f63ce42f9678b34e9a96fc6671e5f0737cc366e5c37390f69136"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "剧情对话",
+     "target": "对话框右下角的「▼」继续箭头",
+     "action": {
+      "type": "click",
+      "x": 252,
+      "y": 438
+     },
+     "hashes": [
+      "27e151e55ccd0f8919c946156e913613429d916abb46e49952b5527510f71035"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "剧情对话",
+     "target": "对话框右下角的红色圆形标记（继续/下一句指示）",
+     "action": {
+      "type": "click",
+      "x": 305,
+      "y": 244
+     },
+     "hashes": [
+      "29d972c9630742e1f16abb8ab2e07ce944330e09020d64d972b9427510f75035"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "棋盘",
+     "target": "下方红色的大「GO」按钮",
+     "action": {
+      "type": "click",
+      "x": 183,
+      "y": 551
+     },
+     "hashes": [
+      "29c7f348630723c162f167a574e03ce8e23a9e2983a5e4d932b9c37590f69136",
+      "2579248c307c3e252e217a47260bc643677065b469a565d1c2b4e2cf90f69136",
+      "25a42328702c531dc2712118750413a06cec4c8128a510211a314bb190f69136",
+      "a7e0b70ec43d8e7ad76653cc7c4778e5f1b93d4167e5cfe38e03066191f69336",
+      "adc497935318799f7317631d69933ce3de41fc617c3d5e3236b3e27191f69336"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "奖励弹窗-GET!骰子",
+     "target": "GET!骰子奖励弹窗下方的空白画面",
+     "action": {
+      "type": "click",
+      "x": 208,
+      "y": 497
+     },
+     "hashes": [
+      "23bd748d745164f179b1723170516cd16e31739171913c454d4f706510f55335"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "棋盘",
+     "target": "底部中央的红色「GO」按钮",
+     "action": {
+      "type": "click",
+      "x": 190,
+      "y": 546
+     },
+     "hashes": [
+      "25bc33c7183c1e1317911d21b28562c103b861ce3ddb20d1e2b3f36f90f69236",
+      "23cd25e403e5612c710dd6397251641c3ac013ec4b2508852aa1537990f69236",
+      "21e801c4612c790cd6193251651c3f813bbc4b344b052ce112b1cb7190f69436"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "事件-風間トオルのボード",
+     "target": "发光的建筑（左图坐标约248,704处）",
+     "action": {
+      "type": "click",
+      "x": 124,
+      "y": 352
+     },
+     "hashes": [
+      "13d08d2d8d6d459933596a56c6716e63359629d4b60df689ca62064110ac48b8"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "恶作剧结果弹窗",
+     "target": "受取按钮",
+     "action": {
+      "type": "click",
+      "x": 231,
+      "y": 606
+     },
+     "hashes": [
+      "83b1cd189199d54d28753bc766c561c33ac62af59cfde4c38498431d036e9f26"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "棋盘",
+     "target": "画面下方中间的红色「GO」按钮",
+     "action": {
+      "type": "click",
+      "x": 202,
+      "y": 559
+     },
+     "hashes": [
+      "a3b1b18e7c176905982d1a0f0ec10c7248924ec196118c3c2619236190f69436",
+      "318c95bc18f959e15c995e3a711d4703e0b3f8951f953d8c3606624b90f69036",
+      "adc493935919791f7317671d69b33de3fca1fcf17c155e3236b3e27190f69036"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "剧情对话",
+     "target": "对话气泡内的文字区域",
+     "action": {
+      "type": "click",
+      "x": 265,
+      "y": 291
+     },
+     "hashes": [
+      "0e010e011c0ff01c20f019e71b2704d004a28001800980210402400c2228838a"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "BLIND BOX事件-说明对话",
+     "target": "画面下方しんちゃん的对话框",
+     "action": {
+      "type": "click",
+      "x": 212,
+      "y": 479
+     },
+     "hashes": [
+      "24f0a4f0e759969c94968ab6c53ccccd8ccc51ddb96ab91a5555cccc88cc5115"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "BLIND BOX",
+     "target": "第二排第二个 BLIND BOX 盒子",
+     "action": {
+      "type": "click",
+      "x": 156,
+      "y": 474
+     },
+     "hashes": [
+      "24f0a4f0e649949c94968ab6c53ccccd8ccc5115cccc8ccc5115cccc88cc5115"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "BLIND BOX",
+     "target": "第2排第3个 BLIND BOX 盒子",
+     "action": {
+      "type": "click",
+      "x": 228,
+      "y": 487
+     },
+     "hashes": [
+      "24f0a4f0e759d69c94969ab6c53ccccd8ccc5915c5cc8d8c5355cccc8ccc5115"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "BLIND BOX",
+     "target": "最下段のBLIND BOX（左から2番目）",
+     "action": {
+      "type": "click",
+      "x": 161,
+      "y": 599
+     },
+     "hashes": [
+      "24f0a4f0e759d69c949682b6c53ccccd8ccc5995c1dc8cc85325cccc8ccc5115"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "BLIND BOX",
+     "target": "下排未翻开的 BLIND BOX 盒子",
+     "action": {
+      "type": "click",
+      "x": 225,
+      "y": 620
+     },
+     "hashes": [
+      "24f0a4f0e759d69c969682b6c13ccccd8ccc5995c1dc8cc85325c5cc8d8c5a55"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "BLIND BOX",
+     "target": "最上排第 3 个「BLIND BOX」盒子",
+     "action": {
+      "type": "click",
+      "x": 224,
+      "y": 376
+     },
+     "hashes": [
+      "24f0a4f0e759d49c94969896c13ccccd8ccc5995c1dc8cc85325c4cc8cc85925"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "盲盒中奖弹窗",
+     "target": "受取按钮",
+     "action": {
+      "type": "click",
+      "x": 181,
+      "y": 608
+     },
+     "hashes": [
+      "64f16471620954bd14974895612d4c91d861bb111e51d46d039c42ec93321036"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "棋盘",
+     "target": "底部导航栏的「建築」按钮（房子图标，标着数字 4）",
+     "action": {
+      "type": "click",
+      "x": 102,
+      "y": 629
+     },
+     "hashes": [
+      "318d272d4661763d643d1679572554cd7cc77145706d7c4546a5717370f57135"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "建造面板-カスカベへようこそ",
+     "target": "「カスカベへようこそ」面板里第一张建筑卡片（费用 3800 金币）",
+     "action": {
+      "type": "click",
+      "x": 51,
+      "y": 568
+     },
+     "hashes": [
+      "258d35899c0f849703f1f22178317a1963033f05360cd38d66d126d96699a4da"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "建造面板-カスカベへようこそ",
+     "target": "下方第二张建筑卡片（标价5200金币，带红色禁止标志）",
+     "action": {
+      "type": "click",
+      "x": 104,
+      "y": 562
+     },
+     "hashes": [
+      "318d2589660bb08f19f1f42178316b1967033f05360cd38566d126d96699a4da"
+     ],
+     "support": 1
+    }
+   ],
+   "rules": []
+  }
+ ]
+}
