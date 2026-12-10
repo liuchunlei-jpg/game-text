@@ -2,6 +2,9 @@
 appId: shinchan
 url: https://h5.stg.g123.jp/game/shinchan
 
+# 实测单次决策 3.7 秒（Opus 8.9 秒），先试一轮训练看能不能稳定升级
+model: { backend: deepseek, name: deepseek-flash }
+
 browser:
   # 截图放大 2 倍：剧情对话的字在 1 倍时只有十来像素高
   scale: 2
