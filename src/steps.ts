@@ -66,7 +66,7 @@ export const STEPS: Step[] = [
   {
     doc: 4,
     name: "训练一轮",
-    command: { name: "train", usage: "<app> <goal> [--fresh]", run: ["src/train/control.ts"] },
+    command: { name: "train", usage: "<app> <goal> [--parallel 1] [--fresh]", run: ["src/train/control.ts"] },
     note: "练习（开着回放，对不上才问 AI，看调用 AI 降了多少）→ 提炼知识，跑一轮就停，给出下一步建议；什么时候再练由人决定。知识在 knowledge/<app>/，提交",
     columns: [
       { key: "train", name: "训练", who: "ai", src: "runs/<app>/<goal>/train/<时间>/control.json" },

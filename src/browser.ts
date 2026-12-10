@@ -2,6 +2,9 @@ import { chromium, type BrowserContext, type Page } from "playwright";
 import type { Config } from "./config.js";
 import { repeatClick, type RepeatOptions, type RepeatResult } from "./macro.js";
 
+/** 并行时相邻两个窗口的间距（CSS 像素，含窗口边框） */
+const WINDOW_GAP = 40;
+
 export interface Game {
   context: BrowserContext;
   page: Page;
@@ -12,12 +15,21 @@ export interface Game {
  * 打开游戏。
  * 默认每次新建一个干净的浏览器上下文，G123 会给它分配一个新账号；
  * 传 profileDir 则改用持久化 profile，继续同一个账号（调试用）。
+ * slot：并行跑局时的第几个窗口（从 0 起），窗口按它从左到右并排摆开，不互相挡住。
  */
-export async function openGame(config: Config, profileDir?: string): Promise<Game> {
+export async function openGame(config: Config, profileDir?: string, slot?: number): Promise<Game> {
   const b = config.browser;
+  const args = [
+    // 窗口被挡住、不在前台时 Chromium 会降低渲染和计时器频率，动画变慢，"等画面稳定"的判断就不准（并行开好几个窗口时最明显）
+    "--disable-backgrounding-occluded-windows",
+    "--disable-renderer-backgrounding",
+    "--disable-background-timer-throttling",
+  ];
+  if (slot !== undefined) args.push(`--window-position=${slot * (b.viewport.width + WINDOW_GAP)},0`);
   const launch = {
     channel: b.channel === "chromium" ? undefined : b.channel,
     headless: b.headless,
+    args,
     // Ctrl+C 由 main.ts 处理（做完这一步再停、写总结）；Playwright 默认收到 SIGINT 就关浏览器，主循环会因此崩掉
     handleSIGINT: false,
   };

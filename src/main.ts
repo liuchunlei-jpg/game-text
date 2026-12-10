@@ -16,7 +16,9 @@
  *                             explore（探索：不回放，除非 --replay-steps）；以前还有 selftest（自测）、verify（验证）、regress（线上回归）。
  *                             只影响回放和 run.json 里记的用途
  *   --replay-steps <id,id>    探索时只回放这些步骤（训练里已掌握的），其余步骤每步都问 AI
- *   --out <目录>              这一局的目录建在这个目录下（训练、验证传入）
+ *   --out <目录>              这一局的目录建在这个目录下
+ *   --run-dir <目录>          这一局的目录就用它（训练、验证传入，并行跑时才认得出哪个目录是哪一局）
+ *   --slot <n>                并行跑局时的第几个窗口（从 0 起）：浏览器窗口按它并排摆开，不互相挡住
  *
  * 跨局知识只读：由 build-knowledge.ts 从存档离线生成，跑局时不写回。
  * 正式运行时，有回放脚本就先按脚本走（不调用 AI），对不上才问 AI；探索局不回放（--replay-steps 列出的步骤除外）。
@@ -120,12 +122,14 @@ async function main() {
       purpose: { type: "string", default: "online" },
       "replay-steps": { type: "string" },
       out: { type: "string" },
+      "run-dir": { type: "string" },
+      slot: { type: "string" },
     },
   });
   const [appId, goalId] = positionals;
   if (!appId || !goalId) {
     console.error(
-      "用法：npx tsx src/main.ts <appId> <goalId> [--max-steps N] [--max-cost USD] [--profile dir] [--keep] [--no-knowledge] [--no-replay] [--no-guides] [--purpose online|practice|explore|selftest|verify|regress] [--replay-steps id,id] [--out 目录]",
+      "用法：npx tsx src/main.ts <appId> <goalId> [--max-steps N] [--max-cost USD] [--profile dir] [--keep] [--no-knowledge] [--no-replay] [--no-guides] [--purpose online|practice|explore|selftest|verify|regress] [--replay-steps id,id] [--out 目录 | --run-dir 目录] [--slot n]",
     );
     process.exit(1);
   }
@@ -145,7 +149,8 @@ async function main() {
   /** 探索时只回放这些步骤；null：按用途决定（探索不回放，其他都回放） */
   const replayOnly = values["replay-steps"] !== undefined ? new Set(values["replay-steps"].split(",").filter(Boolean)) : null;
   const parentDir = values.out ? resolve(values.out) : runsDir(config.appId, config.goalId, "sessions");
-  const outDir = join(parentDir, `${timestamp()}-run`);
+  const outDir = values["run-dir"] ? resolve(values["run-dir"]) : join(parentDir, `${timestamp()}-run`);
+  const slot = values.slot !== undefined ? Number(values.slot) : undefined;
   await mkdir(outDir, { recursive: true });
   const startedAt = Date.now();
 
@@ -202,7 +207,7 @@ async function main() {
   if (guides) console.log(`引导标识：${guides.names}，回放脚本对不上时画面上认出来就点，不问 AI`);
   console.log(`产物：${outDir}\n`);
 
-  let game = await openGame(config, values.profile);
+  let game = await openGame(config, values.profile, slot);
   let { page, context } = game;
   let reportProgress = false;
   const capture = capturePaths(config.steps.map((s) => s.success));
@@ -348,7 +353,7 @@ async function main() {
       nextAccount(signals);
       memory.newAccount();
       stepReportStart = signals.reports.length;
-      game = await openGame(config); // 不用 --profile：全新的浏览器就是新账号
+      game = await openGame(config, undefined, slot); // 不用 --profile：全新的浏览器就是新账号
       ({ page, context } = game);
       watchSignals(context, onReport, capture, signals);
       guardPopups();

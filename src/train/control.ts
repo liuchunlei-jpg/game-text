@@ -2,13 +2,15 @@
  * 训练（npm run g -- train）：默认只训练一轮（练习 → 提炼，见 iterate.ts），结束时给出下一步建议，什么时候再练由人决定。设计见 docs/pretrain-verify.md §3。
  *
  * 用法：
- *   npx tsx src/train/control.ts <appId> <goalId> [--rounds 1] [--practice 2] [--explore 0] [--verify 0] [--budget 30] [--fresh]
+ *   npx tsx src/train/control.ts <appId> <goalId> [--rounds 1] [--practice 2] [--explore 0] [--verify 0] [--parallel 1] [--budget 30] [--fresh]
  *   npx tsx src/train/control.ts --report <训练目录>      只重新生成训练报告
  *
  *   --rounds    这次连着训练几轮（每轮：练习 --practice 局 → 提炼）
  *   --practice  每轮练习几局：开着回放跑，对不上才问 AI
  *   --explore   每轮先探索几局（默认 0）：不回放、每步都问 AI。回放脚本走歪了、想要全新的样本时用
  *   --verify    训练结束后验证几局（默认 0：验证用 npm run g -- play --runs 3 --publish）
+ *   --parallel  最多几局同时跑（默认 1）：练习、探索、验证都按它并行，每局一个浏览器窗口，从左到右并排摆开。
+ *               并行时花费要等局跑完才知道，超预算最多多跑 parallel - 1 局
  *   --budget    这次训练的花费上限（等价美元，含提炼和配置建议），超了就不再跑新的局
  *   --fresh     不沿用上次训练的结果，所有步骤从头学、轮数从头算（默认上次已掌握的步骤直接回放）
  *
@@ -50,6 +52,8 @@ export interface TrainParams {
   /** 以前的训练：每轮自测几局 */
   selftest?: number;
   verify: number;
+  /** 最多几局同时跑（以前的训练没有，是 1） */
+  parallel?: number;
   budget: number;
   fresh: boolean;
 }
@@ -208,7 +212,9 @@ function nextSteps(
   } else if (steps.some((s) => s.act && states[s.id] === "replayable")) {
     out.push(`想看看已经掌握的部分：${g("play")}`);
   }
-  out.push(`这次花费 ${money(c.spentUsd)}；每轮练习 ${c.params.practice} 局${c.params.explore ? `、探索 ${c.params.explore} 局` : ""}`);
+  out.push(
+    `这次花费 ${money(c.spentUsd)}；每轮练习 ${c.params.practice} 局${c.params.explore ? `、探索 ${c.params.explore} 局` : ""}${(c.params.parallel ?? 1) > 1 ? `（最多 ${c.params.parallel} 局并行）` : ""}`,
+  );
   return out;
 }
 
@@ -338,6 +344,7 @@ async function main() {
       practice: { type: "string", default: "2" },
       explore: { type: "string", default: "0" },
       verify: { type: "string", default: "0" },
+      parallel: { type: "string", default: "1" },
       budget: { type: "string", default: "30" },
       fresh: { type: "boolean", default: false },
       report: { type: "string" },
@@ -354,7 +361,7 @@ async function main() {
   const [appId, goalId] = positionals;
   if (!appId || !goalId) {
     console.error(
-      "用法：npx tsx src/train/control.ts <appId> <goalId> [--rounds 1] [--practice 2] [--explore 0] [--verify 0] [--budget 30] [--fresh]\n" +
+      "用法：npx tsx src/train/control.ts <appId> <goalId> [--rounds 1] [--practice 2] [--explore 0] [--verify 0] [--parallel 1] [--budget 30] [--fresh]\n" +
         "      npx tsx src/train/control.ts --report <训练目录>",
     );
     process.exit(1);
@@ -364,6 +371,7 @@ async function main() {
     practice: int(values.practice, "practice", 1),
     explore: int(values.explore, "explore", 0),
     verify: int(values.verify, "verify", 0),
+    parallel: int(values.parallel, "parallel", 1),
     budget: Number(values.budget),
     fresh: values.fresh,
   };
@@ -454,7 +462,7 @@ async function main() {
         appId,
         goalId,
         dir,
-        params,
+        params: { ...params, parallel: params.parallel ?? 1 },
         halt,
         save,
         spend: async (usd) => {
@@ -517,7 +525,7 @@ async function main() {
         cost += r?.costUsd ?? 0;
         c.spentUsd += r?.costUsd ?? 0;
         await save();
-      });
+      }, params.parallel ?? 1);
       if (v) {
         c.verify = { passed: v.verdict.passed, total: v.verdict.total, done: v.verdict.done, alerts: v.alerts.length, costUsd: cost };
         printResult(vdir, v);

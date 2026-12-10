@@ -120,18 +120,100 @@ function timestamp(d = new Date()): string {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
+/** 一局怎么跑：slot 是并行时的窗口位置（从 0 起，并行时才有）；tag 是并行时日志每行的前缀 */
+export interface PlayOpts {
+  slot?: number;
+  tag?: string;
+}
+
+/** 给一局分一个目录名：<时间>-run，并行时加槽位号（<时间>-<槽位>-run），同一秒开的几局不会撞名；前 15 个字符仍是时间 */
+function newRunDir(dir: string, slot?: number): string {
+  const base = `${timestamp()}${slot === undefined ? "" : `-${slot + 1}`}`;
+  for (let i = 0; ; i++) {
+    const p = join(dir, `${base}${i ? `-${i}` : ""}-run`);
+    if (!existsSync(p)) return p;
+  }
+}
+
 /**
- * 跑一局（子进程、新账号），产物在 dir/<时间>-run/。
+ * 跑一局（子进程、新账号），产物在 runDir（dir/<时间>-run/，目录名由这里定好传给 main.ts，并行时也认得出是哪一局）。
  * 子进程和本进程同一个进程组：终端按 Ctrl+C、管理页面停止任务时它也收到 SIGINT，自己收尾。
+ * 有 tag 时（并行）子进程的输出逐行加上前缀再打出来，几局的日志才分得清。
  */
-export function playOne(appId: string, goalId: string, dir: string, purpose: Purpose, extra: string[] = []): Promise<number | null> {
+export function playOne(
+  appId: string,
+  goalId: string,
+  dir: string,
+  purpose: Purpose,
+  extra: string[] = [],
+  opts: PlayOpts = {},
+): Promise<{ code: number | null; runDir: string }> {
+  const runDir = newRunDir(dir, opts.slot);
+  const args = [join(ROOT_DIR, "src/main.ts"), appId, goalId, "--run-dir", runDir, "--purpose", purpose, ...extra];
+  if (opts.slot !== undefined) args.push("--slot", String(opts.slot));
   return new Promise((done) => {
-    const child = spawn("npx", ["tsx", join(ROOT_DIR, "src/main.ts"), appId, goalId, "--out", dir, "--purpose", purpose, ...extra], {
-      cwd: ROOT_DIR,
-      stdio: "inherit",
-    });
-    child.on("close", done);
+    if (!opts.tag) {
+      const child = spawn("npx", ["tsx", ...args], { cwd: ROOT_DIR, stdio: "inherit" });
+      child.on("close", (code) => done({ code, runDir }));
+      return;
+    }
+    // 输出接成管道后子进程看不到终端：终端支持颜色就让它照常带颜色
+    const env = { ...process.env, ...(process.stdout.isTTY && !process.env.NO_COLOR ? { FORCE_COLOR: "1" } : {}) };
+    const child = spawn("npx", ["tsx", ...args], { cwd: ROOT_DIR, stdio: ["inherit", "pipe", "pipe"], env });
+    const pipe = (from: NodeJS.ReadableStream, to: NodeJS.WriteStream) => {
+      let buf = "";
+      from.setEncoding("utf8");
+      from.on("data", (chunk: string) => {
+        buf += chunk;
+        const lines = buf.split("\n");
+        buf = lines.pop()!;
+        for (const l of lines) to.write(`${opts.tag} ${l}\n`);
+      });
+      from.on("end", () => buf && to.write(`${opts.tag} ${buf}\n`));
+    };
+    pipe(child.stdout!, process.stdout);
+    pipe(child.stderr!, process.stderr);
+    child.on("close", (code) => done({ code, runDir }));
   });
+}
+
+/** 并行时每个窗口错开启动的间隔 */
+const STAGGER_MS = 5_000;
+
+/**
+ * 跑 n 局，最多 parallel 局同时跑（每局一个浏览器窗口，按槽位并排摆开）。stopped() 为真就不再开新局，已经在跑的照常收尾。
+ * 每局跑完调用 onRun（一个接一个调用，不会同时进去：里面常要存同一个文件）。并行时花费要等局跑完才知道，超预算最多多跑 parallel - 1 局。
+ */
+export async function playRuns(
+  appId: string,
+  goalId: string,
+  dir: string,
+  n: number,
+  purpose: Purpose,
+  extra: string[],
+  parallel: number,
+  stopped: () => boolean,
+  onRun?: (runDir: string, code: number | null) => void | Promise<void>,
+  label = (i: number) => `第 ${i}/${n} 局`,
+): Promise<void> {
+  await mkdir(dir, { recursive: true });
+  const width = Math.max(1, Math.min(parallel, n));
+  let next = 1;
+  let queue = Promise.resolve();
+  const worker = async (slot: number) => {
+    while (next <= n && !stopped()) {
+      const i = next++;
+      const tag = width > 1 ? `[${i}]` : undefined;
+      console.log(`\n━━ ${label(i)}${tag ? `（并行 ${width} 局，日志前缀 ${tag}）` : ""} ━━`);
+      const { code, runDir } = await playOne(appId, goalId, dir, purpose, extra, width > 1 ? { slot, tag } : {});
+      if (code !== 0) console.log(`${label(i)}异常退出（退出码 ${code}）`);
+      if (!existsSync(runDir) || !onRun) continue;
+      queue = queue.then(() => onRun(runDir, code));
+      await queue;
+    }
+  };
+  // 错开几秒再开下一个窗口：几个浏览器同时启动、同时加载游戏，容易一起超时
+  await Promise.all(Array.from({ length: width }, (_, slot) => new Promise((r) => setTimeout(r, slot * STAGGER_MS)).then(() => worker(slot))));
 }
 
 /** 目录下的局 */
@@ -522,7 +604,7 @@ async function main() {
   printResult(dir, v);
 }
 
-/** 连着跑 n 局（stopped() 为真就不再跑下一局），写报告；一局都没跑出来返回 null */
+/** 跑 n 局（最多 parallel 局同时跑；stopped() 为真就不再开新局），写报告；一局都没跑出来返回 null */
 export async function playBatch(
   appId: string,
   goalId: string,
@@ -532,17 +614,10 @@ export async function playBatch(
   extra: string[],
   stopped: () => boolean,
   onRun?: (runDir: string) => void | Promise<void>,
+  parallel = 1,
 ): Promise<VerifySummary | null> {
-  await mkdir(dir, { recursive: true });
   const what = BATCH_TEXT[purpose];
-  for (let i = 1; i <= n && !stopped(); i++) {
-    console.log(`\n━━ ${what}第 ${i}/${n} 局 ━━`);
-    const before = new Set(await runDirsIn(dir));
-    const code = await playOne(appId, goalId, dir, purpose === "play" ? "online" : purpose, extra);
-    if (code !== 0) console.log(`第 ${i} 局异常退出（退出码 ${code}）`);
-    const made = (await runDirsIn(dir)).find((d) => !before.has(d));
-    if (made) await onRun?.(join(dir, made));
-  }
+  await playRuns(appId, goalId, dir, n, purpose === "play" ? "online" : purpose, extra, parallel, stopped, onRun, (i) => `${what}第 ${i}/${n} 局`);
   if (!(await runDirsIn(dir)).length) return null;
   return writeVerifyReport(dir, n, purpose);
 }

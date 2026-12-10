@@ -12,13 +12,13 @@
  *      位置、次数随机的学成画面规则。下一轮练习就能少问几次 AI。
  *
  * 没有回放脚本的步骤（刚开始训练、演示没走到），练习局里这一步每帧都问 AI，就是以前的"探索"。
- * 每跑完一局就把花费记到 control.json，超预算、收到停止就不再跑下一局。
+ * 每跑完一局就把花费记到 control.json，超预算、收到停止就不再跑下一局。--parallel N 时同时跑 N 局（每局一个窗口）。
  */
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { distill } from "../build-knowledge.js";
 import { roundDir } from "../paths.js";
-import { judgeSteps, playBatch, playOne, runDirsIn, type StepJudgement, type StepState, type VerifySummary } from "./verify.js";
+import { judgeSteps, playBatch, playRuns, type StepJudgement, type StepState, type VerifySummary } from "./verify.js";
 
 /** 一轮的记录（control.json 的 rounds[]） */
 export interface RoundRecord {
@@ -80,7 +80,8 @@ export interface RoundCtx {
   goalId: string;
   /** 训练目录 runs/<appId>/<goalId>/train/<时间>/ */
   dir: string;
-  params: { explore: number; practice: number };
+  /** parallel：最多几局同时跑 */
+  params: { explore: number; practice: number; parallel: number };
   /** 不该再跑局了（收到停止，或超预算）；为真时说明原因 */
   halt: () => string | null;
   /** 记一笔花费（等价美元），并保存 control.json */
@@ -119,20 +120,16 @@ export async function runRound(
   if (ctx.params.explore > 0) {
     const exploreDir = roundDir(ctx.dir, rec.n, "explore");
     rec.explore = { runs: 0, ok: 0, costUsd: 0, dirs: [] };
-    for (let i = 1; i <= ctx.params.explore && !ctx.halt(); i++) {
-      console.log(`\n━━ 第 ${rec.n} 轮 · 探索第 ${i}/${ctx.params.explore} 局（不回放，每步都问 AI）━━`);
-      const before = new Set(await runDirsIn(exploreDir));
-      const code = await playOne(ctx.appId, ctx.goalId, exploreDir, "explore");
-      if (code !== 0) console.log(`这一局异常退出（退出码 ${code}）`);
-      const made = (await runDirsIn(exploreDir)).find((d) => !before.has(d));
-      if (!made) continue;
-      const cost = await runCost(join(exploreDir, made));
-      rec.explore.runs++;
-      rec.explore.dirs.push(made);
-      if (await runOk(join(exploreDir, made))) rec.explore.ok++;
-      rec.explore.costUsd += cost;
+    const explore = rec.explore;
+    console.log(`\n━━ 第 ${rec.n} 轮 · 探索（不回放，每步都问 AI）━━`);
+    await playRuns(ctx.appId, ctx.goalId, exploreDir, ctx.params.explore, "explore", [], ctx.params.parallel, () => !!ctx.halt(), async (runDir) => {
+      const cost = await runCost(runDir);
+      explore.runs++;
+      explore.dirs.push(basename(runDir));
+      if (await runOk(runDir)) explore.ok++;
+      explore.costUsd += cost;
       await ctx.spend(cost);
-    }
+    }, (i) => `第 ${rec.n} 轮 · 探索第 ${i}/${ctx.params.explore} 局`);
     if (ctx.halt()) return null;
   }
 
@@ -144,7 +141,7 @@ export async function runRound(
     const cost = await runCost(runDir);
     practice.costUsd += cost;
     await ctx.spend(cost);
-  });
+  }, ctx.params.parallel);
   if (!v) return null;
   practice.passed = v.verdict.passed;
   practice.total = v.verdict.total;
