@@ -13,7 +13,12 @@
    },
    "source": {
     "png": "levelup/train/20261211-092702/round-1/practice/20261211-092702-1-run/0056.png",
-    "box": [384, 1118, 82, 63],
+    "box": [
+     384,
+     1118,
+     82,
+     63
+    ],
     "by": "人工：按肤色抠图（只留手本身），用 shinchan 全部 14 局的 AI 标注帧标定"
    },
    "stats": {
@@ -37,7 +42,12 @@
    },
    "source": {
     "png": "levelup/train/20261210-165538/round-1/explore/20261210-165539-run/0019.png",
-    "box": [388, 1187, 65, 75],
+    "box": [
+     388,
+     1187,
+     65,
+     75
+    ],
     "by": "人工：按肤色抠图（只留手本身），用 shinchan 全部 14 局的 AI 标注帧标定"
    },
    "stats": {
@@ -48,6 +58,30 @@
     "bestNegative": 29.6,
     "bestNegativeRotated": 28.6,
     "note": "最像的负样本在 (261,970)（剧情对话里的角色），阈值留 7 的余量"
+   }
+  },
+  {
+   "id": "check",
+   "kind": "绿色 ✓（漫画气泡的继续）",
+   "file": "check.png",
+   "threshold": 22,
+   "offset": null,
+   "source": {
+    "png": "levelup/play/20261211-102154/20261211-102154-1-run/0068.png",
+    "box": [
+     655,
+     625,
+     36,
+     21
+    ],
+    "by": "人工：按颜色抠出绿色 ✓（只留 ✓ 本身），在 shinchan 全部 1059 帧上标定"
+   },
+   "stats": {
+    "matched": 27,
+    "frames": 1059,
+    "worstPositive": 15.5,
+    "bestNegative": 30.5,
+    "note": "有 ✓ 的帧都在 (655,625～632)，都是绿色漫画气泡；其他帧最像的是对话框 ∨、标题牌（30.5 以上）。点 ✓ 中心"
    }
   }
  ]
