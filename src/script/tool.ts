@@ -7,23 +7,26 @@
  *   npm run g -- template scan <app> <局的目录或截图>... [--names a,b]
  *       每一帧每个模板最像的一处的像素差（✓ 表示不超过阈值），最后按模板汇总：在哪些帧认出来、认出来的最大差、没认出来的最小差。
  *       挑阈值：在该认出的帧都认出、不该认出的帧都认不出
+ *   npm run g -- template scan <app> --expect <plan.json> [--names a,b]
+ *       按 plan.json（每帧属于哪个画面、每个画面上看得到哪些模板）检查：每个模板漏认、错认了哪些帧，阈值可以取多少
  *   npm run g -- template find <app> <截图.png> [--names a,b]
  *       一张截图上每个模板所有找到的位置
- *   npm run g -- template dry <app> <goal> <局的目录> [--step 步骤id]
- *       空跑游戏脚本：把这一局的截图按顺序当成画面喂给脚本（每看一眼换下一帧），只打印脚本每一步要做什么，不开浏览器、不调用 AI。
- *       画面不会因为脚本的动作而变，所以只能看"每个画面脚本认成什么、打算点哪里"，不能证明能走通
+ *   npm run g -- template dry <app> <goal> <局的目录>... [--step 步骤id] [--tolerance 60] [--plan plan.json | --no-plan] [--json]
+ *       空跑游戏脚本：把录像的帧按顺序当成画面喂给脚本，逐帧和录像里实际的动作比，最后给出对上了几帧（换帧规则见 check.ts dry）。
+ *       有 autoscripts/<app>/<goal>/plan.json 时按它判：人多做的帧不算、"点哪里都行"的区域、"等着就行"的画面
+ *       不开浏览器、不调用 AI。画面不会因为脚本的动作而变，所以只能看"每个画面脚本认成什么、打算点哪里"，不能证明能走通
+ *   npm run g -- template prepare <局的目录>
+ *       整理录像给模型读：<局的目录>/author/ 下的 timeline.md（每帧一行）和缩略图拼图 sheet-NN.png（src/author/prepare.ts）
+ *   npm run g -- template grid <截图.png>... [--every 100]
+ *       截图加坐标网格，存到截图所在目录的 author/grid-NNNN.png：读坐标、框模板用
  */
-import { mkdir, readdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { basename, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import sharp from "sharp";
-import { loadConfig } from "../config.js";
-import type { Frame } from "../frames.js";
-import { Guides } from "../guide.js";
-import { autoScriptDir, goalScriptDir, ROOT_DIR } from "../paths.js";
-import { Game, ScriptStop, type Host } from "./game.js";
-import { loadScript } from "./load.js";
-import { formatRuleHits } from "./rules.js";
+import { grid, prepare } from "../author/prepare.js";
+import { autoScriptDir, ROOT_DIR } from "../paths.js";
+import { dry, formatDry, formatScanExpect, readPlan, runFrames, scanExpect } from "./check.js";
 import { readTemplatesFile, Templates, templatesDir, type TemplateDef, type TemplatesFile } from "./templates.js";
 
 const nums = (s: string | undefined, n: number, what: string): number[] | undefined => {
@@ -60,24 +63,17 @@ async function crop(args: string[], opts: Record<string, string | undefined>) {
   console.log(`已写入 ${relative(ROOT_DIR, join(dir, def.file))}（${w}×${h}，阈值 ${def.threshold}）`);
 }
 
-/** 目录展开成里面的 NNNN.png（不含 .mark.png），文件原样 */
-async function framesOf(paths: string[]): Promise<string[]> {
-  const out: string[] = [];
-  for (const p of paths) {
-    if ((await stat(p)).isDirectory()) {
-      const fs = (await readdir(p)).filter((f) => /^\d{4}\.png$/.test(f)).sort();
-      out.push(...fs.map((f) => join(p, f)));
-    } else out.push(p);
-  }
-  return out;
-}
-
 async function scan(args: string[], opts: Record<string, string | undefined>) {
   const [app, ...paths] = args;
-  if (!app || !paths.length) throw new Error("用法：template scan <app> <局的目录或截图>...");
+  if (app && opts.expect) {
+    const r = await scanExpect(app, await readPlan(opts.expect), opts.names?.split(","));
+    console.log(formatScanExpect(r));
+    return;
+  }
+  if (!app || !paths.length) throw new Error("用法：template scan <app> <局的目录或截图>... 或 template scan <app> --expect <plan.json>");
   const t = await Templates.load(templatesDir(autoScriptDir(app)));
   const names = opts.names ? opts.names.split(",") : t.names;
-  const frames = await framesOf(paths);
+  const frames = (await runFrames(paths)).map((f) => f.png);
   const sum = new Map<string, { hit: string[]; maxHit: number; minMiss: number; minMissAt: string }>();
   for (const n of names) sum.set(n, { hit: [], maxHit: 0, minMiss: Infinity, minMissAt: "" });
   for (const f of frames) {
@@ -126,51 +122,29 @@ async function find(args: string[], opts: Record<string, string | undefined>) {
   img.delete();
 }
 
-async function dry(args: string[], opts: Record<string, string | undefined>) {
-  const [app, goal, dir] = args;
-  if (!app || !goal || !dir) throw new Error("用法：template dry <app> <goal> <局的目录> [--step 步骤id]");
-  const config = await loadConfig(app, goal);
-  const scale = config.browser.scale;
-  const scripts = await loadScript(goalScriptDir(app, goal), goal);
-  const fn = scripts?.get(opts.step ?? config.steps[0].id);
-  if (!fn) throw new Error(`没有 ${opts.step ?? config.steps[0].id} 这一步的游戏脚本`);
-  const frames = await framesOf([dir]);
-  const shot = { width: config.browser.viewport.width * scale, height: config.browser.viewport.height * scale };
-  let i = -1;
-  let cur: Frame | null = null;
-  const nextFrame = async (): Promise<Frame> => {
-    i = Math.min(i + 1, frames.length);
-    const png = i < frames.length ? await sharp(frames[i]).png().toBuffer() : cur!.png;
-    cur = { png, width: shot.width, height: shot.height, view: config.browser.viewport, stable: true, ms: 0, frames: 1, curve: [] };
-    return cur;
-  };
-  const at = () => basename(frames[Math.min(i, frames.length - 1)], ".png");
-  const host: Host = {
-    scale,
-    frame: () => cur!,
-    settle: nextFrame,
-    grab: nextFrame,
-    act: async (a, label, info) => {
-      const pos = "x" in a ? `(${a.x * scale},${a.y * scale})` : "";
-      console.log(`${at()}  点 ${label} ${pos} ${JSON.stringify(info)}`);
-      return { diff: 0.5 };
-    },
-    ai: async (why) => console.log(`${at()}  交给 AI：${why}`),
-    stop: () => (i >= frames.length ? "帧用完了" : null),
-    level: () => null,
-    wait: async () => {},
-    log: (t) => console.log(`${at()}  ${t}`),
-    templates: await Templates.load(templatesDir(autoScriptDir(app))),
-    guides: await Guides.load(join(autoScriptDir(app), "guides")),
-  };
-  const g = new Game(host);
-  try {
-    await fn(g);
-    console.log("脚本走完了");
-  } catch (err) {
-    console.log(err instanceof ScriptStop ? `停下：${err.reason}` : `出错：${(err as Error).stack}`);
-  }
-  if (g.ruleHits.size) console.log(`规则用了几次：${formatRuleHits(g.ruleHits)}`);
+async function dryCmd(args: string[], opts: Record<string, string | boolean | undefined>) {
+  const [app, goal, ...dirs] = args;
+  if (!app || !goal || !dirs.length) throw new Error("用法：template dry <app> <goal> <局的目录>... [--step 步骤id] [--tolerance 60] [--json]");
+  const json = opts.json === true;
+  const r = await dry(app, goal, dirs, {
+    step: opts.step as string | undefined,
+    tolerance: opts.tolerance !== undefined ? Number(opts.tolerance) : undefined,
+    plan: opts["no-plan"] ? null : (opts.plan as string | undefined),
+    log: json ? undefined : (line) => console.log(line),
+  });
+  console.log(json ? JSON.stringify(r, null, 1) : `\n${formatDry(r)}`);
+}
+
+async function gridCmd(args: string[], opts: Record<string, string | undefined>) {
+  if (!args.length) throw new Error("用法：template grid <截图.png>... [--every 100]");
+  for (const png of args) console.log(relative(ROOT_DIR, await grid(png, opts.every ? Number(opts.every) : undefined)));
+}
+
+async function prepareCmd(args: string[]) {
+  const [dir] = args;
+  if (!dir) throw new Error("用法：template prepare <局的目录>");
+  const r = await prepare(dir);
+  console.log(`${r.frames} 帧 → ${relative(ROOT_DIR, r.timeline)}、${r.sheets.length} 张拼图（${r.sheets.map((f) => basename(f)).join(" ")}）`);
 }
 
 async function main() {
@@ -183,12 +157,19 @@ async function main() {
       note: { type: "string" },
       names: { type: "string" },
       step: { type: "string" },
+      expect: { type: "string" },
+      tolerance: { type: "string" },
+      json: { type: "boolean" },
+      every: { type: "string" },
+      plan: { type: "string" },
+      "no-plan": { type: "boolean" },
     },
   });
   const [cmd, ...rest] = positionals;
-  const run = { crop, scan, find, dry }[cmd as "crop" | "scan" | "find" | "dry"];
+  const cmds = { crop, scan, find, dry: dryCmd, prepare: prepareCmd, grid: gridCmd } as Record<string, (a: string[], o: Record<string, any>) => Promise<void>>;
+  const run = cmds[cmd];
   if (!run) {
-    console.error("用法：template crop|scan|find|dry …（见 src/script/tool.ts 开头）");
+    console.error("用法：template crop|scan|find|dry|prepare|grid …（见 src/script/tool.ts 开头）");
     process.exit(1);
   }
   await run(rest, values);

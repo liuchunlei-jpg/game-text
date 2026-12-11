@@ -42,7 +42,7 @@
 
 | 内容 | 位置 | 谁写 |
 |---|---|---|
-| 读局整理出的流程 | `<goal>/plan.md` | author |
+| 读局整理出的流程 | `<goal>/plan.md`（给人看）、`<goal>/plan.json`（给程序检查用） | author |
 | 规则表 | `<goal>/script.ts` | author 写，train 修 |
 | 画面模板 | `templates/`（这款游戏所有目标共用） | author 截，train 补 |
 | 引导标识（手指、✓） | `guides/`（所有目标共用） | 人工放，或 author / train 截 |
@@ -65,20 +65,52 @@ new → demo / AI 探路 → author → train → play --publish → 人验收
 |---|---|---|---|---|
 | 1 | 配置 | `new <app>` | 程序 + AI | yaml、hints |
 | 2 | 演示 | `demo <app> <goal>`，以后可以先试 AI 探路 | 人（以后改成 AI 探路，探不通再请人演示） | 一局走到目标的录像 |
-| 3 | 写脚本 | `author <app> <goal>` | 模型 | plan.md、templates/、script.ts |
+| 3 | 写脚本 | `author <app> <goal>` | 模型 | plan.md、plan.json、templates/、script.ts |
 | 4 | 训练 | `train <app> <goal>` | 程序跑局 + 模型修规则 | 改好的 script.ts、templates/、hints |
 | 5 | 验证 | `play <app> <goal> --runs 3 --publish` | 程序 | verify.json |
 | 6 | 验收 | 看 git diff 和报告 | 人 | 提交 |
 
 ## author：从零写出初版脚本
 
-分三段，每段是一次新的模型调用，段与段之间用文件交接，每段都有程序能检查的验收标准：
+程序先整理演示，然后分三段，每段是一次新的模型调用，段与段之间用文件交接，每段都有程序能检查的验收标准：
 
 | 段 | 做什么 | 输入 → 输出 | 验收 |
 |---|---|---|---|
-| 1. 读局 | 看演示（或探路局），理出有哪些画面、什么顺序、哪里循环或有条件、每个画面点哪里 | 录像截图 → `knowledge/<app>/<goal>/plan.md` | 人可以看一眼；后两段照着它做 |
-| 2. 截模板 | 按 plan 里的画面逐个截模板、标定阈值 | plan + 截图 → `templates/` | `template scan`：该认出的帧都认出，不该认出的帧都认不出 |
-| 3. 写规则 | 按 plan 写规则表 | plan + 模板 → `script.ts` | `template dry` 在演示上空跑：脚本每一步打算点的位置和人实际点的位置对得上 |
+| 0. 整理（程序） | 每帧一行的时间线、每张 12 帧的缩略图拼图（标帧号和点击位置） | 录像 → `<局>/author/timeline.md`、`sheet-NN.png`（`template prepare`） | — |
+| 1. 读局 | 看拼图和时间线（需要时看原图），理出有哪些画面、什么顺序、哪里循环或有条件、每个画面点哪里、哪些帧是人多做的 | → `autoscripts/<app>/<goal>/plan.md`、`plan.json` | 每个有动作的帧都归到了画面或"人多做的"；人可以看一眼 plan.md |
+| 2. 截模板 | 按 plan 里的画面逐个截模板（`template grid` 读坐标、`crop` 截）、标定阈值 | plan + 截图 → `templates/` | `template scan --expect plan.json`：没有漏认、错认 |
+| 3. 写规则 | 按 plan 写规则表 | plan + 模板 → `script.ts` | `template dry`（自动按 plan.json 判）对上率达标（暂定 ≥ 90%） |
+
+### plan.json
+
+```jsonc
+{
+  "demos": ["runs/hotd/levelup/demos/20261211-140412-run"],   // 依据的局
+  "screens": [
+    {
+      "name": "スキル選択",
+      "frames": [4, 5, 6, 9],             // 属于这个画面的帧（数字指 demos[0]；别的局写 "<局目录名>/NNNN"）
+      "templates": ["skill-select"],      // 这个画面每一帧都看得到的模板：应该认出，别的画面的帧上不应该认出
+      "maybe": ["pause-dim"],             // 有时看得到：认没认出都不算错
+      "what": "顶部「スキル選択」，三张技能卡",
+      "do": "点哪张卡都行",
+      "tapAreas": [[0, 450, 750, 450]],   // 点这些区域（截图像素 x,y,w,h）都算对；不写就和人实际点的位置比
+      "wait": false                       // true：这个画面等着就行，脚本没点也算对
+    }
+  ],
+  "optional": [{ "frames": [7, 8], "why": "人暂停看了一眼伤害统计又关掉" }]   // 人多做的操作，脚本不用跟
+}
+```
+
+为什么要 `tapAreas`、`wait`、`optional`：hotd 手写的脚本真跑能升级，但只和人点的位置比，20 帧只对上 7 帧。差的都是等价选择（技能卡点哪张都行、对话框点哪里都行）和人多做的操作（中途暂停看统计、点倍速）。写上这三样后是 16/16。样例：`autoscripts/hotd/levelup/plan.json`。
+
+### 空跑怎么换帧
+
+录像里每一帧都是人做动作的那一刻。`template dry` 把帧按顺序喂给脚本：
+
+- 脚本做了一个动作（或交给 AI），就记到当前帧、换下一帧。同一条规则里连着点几下，就依次对应后面几帧
+- 脚本看过当前帧没动手又来看（`g.look`：等待、认不出），当前帧记"脚本没点"、换下一帧
+- 轮询（`g.peek`、`g.waitFor`）不换帧。时间用虚拟时钟，`g.sleep` 往前拨，等到超时就是"这一帧上没等到"
 
 - 不开浏览器，只在录像上检查。
 - 每个目标跑一次；游戏大改版时重写。
@@ -122,39 +154,29 @@ new → demo / AI 探路 → author → train → play --publish → 人验收
 
 ## 调用模型的方式
 
-### `claude -p` 或 Agent SDK
+以后要改造成**线上服务**（2026-12-11 定），所以 author、train 不用 `claude -p`（它依赖本机登录的 Claude Code 和订阅），也不用 Agent SDK（它底层还是起一个 Claude Code 进程，自带 Bash 和任意读写文件，线上要另做隔离，偏重）。
 
-| | `claude -p`（无头模式） | Claude Agent SDK（`@anthropic-ai/claude-agent-sdk`） |
-|---|---|---|
-| 是什么 | Claude Code 命令行 | Claude Code 打包成的库，调用 `query({ prompt, options })` |
-| 项目里 | 已在用：`src/brain.ts` 的 `cliBackend`、`src/new-game.ts` | 还没装 |
-| 权限控制 | `--allowedTools`、`--permission-mode`，粒度粗 | 可以用 hooks 拦截，比如禁止写 `autoscripts/<app>/` 以外的文件；能设最多轮数、统计花费 |
-| 认证 | 用已登录的 Claude 订阅，或者换成 DeepSeek | 用 Anthropic API Key，或者换成 DeepSeek |
+做法：**用 `@anthropic-ai/sdk` 直接调 Messages API，工具循环由我们的程序跑**（`src/llm/`）。
 
-先用 `claude -p`：扩展 `cliBackend`，加上 Read/Write/Edit/Bash 工具和工作目录限制。以后需要 hooks 或要在代码里控制花费，再换 Agent SDK，那时只改 `brain.ts` 一处。
+- 工具是我们定义的函数，没有 shell，模型碰不到别的文件：看拼图 / 原图 / 网格图、`crop`、`scan --expect`、`find`、`dry`、写 plan、写 script。所有写入只落在 `autoscripts/<app>/`（和 `games/<app>.hints.md`）。这些工具复用 `src/script/check.ts`、`src/author/prepare.ts` 的函数，命令行版本保留
+- 每段一个循环：系统提示词 + 工具 + 最多轮数 + 花费上限；验收不过就在同一段对话里追加失败输出，让模型接着改，最多重来 2 次
+- 会话记录、用量、花费存到 `runs/<app>/<goal>/author/<时间>/`
+- 并行、取消、按花费停下都在程序里控制
 
-权限：只允许写 `autoscripts/<app>/` 和 `games/<app>.hints.md`，不许改 `src/`；Bash 只放行 `npm run g -- *`。
+后端用环境变量切换：Anthropic API，或者 DeepSeek 的 Anthropic 兼容接口（同一个 SDK，`baseURL` 指到 `https://api.deepseek.com/anthropic`，key 用 `DEEPSEEK_API_KEY`）。DeepSeek 的限制（来自 `api-docs.deepseek.com/guides/anthropic_api`，2026-12-11 读取）：
 
-### 换成 DeepSeek
+- **只能用 `deepseek-flash`。** author 和 train 都要看截图。flash 支持图片，图片放在用户消息里或工具返回结果里都行。`deepseek-v4-pro` 不处理图片，会把图片换成文字 `[Unsupported Image]`
+- **缓存不起作用**（`cache_control` 被忽略），每一轮都按完整输入计费；不过单价低，总花费预计还是比 Claude 低
+- 工具调用和 thinking 都支持
+- **效果还没验证**
 
-DeepSeek 提供兼容 Anthropic 的接口，通过环境变量就能换，代码不用改。以下来自 DeepSeek 文档（`api-docs.deepseek.com/guides/anthropic_api` 和其中的 Claude Code 接入页，2026-12-11 读取）：
+两种后端在 hotd levelup 上各跑一次，比较能不能跑通、改了几轮、花了多少钱，再决定默认用哪个。
 
-```bash
-ANTHROPIC_BASE_URL=https://api.deepseek.com/anthropic
-ANTHROPIC_AUTH_TOKEN=$DEEPSEEK_API_KEY
-ANTHROPIC_MODEL=deepseek-flash[1m]
-ANTHROPIC_DEFAULT_OPUS_MODEL=deepseek-flash[1m]
-ANTHROPIC_DEFAULT_SONNET_MODEL=deepseek-flash[1m]
-ANTHROPIC_DEFAULT_HAIKU_MODEL=deepseek-flash
-CLAUDE_CODE_SUBAGENT_MODEL=deepseek-flash
-```
+线上服务还要注意（这次不做）：
 
-- **只能用 `deepseek-flash`。** author 和 train 都要看截图。flash 支持图片，图片放在用户消息里或工具返回结果里都行。`deepseek-v4-pro` 不处理图片，会把图片换成文字 `[Unsupported Image]`。凡是以 `claude-opus` 开头的模型名都会被映射到 v4-pro，所以 OPUS 和子 agent 的模型也要显式指到 flash。
-- **缓存不起作用**（`cache_control` 被忽略），每一轮都按完整输入计费；不过单价低，总花费预计还是比 Claude 低。
-- 工具调用和 thinking 都支持；`mcp_servers` 会被忽略，我们用不到。
-- **效果还没验证。**
-
-后端做成可配置项（`cli` / `deepseek`）。author 的"读局""截模板"两段要大量看图，先用 Claude；"写规则"和 train 的修补以文字为主，可以试 DeepSeek。两种后端在 hotd levelup 上各跑一次，比较能不能跑通、改了几轮、花了多少钱，再决定默认用哪个。
+- 模型写的 `script.ts` 会在服务器上执行（空跑、跑局），要放进隔离环境，不能和服务同一个进程
+- 现在还在用 `claude -p` 的地方以后都要迁走：跑局时用 Claude 兜底的 `cliBackend`、`new` 的联网查资料
+- 跑局的 DeepSeek 现在走 OpenAI 格式接口（`/chat/completions`），可以统一到 Anthropic 格式，和 author 共用 `src/llm/`
 
 ## 以后：AI 探路代替人工演示
 
@@ -187,9 +209,9 @@ new → AI 探路（不用脚本，限步数 / 时间）
 
 ### 新增或重写
 
-- `author`：新命令，三段的提示词和检查。
+- `author`：新命令，三段的提示词和检查。检查和整理已做（`src/script/check.ts`、`src/author/prepare.ts`，见下面实施顺序 3a）。
 - `train`：按上面的循环重写 `src/train/control.ts` 和 `iterate.ts`。
-- `brain.ts`：给 `cliBackend` 加上工具、工作目录限制和 DeepSeek 环境变量。
+- `src/llm/`：Messages API 的工具循环，后端可切换 Anthropic / DeepSeek。
 
 ### 跟着改
 
@@ -201,7 +223,9 @@ new → AI 探路（不用脚本，限步数 / 时间）
 
 1. **删回放和知识**：main.ts、build-knowledge、verify、report 等，`knowledge/` 改名 `autoscripts/`。删完 shinchan、hotd 照样按脚本跑，arifure 改成全程问 AI。
 2. **改文档、步骤表、管理页面**：先写现在实际在走的流程（手工写脚本），留出 author 和 train 的位置。
-3. **author**：先用 hotd levelup 现有的演示试。
+3. **author**
+   - a. **检查和整理（已做，2026-12-11）**：`template prepare`（时间线、拼图）、`template grid`（网格图）、`template dry` 按 plan.json 比对、`template scan --expect`；hotd 手写 plan.json 作样例。不调用模型
+   - b. `src/llm/` 工具循环和 author 三段：先用 hotd levelup 现有的演示试（给 shinchan 的脚本当例子），再 shinchan（给 hotd 的当例子），最后 arifure
 4. **train**：在 hotd levelup 上练到连续几局不调用 AI。
 5. **DeepSeek 后端对比。**
 6. **AI 探路代替演示。**
@@ -210,5 +234,6 @@ new → AI 探路（不用脚本，限步数 / 时间）
 
 - 去掉界面库、经验以后，AI 兜底的效果会不会明显变差：先看 arifure（没有脚本、全程问 AI）跑起来怎么样。
 - train 的停止条件：连续几局不调用 AI；最多几轮、花费上限多少。
-- author 和 train 默认用哪个后端：等 hotd 实测。
+- author 和 train 默认用哪个后端（Anthropic API / DeepSeek）：等 hotd 实测。
+- `template dry` 对上率的合格线：暂定 90%，等 author 实测再定。
 - AI 探路的步数 / 时间上限，以及怎么判断"卡住了"。

@@ -47,6 +47,8 @@ export interface Host {
   /** 上报的等级 */
   level(): number | null;
   wait(ms: number): Promise<void>;
+  /** 现在的时间（毫秒）；空跑时是虚拟时钟（wait 往前拨），不写就是 Date.now */
+  now?(): number;
   log(text: string): void;
   templates: Templates;
   guides: Guides | null;
@@ -223,14 +225,14 @@ export class Game {
   /** 等某个模板出现，最多等 timeoutMs；出现了返回命中，超时返回 null */
   async waitFor(name: string | string[], timeoutMs: number, pollMs = 500): Promise<Hit | null> {
     const names = Array.isArray(name) ? name : [name];
-    const t0 = Date.now();
+    const t0 = this.now();
     for (;;) {
       const v = await this.peek();
       for (const n of names) {
         const h = await v.find(n);
         if (h) return h;
       }
-      if (Date.now() - t0 >= timeoutMs) return null;
+      if (this.now() - t0 >= timeoutMs) return null;
       await this.sleep(pollMs);
     }
   }
@@ -249,7 +251,7 @@ export class Game {
    * 画面静止 UNKNOWN_STILL_MS（游戏在等操作）或者一直认不出超过 UNKNOWN_MAX_MS，就交给 AI 做一步。
    */
   async unknown(v: View, why = "脚本认不出这个画面"): Promise<void> {
-    const now = Date.now();
+    const now = this.now();
     const h = await v.hash();
     if (!this.unknownSince) {
       this.unknownSince = now;
@@ -262,6 +264,10 @@ export class Game {
     if (now - this.unknownSince >= UNKNOWN_MAX_MS) return this.ai(`${why}（等了 ${UNKNOWN_MAX_MS / 1000} 秒）`);
     if (now - this.stillSince >= UNKNOWN_STILL_MS) return this.ai(`${why}（画面 ${UNKNOWN_STILL_MS / 1000} 秒没动）`);
     await this.sleep(1000);
+  }
+
+  private now(): number {
+    return this.host.now?.() ?? Date.now();
   }
 
   /** 计数：g.count("建造") 加一并返回新值；g.counts.get("建造") 只读 */
@@ -287,7 +293,7 @@ export class Game {
 }
 
 function pointOf(t: Target): { x: number; y: number; info: object } {
-  if ("cx" in t) return { x: t.cx, y: t.cy, info: { template: t.name, diff: t.diff } };
+  if ("cx" in t) return { x: t.cx, y: t.cy, info: { template: t.name, diff: t.diff, box: [t.x, t.y, t.w, t.h] } };
   if ("guide" in t) return { x: t.x, y: t.y, info: { guide: t.guide.id, diff: t.diff } };
   return { x: t.x, y: t.y, info: {} };
 }

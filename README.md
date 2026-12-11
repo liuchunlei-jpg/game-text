@@ -118,11 +118,16 @@ npm run g -- check                          # 检查所有游戏的配置
   OpenCV 模板匹配，像素差不超过阈值算找到（和引导标识同一个度量）。`templates.json` 记阈值、搜索范围、点击位置、来源
 - 写脚本的工具（`src/script/tool.ts`）：
   ```bash
+  npm run g -- template prepare <局的目录>                                       # 整理录像：<局>/author/ 下每帧一行的 timeline.md、缩略图拼图 sheet-NN.png
+  npm run g -- template grid <截图.png>                                          # 截图加坐标网格（<局>/author/grid-NNNN.png），读坐标用
   npm run g -- template crop foo go <截图.png> 300 1040 150 95 --note "GO 按钮"   # 截模板（截图像素）
   npm run g -- template scan foo <局的目录>...                                    # 每帧每个模板的像素差，汇总：认出的最大差、没认出的最小差 → 挑阈值
+  npm run g -- template scan foo --expect autoscripts/foo/levelup/plan.json      # 按 plan 检查：每个模板漏认、错认了哪些帧，阈值能取多少
   npm run g -- template find foo <截图.png>                                       # 一张图上每个模板的所有位置
-  npm run g -- template dry foo levelup <局的目录>                                # 空跑：把录像的帧按顺序喂给脚本，打印每一步打算点哪里
+  npm run g -- template dry foo levelup <局的目录>                                # 空跑：逐帧和录像里实际的动作比，给出对上率
   ```
+- `plan.json`（`autoscripts/<appId>/<goalId>/`）：读局整理出的每个画面有哪些帧、看得到哪些模板、点哪片区域都算对、哪些帧是人多做的。
+  `dry` 有它时按它判（不然只和人点的位置比，"技能卡点哪张都行"这种等价选择会被算错），`scan --expect` 按它查模板。格式见 [docs/auto-onboarding.md](docs/auto-onboarding.md)，样例是 `autoscripts/hotd/levelup/plan.json`
 - 不想用脚本做对比时，加 `--no-script`
 
 ### 每一局怎么跑（src/main.ts）
@@ -207,12 +212,13 @@ autoscripts/<appId>/   自动脚本（提交），跑局时只读
   templates/           画面模板（所有目标共用）：templates.json（阈值、搜索范围、点击位置、来源）+ 截下来的 png
   guides/              引导标识（所有目标共用）：guides.json（阈值、点击偏移、截图宽度、来源）+ 透明背景的图标 png
   <goalId>/
+    plan.json          读局整理出的画面和帧（dry、scan --expect 按它检查）
     script.ts          规则表（Claude 读局写的 TypeScript）
     verify.json        最近一次上线验证的汇总（上线证据）
 runs/<appId>/          原始局（截图大，不提交）
   new/<时间>/          新游戏配置的过程记录（截图、查到的资料）
   <goalId>/
-    demos/             人类演示（npm run g -- demo 录的），程序从不删除
+    demos/             人类演示（npm run g -- demo 录的），程序从不删除；author/ 下是 template prepare / grid 整理出的材料
     play/<时间>/       一次 play：每一局、summary.json、report.html
     sessions/          上线验证 <时间>-verify/，以及以前单独跑的局
     train/、regress/   以前的训练、线上回归（旧流程留下的，只读）
@@ -243,7 +249,9 @@ src/
   script/templates.ts  画面模板：读取、在截图上找
   script/rules.ts      规则表的写法（tap / tapGuide / rule / script）
   script/load.ts       读自动脚本
-  script/tool.ts       画面模板的工具：截、标定、找、空跑脚本
+  script/check.ts      空跑比对（dry）、按 plan.json 检查模板（scanExpect）
+  script/tool.ts       写脚本的工具（template 命令）：截、标定、找、空跑、整理录像、网格图
+  author/prepare.ts    整理录像给模型读：时间线、缩略图拼图、网格图
   train/verify.ts      play：跑 N 局，汇总成报告；--publish 写 verify.json
   admin/               管理页面（server.ts 服务、status.ts 状态扫描、page.html 页面）
   report.ts            每局的 HTML 回放

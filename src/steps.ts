@@ -91,7 +91,7 @@ export const STEPS: Step[] = [
 export const TOOLS: Command[] = [
   { name: "check", usage: "", run: ["src/check-games.ts"] },
   { name: "learn", usage: "<app> <goal> [--force]", run: ["src/learn-demo.ts"] },
-  { name: "template", usage: "crop|scan|find|dry <app> …", run: ["src/script/tool.ts"] },
+  { name: "template", usage: "crop|scan|find|dry|prepare|grid …", run: ["src/script/tool.ts"] },
 ];
 
 export const TOOL_TEXT: Record<string, string> = {

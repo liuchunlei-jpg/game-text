@@ -1,0 +1,50 @@
+{
+ "demos": ["runs/hotd/levelup/demos/20261211-140412-run"],
+ "screens": [
+  {
+   "name": "故事信笺",
+   "frames": [1],
+   "templates": ["close-story"],
+   "what": "开场的信笺，底部「閉じる」",
+   "do": "点「閉じる」"
+  },
+  {
+   "name": "战斗中对话",
+   "frames": [2, 3],
+   "templates": ["pause-dim"],
+   "maybe": ["dialog-next"],
+   "what": "战斗暂停、左上 ⏸ 变暗，中间一个对话气泡；气泡位置不固定，▼ 可能在画面外",
+   "do": "点气泡（中间一带点哪里都行）",
+   "tapAreas": [[0, 450, 750, 300]]
+  },
+  {
+   "name": "スキル選択",
+   "frames": [4, 5, 6, 9, 10, 11, 13, 14, 15, 18],
+   "templates": ["skill-select"],
+   "maybe": ["pause-dim"],
+   "what": "顶部「スキル選択」，三张技能卡",
+   "do": "点哪张卡都行",
+   "tapAreas": [[0, 450, 750, 450]]
+  },
+  {
+   "name": "战斗中",
+   "frames": [7, 12, 16, 19],
+   "templates": ["pause"],
+   "what": "自动战斗，左上 ⏸ 亮着",
+   "do": "等着；技能选够了（演示选了 8 次以上）点 ⏸ 结束战斗",
+   "wait": true
+  },
+  {
+   "name": "一時停止中",
+   "frames": [8, 17, 20],
+   "templates": ["end-battle"],
+   "what": "暂停面板，底部「戦闘終了」「戦闘継続」",
+   "do": "点「戦闘終了」，结算时上报升级"
+  }
+ ],
+ "optional": [
+  { "frames": [7, 8], "why": "人暂停看了一眼伤害统计又关掉，继续打" },
+  { "frames": [12], "why": "人点了倍速 x1.5，可做可不做" },
+  { "frames": [17], "why": "人暂停后又关掉面板继续打（还没打够）" }
+ ]
+}

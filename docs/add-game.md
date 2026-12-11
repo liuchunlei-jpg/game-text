@@ -91,16 +91,19 @@ npm run g -- demo foo levelup
 
 做法：
 
-1. **读局**：逐帧看演示（`runs/foo/levelup/demos/<时间>-run/NNNN.mark.png`），理出有哪些画面、什么顺序、哪里有循环或条件（"∨ 一直点到对话框消失"、"盲盒先关对话再翻 5 个"），以及每个画面点哪里
+1. **读局**：先 `npm run g -- template prepare runs/foo/levelup/demos/<时间>-run` 整理出时间线和缩略图拼图（在这一局的 `author/` 下），看拼图过一遍，需要时看原图。
+   理出有哪些画面、什么顺序、哪里有循环或条件（"∨ 一直点到对话框消失"、"盲盒先关对话再翻 5 个"）、每个画面点哪里、哪些是人多做的操作，
+   写成 `autoscripts/foo/levelup/plan.json`（格式见 [auto-onboarding.md](auto-onboarding.md)，样例 `autoscripts/hotd/levelup/plan.json`）
 2. **截模板**：只框关键元素（按钮、标题），必要时用遮罩、多帧、多尺度。模板由 Claude 看图手工框，不按点击位置自动截（试过，很多不对）
    ```bash
+   npm run g -- template grid <截图.png>                                          # 加坐标网格，读坐标
    npm run g -- template crop foo go <截图.png> 300 1040 150 95 --note "GO 按钮"   # 截模板（截图像素）
-   npm run g -- template scan foo <局的目录>...                                    # 每帧每个模板的像素差 → 挑阈值
+   npm run g -- template scan foo --expect autoscripts/foo/levelup/plan.json      # 按 plan 查漏认、错认，给出阈值能取的范围
    npm run g -- template find foo <截图.png>                                       # 一张图上每个模板的所有位置
    ```
    挑阈值的标准：该认出的帧都认出，不该认出的帧都认不出
 3. **写规则**：认出就点的用 `tap("go", { name, at, when, then })` 一行写完；引导标识用 `tapGuide()`；带状态的逻辑用 `rule(名字, 模板, async ({ g, v, s, hit }) => …)`。加载画面要等，就写一条认加载模板、`g.sleep()` 的规则。写法见 `src/script/rules.ts`，例子见 `autoscripts/shinchan/levelup/script.ts`
-4. **空跑**：把演示的帧按顺序喂给脚本，看每个画面脚本打算点哪里，和人实际点的对得上为止
+4. **空跑**：把演示的帧按顺序喂给脚本，逐帧和人实际做的比（有 plan.json 就按它判：等价的点击区域、人多做的帧），对上率达标为止（暂定 90%）
    ```bash
    npm run g -- template dry foo levelup runs/foo/levelup/demos/<时间>-run
    ```
