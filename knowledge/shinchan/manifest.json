@@ -1,12 +1,12 @@
 {
  "appId": "shinchan",
- "version": "20261210-181808",
+ "version": "20261211-101830",
  "builtAt": "2026-12-10T10:18:08.000Z",
  "curatedBy": "manual",
  "counts": {
-  "screens": 49,
+  "screens": 45,
   "transitions": 76,
-  "facts": 45,
+  "facts": 47,
   "routes": 1
  },
  "goals": {
@@ -17,7 +17,9 @@
     "train/20261210-171614/round-1/practice/20261210-171615-run",
     "train/20261210-171614/round-1/practice/20261210-172214-run",
     "train/20261210-175232/round-1/practice/20261210-175232-1-run",
-    "train/20261210-175232/round-1/practice/20261210-175237-2-run"
+    "train/20261210-175232/round-1/practice/20261210-175237-2-run",
+    "train/20261211-092702/round-1/practice/20261211-092702-1-run",
+    "train/20261211-092702/round-1/practice/20261211-092707-2-run"
    ],
    "steps": {
     "levelup": [
@@ -26,10 +28,13 @@
      "train/20261210-171614/round-1/practice/20261210-171615-run",
      "train/20261210-171614/round-1/practice/20261210-172214-run",
      "train/20261210-175232/round-1/practice/20261210-175232-1-run",
-     "train/20261210-175232/round-1/practice/20261210-175237-2-run"
+     "train/20261210-175232/round-1/practice/20261210-175237-2-run",
+     "train/20261211-092702/round-1/practice/20261211-092702-1-run",
+     "train/20261211-092702/round-1/practice/20261211-092707-2-run"
     ]
    },
    "route": true
   }
- }
+ },
+ "replayBuiltAt": "2026-12-11T02:18:30.346Z"
 }

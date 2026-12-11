@@ -26,7 +26,7 @@ import { writeGuides } from "./guide-build.js";
 import { dhashFile } from "./hash.js";
 import { bumpManifest, Knowledge, type Manifest } from "./memory/knowledge.js";
 import { goalKnowledgeDir, knowledgeDir, ROUND_PARTS, RUNS_DIR, runsDir } from "./paths.js";
-import { buildReplay, loadReplay, saveReplay, type Canon, type ReplayRun } from "./replay.js";
+import { buildReplay, loadReplay, saveReplay, windowText, type Canon, type ReplayRun } from "./replay.js";
 import { StepSchema } from "./schema.js";
 
 const BIG_CHANGE = 0.3;
@@ -192,7 +192,9 @@ async function writeReplays(appId: string, useful: RunInfo[], canon: Canon): Pro
       for (const r of seg.rules) {
         const a = r.action;
         const where = "x" in a ? `(${a.x},${a.y})` : "";
-        console.log(`      规则：看到「${r.screen}」就 ${a.type}${where}（各局共做了 ${r.count} 次，指纹差阈值 ${r.dist}）`);
+        const w = r.window;
+        const scope = w ? `段内规则：${windowText(w)}（一局最多 ${w.max} 次）` : "规则：";
+        console.log(`      ${scope}看到「${r.screen}」就 ${a.type}${where}（各局共做了 ${r.count} 次，指纹差阈值 ${r.dist}）`);
       }
     }
   }

@@ -570,6 +570,8 @@ async function main() {
     // ── 回放脚本：对上固定步骤或画面规则就直接执行，不问 AI ──
     if (replayer && !replayer.exhausted) {
       const stopNow = () => closed || stopRequested || decided();
+      // 先对固定步骤，再对规则（段内规则优先于全局规则）。段内规则做的动作（掷骰子反复按 GO）已经不在固定顺序里，
+      // 这一段里剩下的固定步骤都是更具体的画面（对话、领奖、被气泡挡住的 GO），对上了就该做那一步
       const pick = replayer.finished ? null : replayer.pick(hash);
       const rule = pick ? null : replayer.pickRule(hash);
       if (pick || rule) {
@@ -598,7 +600,7 @@ async function main() {
         const how = !pick ? "" : pick.offset === 0 ? "" : pick.offset < 0 ? "（重试）" : `（跳过 ${pick.offset} 步）`;
         const label = pick
           ? `回放第 ${pick.index + 1}/${total} 步${how}`
-          : `画面规则「${rs.screen}」第 ${replayer.ruleExecs} 次${ruleOff ? "（这条规则连续几次做了没反应，停用）" : ""}`;
+          : `${rule!.rule.window ? "段内规则" : "画面规则"}「${Replayer.ruleKey(rule!.rule)}」第 ${replayer.ruleExecs} 次${ruleOff ? "（这条规则连续几次做了没反应，停用）" : ""}`;
         const rec: StepRecord = {
           step,
           auto: "replay",
@@ -622,7 +624,7 @@ async function main() {
         console.log(
           `#${name} [replay] ${label} ${rs.screen}（指纹差 ${dist}）| ${describeAction(action)} ${rs.target} | ${result} | Lv${signals.level ?? "?"} | 不调用 AI`,
         );
-        const info = pick ? { index: pick.index, dist, offset: pick.offset } : { rule: rs.screen, dist };
+        const info = pick ? { index: pick.index, dist, offset: pick.offset } : { rule: Replayer.ruleKey(rule!.rule), dist, ...(rule!.rule.window ? { local: true } : {}) };
         await writeStep(step, { step, auto: "replay", hash, replay: info, action, diff, result, record: rec });
         frame = after;
         continue;
@@ -928,6 +930,8 @@ async function main() {
             rulesOff: r.rulesOff,
             /** 中途停用的规则（连续做了没反应） */
             offRules: [...r.offRules],
+            /** 段内规则各执行了几次 */
+            localRules: r.localCounts,
           })),
         }
       : null,

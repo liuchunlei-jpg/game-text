@@ -20,13 +20,17 @@
  *   - 动作一致：至少 RULE_MIN_RUNS 局出现过，各局在这里做的动作基本一样（同一个动作占 RULE_SHARE 以上）；和多数不一样的少数动作仍然排进固定顺序
  *   - 反复点：每一局都在这里点了至少 RULE_MIN_PER_RUN 次、都是单击，而且是在少数几个位置上来回点（点哪个都行，比如每局位置不同的
  *     「选一张技能卡」，点中位数位置）。每个位置只点一次的（依次翻开几个盒子）是固定顺序，不算
+ * 段内规则（findLocalRules）：骨架里同一个动作在一段里出现好几次、各局次数又不一样（掷骰子反复按 GO），按顺序对不齐——
+ * 指针过了那一步就不能再做，多出来的每一次都得问 AI。这一段里的这个动作就从固定顺序里拿掉，记成只在这一段里有效的规则。
+ * 阈值只和这一段里做别的事的帧比，所以全局分不开的画面（棋盘：前面点 GO、最后点「建築」）在段内也能建规则。
  * 界面名先换成知识库里的规范名（canon）：每局的 AI 起名不一样，不换就凑不到一起。人类演示补过标注（learn-demo.ts）才有界面名，没补的不参与规则。
  * 规则还会参考只学规则的局（ReplayRun.ruleSteps：这一步走过回放的局、正式运行的局）里 AI 做的步：
  * 回放接不住、每次都得问 AI 的画面（位置不固定的弹窗、对话框），AI 每局都这么做，就学成规则，下次不用再问。
  * 规则的界面常是盖在动态画面上的弹窗（战斗背景每次不一样），整张图的指纹差得比固定步骤大，所以每条规则自己学一个阈值：
  * 取"规则帧之间最远的最近距离"和"该做别的事的帧到规则帧的最近距离"的中点；两者分不开就不建规则。
  *
- * 回放（main.ts）：每进入一个 step 换成它的那一段，记着走到第几步；规则在整段里一直有效（固定步骤走完了也有效），固定步骤优先。画面对上当前步（或往后 2 步、或刚做过的上一步——重试）就执行；
+ * 回放（main.ts）：每进入一个 step 换成它的那一段，记着走到第几步；全局规则在整段里一直有效（固定步骤走完了也有效），段内规则只在它那一段里有效；
+ * 固定步骤优先，然后段内规则，然后全局规则。画面对上当前步（或往后 2 步、或刚做过的上一步——重试）就执行；
  * 都对不上就等画面变过来，等太久才交给 AI；AI 做完后画面回到脚本里的某一步，就接着回放。
  */
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
@@ -55,6 +59,13 @@ const RULE_MIN_RUNS = 2;
 const RULE_SHARE = 0.8;
 /** 规则的阈值至少要比"该做别的事的画面"近这么多（各局之间同一画面的正常波动），留不出余量就不建规则 */
 const RULE_MARGIN = 8;
+/**
+ * 段内规则的余量：只和这一段里实际出现过的、做别的事的画面比（全局规则要防整局里没见过的画面，留得多），
+ * 做错了也只是多点一下（连续几次没反应规则就停用）
+ */
+const RULE_MARGIN_LOCAL = 4;
+/** 段内规则一局最多执行各局最多次数的这么多倍 */
+const LOCAL_MAX_FACTOR = 1.5;
 /** 规则帧彼此远近取的分位数 */
 const RULE_INNER_Q = 0.9;
 /** 回放做的步画面变化至少这么多，才拿来当"别的界面"算规则阈值（和 main.ts 的 NO_CHANGE 一样） */
@@ -85,6 +96,11 @@ export interface ReplayRule {
   count: number;
   /** 画面和规则的指纹差不超过它才算对上（每条规则自己学的） */
   dist: number;
+  /**
+   * 段内规则才有：只在回放走到固定步骤 from～to 之间（做完第 from 步、还没做第 to+1 步，步骤从 1 数；也就是 pos 在 [from, to]）时有效，
+   * 和全局规则都对上时它优先；一局最多执行 max 次（防止指针停在段里、游戏已经走到后面，还在一直做）。没有这个字段的是全局规则
+   */
+  window?: { from: number; to: number; max: number };
 }
 
 /** 目标里一个 step 的回放步骤 */
@@ -125,14 +141,19 @@ interface RunStep {
   target: string;
   action: Action;
   hashes: string[];
+  /** 第几局（buildSegment 里 frames 的下标） */
+  run: number;
+  /** 第一帧的帧号（NNNN.json 的 NNNN） */
+  n: number;
 }
 
 const pos = (a: Action): [number, number] | null => ("x" in a && "y" in a ? [a.x, a.y] : null);
 const minDist = (h: string, hs: string[]) => Math.min(...hs.map((x) => hamming(h, x)));
-const nearPos = (a: Action, b: Action) => {
+const near = (a: Action, b: Action, d: number) => {
   const [p, q] = [pos(a), pos(b)];
-  return !p || !q || (Math.abs(p[0] - q[0]) <= SAME_POS && Math.abs(p[1] - q[1]) <= SAME_POS);
+  return !p || !q || (Math.abs(p[0] - q[0]) <= d && Math.abs(p[1] - q[1]) <= d);
 };
+const nearPos = (a: Action, b: Action) => near(a, b, SAME_POS);
 /** 算同一个动作：类型相同、坐标相近；按键还要是同一个键 */
 const sameAction = (a: Action, b: Action) =>
   a.type === b.type && nearPos(a, b) && (a.type !== "key" || (b.type === "key" && a.key === b.key));
@@ -142,6 +163,8 @@ interface RunFrame {
   target: string;
   action: Action;
   hash: string;
+  /** 帧号 */
+  n: number;
 }
 
 /**
@@ -152,7 +175,7 @@ interface RunFrames {
   /** 做的非等待动作：AI（或人）做的；withReplay 时还有回放做的（固定步骤、画面规则、引导标识） */
   acts: RunFrame[];
   /** 这一步的所有帧（含加载、回放做的步；没做动作的 action 为 null），算规则阈值用 */
-  all: { screen: string; hash: string; action: Action | null }[];
+  all: { screen: string; hash: string; action: Action | null; n: number }[];
 }
 
 /** 原始局的界面名 → 知识库里的规范名 */
@@ -172,17 +195,18 @@ async function runFrames(dir: string, goalStep: string, firstStep: string, canon
     const did = j.action && j.verdict?.ok !== false && j.action.type !== "wait" ? (j.action as Action) : null;
     // 动作序列：AI（或人）做的；对齐固定步骤的局还算回放做的（画面变化小的也算，比如对话框换一句）
     const a = !j.auto || (withReplay && j.auto === "replay") ? did : null;
-    if (a) out.acts.push({ screen, target: j.record?.target ?? "", action: a, hash });
+    const n = Number(f.slice(0, 4));
+    if (a) out.acts.push({ screen, target: j.record?.target ?? "", action: a, hash, n });
     // 算规则阈值的帧：回放的只算做了动作、画面也变了的。在等画面对上（没做动作）的帧界面名是猜的，常常就是下一步 AI 要处理的画面；
     // 做了没反应的多半是认错了画面。这两种算成"别的界面"都会把规则阈值压得太紧
     if (j.auto === "replay" && (!did || !(j.diff >= RULE_REPLAY_CHANGED))) continue;
-    out.all.push({ screen, hash, action: j.auto === "loading" ? null : did });
+    out.all.push({ screen, hash, action: j.auto === "loading" ? null : did, n });
   }
   return out;
 }
 
 /** 连续两步动作一样（同类型、坐标相近、同一个键，比如第一下没点中又点一次）合成一步 */
-function mergeFrames(frames: RunFrame[]): RunStep[] {
+function mergeFrames(frames: RunFrame[], run: number): RunStep[] {
   const out: RunStep[] = [];
   for (const fr of frames) {
     const last = out.at(-1);
@@ -190,7 +214,7 @@ function mergeFrames(frames: RunFrame[]): RunStep[] {
       last.hashes.push(fr.hash);
       continue;
     }
-    out.push({ screen: fr.screen, target: fr.target, action: fr.action, hashes: [fr.hash] });
+    out.push({ screen: fr.screen, target: fr.target, action: fr.action, hashes: [fr.hash], run, n: fr.n });
   }
   return out;
 }
@@ -231,35 +255,45 @@ function findRules(all: RunFrames[]): ReplayRule[] {
     if (!consistent && !repeated) continue;
     const top = consistent ? main : acts;
     const rep = mergeActions(top.map((f) => f.action));
-    // 阈值：规则帧彼此之间（留一）最远的最近距离，和"在别的界面上、做的是别的事"的帧到规则帧的最近距离，取中点。
-    // 别的界面上做的也是这个动作（比如「棋盘-GO引导」也是点 GO），规则在那里生效也没错，不算
-    const all = top.map((f) => f.hash);
-    const others = runs.flatMap((r) =>
-      r.all.filter((f) => f.screen !== name && !(f.action && sameAction(f.action, rep))).map((f) => minDist(f.hash, all)),
+    // 别的界面上做的也是这个动作（比如「棋盘-GO引导」也是点 GO），规则在那里生效也没错，不算"别的"
+    const others = runs.flatMap((r) => r.all.filter((f) => f.screen !== name && !(f.action && sameAction(f.action, rep))).map((f) => f.hash));
+    const t = ruleThreshold(
+      `「${name}」的动作一致`,
+      top.map((f) => f.hash),
+      others,
     );
-    const outer = others.length ? Math.min(...others) : Infinity;
-    // 离群的规则帧（和其他规则帧都不像，比如棋盘上正好盖着别的东西）不拿来认这个界面，剩下的至少要占一半
-    const nn = all.map((h, i) => minDist(h, all.filter((_, k) => k !== i)));
-    const hashes = all.filter((_, i) => nn[i] < outer);
-    if (hashes.length < Math.max(2, Math.ceil(all.length / 2))) {
-      console.log(`    「${name}」的动作一致，但和其他界面的指纹分不开（其他界面最近 ${outer}，${all.length} 帧里只有 ${hashes.length} 帧比它近），不建规则`);
-      continue;
-    }
-    // 规则帧彼此的远近取 90 分位（不到 10 帧时就是最远的）：帧多了总有几帧离得远一点，不能因为它们就整条不建
-    const near = nn.filter((d) => d < outer).sort((a, b) => a - b);
-    const inner = near[Math.ceil(near.length * RULE_INNER_Q) - 1];
-    // 阈值取中点，至少 REPLAY_DIST；但要比"该做别的事的帧"近出 RULE_MARGIN（否则换一局就可能在那些画面上做错，
-    // 比如只差一个引导手指的两个界面）。样本少（不到 RULE_MIN_PER_RUN 帧）时中点不可靠，不比对齐固定步骤时还松
-    const mid = Number.isFinite(outer) ? Math.floor((inner + outer) / 2) : inner;
-    const cap = hashes.length < RULE_MIN_PER_RUN ? ALIGN_DIST : Infinity;
-    const dist = Math.min(cap, outer - RULE_MARGIN, Math.max(REPLAY_DIST, mid));
-    if (dist < inner) {
-      console.log(`    「${name}」的动作一致，但和其他界面的指纹分不开（内部 ${inner}，其他界面最近 ${outer}），不建规则`);
-      continue;
-    }
-    rules.push({ screen: name, target: `${name}（画面规则）`, action: rep, hashes, count: top.length, dist });
+    if (t) rules.push({ screen: name, target: `${name}（画面规则）`, action: rep, hashes: t.hashes, count: top.length, dist: t.dist });
   }
   return rules;
+}
+
+/**
+ * 规则的指纹阈值：规则帧彼此之间（留一）最远的最近距离，和"该做别的事"的帧（others）到规则帧的最近距离，取中点。
+ * 分不开（others 和规则帧一样近）返回 null，并打印原因（what 开头）。
+ */
+function ruleThreshold(what: string, all: string[], others: string[], margin = RULE_MARGIN): { hashes: string[]; dist: number } | null {
+  const od = others.map((h) => minDist(h, all));
+  const outer = od.length ? Math.min(...od) : Infinity;
+  // 离群的规则帧（和其他规则帧都不像，比如棋盘上正好盖着别的东西）不拿来认这个界面，剩下的至少要占一半
+  const nn = all.map((h, i) => minDist(h, all.filter((_, k) => k !== i)));
+  const hashes = all.filter((_, i) => nn[i] < outer);
+  if (hashes.length < Math.max(2, Math.ceil(all.length / 2))) {
+    console.log(`    ${what}，但和其他界面的指纹分不开（其他界面最近 ${outer}，${all.length} 帧里只有 ${hashes.length} 帧比它近），不建规则`);
+    return null;
+  }
+  // 规则帧彼此的远近取 90 分位（不到 10 帧时就是最远的）：帧多了总有几帧离得远一点，不能因为它们就整条不建
+  const near = nn.filter((d) => d < outer).sort((a, b) => a - b);
+  const inner = near[Math.ceil(near.length * RULE_INNER_Q) - 1];
+  // 阈值取中点，至少 REPLAY_DIST；但要比"该做别的事的帧"近出 RULE_MARGIN（否则换一局就可能在那些画面上做错，
+  // 比如只差一个引导手指的两个界面）。样本少（不到 RULE_MIN_PER_RUN 帧）时中点不可靠，不比对齐固定步骤时还松
+  const mid = Number.isFinite(outer) ? Math.floor((inner + outer) / 2) : inner;
+  const cap = hashes.length < RULE_MIN_PER_RUN ? ALIGN_DIST : Infinity;
+  const dist = Math.min(cap, outer - margin, Math.max(REPLAY_DIST, mid));
+  if (dist < inner) {
+    console.log(`    ${what}，但和其他界面的指纹分不开（内部 ${inner}，其他界面最近 ${outer}），不建规则`);
+    return null;
+  }
+  return { hashes, dist };
 }
 
 /** 这一帧的动作是不是某条规则会做的（同一个动作，画面也对得上）：这种帧不排进固定顺序 */
@@ -326,6 +360,95 @@ function mergeActions(actions: Action[]): Action {
   }
 }
 
+/** 段内规则（还没换算成固定步骤的编号）：slots 里 lo～hi 这一段 */
+interface LocalRule {
+  rule: ReplayRule;
+  lo: number;
+  hi: number;
+  /** 从固定顺序里拿掉的槽（这一段里做这个动作的） */
+  drop: Set<number>;
+}
+
+/**
+ * 段内规则：骨架里同一个动作在一段里出现了好几次（掷骰子按 GO），各局在这段里做的次数又不一样（或者有多出来、没进骨架的），
+ * 按顺序就对不齐：指针过了那一步就不能再做，多出来的每一次都得问 AI。把这一段里的这个动作记成只在这段里有效的规则：
+ * 从骨架的第一次到最后一次之间，看到规则画面就做。
+ * 阈值只和这一段里做别的事的帧比：段外同样的画面要做别的（最后在棋盘上点「建築」），不算，所以全局分不开的画面在段内也能建规则。
+ */
+function findLocalRules(slots: Slot[], kept: boolean[], frames: RunFrames[]): LocalRule[] {
+  const act = (i: number) => mergeActions(slots[i].items.map((x) => x.action));
+  // 骨架里的步骤按动作分组：同一个位置的单击、长按，画面也像（和对齐时一样的标准）。
+  // 光看位置不够：建造面板里的卡片正好和棋盘上的 GO 在同一个位置
+  const hs = (i: number) => slots[i].items.flatMap((x) => x.hashes);
+  const like = (i: number, j: number) => sameAction(act(i), act(j)) && Math.min(...hs(i).map((h) => minDist(h, hs(j)))) <= ALIGN_DIST;
+  const groups: number[][] = [];
+  for (const [i, k] of kept.entries()) {
+    if (!k || !RULE_TYPES.has(act(i).type)) continue;
+    const g = groups.find((g) => g.some((j) => like(i, j)));
+    if (g) g.push(i);
+    else groups.push([i]);
+  }
+  const out: LocalRule[] = [];
+  for (const g of groups.filter((g) => g.length >= 2)) {
+    const [lo, hi] = [g[0], g.at(-1)!];
+    const acts = g.map(act);
+    const isA = (a: Action) => acts.some((b) => sameAction(a, b));
+    const inWin: RunStep[] = [];
+    let extra = false;
+    for (let i = lo; i <= hi; i++) {
+      for (const it of slots[i].items) {
+        if (!isA(it.action)) continue;
+        inWin.push(it);
+        if (!kept[i]) extra = true;
+      }
+    }
+    // 各局在这段里做了几次（连着做的算几次）
+    const runs = [...new Set(inWin.map((x) => x.run))];
+    const counts = runs.map((k) => inWin.filter((x) => x.run === k).reduce((n, x) => n + x.hashes.length, 0));
+    const name = majority(inWin.map((x) => x.screen).filter(Boolean)) ?? "（画面）";
+    const what = `「${name}」上的 ${acts[0].type}（第 ${lo + 1}～${hi + 1} 槽，${g.length} 次进了骨架，各局 ${counts.join("/")} 次）`;
+    if (!extra && new Set(counts).size <= 1) continue; // 每局次数一样，按顺序就能走，不用规则
+    // 这一段里做别的事的帧：每局从这段里自己的第一步，到这段后面的第一步之前。
+    // 只算真做了别的动作、而且离得远的：点同一个大按钮的另一处（GO 的上半部）不算别的事；
+    // 没做动作的帧（等演出播完、加载）也不算，这一段里本来就在反复操作，演出中多点一下最多被忽略，连续几次没反应规则会停用
+    const other = (a: Action | null) => !!a && !acts.some((b) => a.type === b.type && near(a, b, 2 * SAME_POS));
+    const others: string[] = [];
+    for (const [k, fs] of frames.entries()) {
+      const mine = slots.flatMap((s, i) => s.items.filter((x) => x.run === k).map((x) => ({ i, n: x.n })));
+      const start = Math.min(...mine.filter((x) => x.i >= lo && x.i <= hi).map((x) => x.n));
+      const end = Math.min(...mine.filter((x) => x.i > hi).map((x) => x.n));
+      if (!Number.isFinite(start)) continue;
+      for (const f of fs.all) if (f.n >= start && f.n < end && other(f.action)) others.push(f.hash);
+    }
+    const t = ruleThreshold(`段内规则 ${what}`, inWin.flatMap((x) => x.hashes), others, RULE_MARGIN_LOCAL);
+    if (!t) continue;
+    const drop = new Set<number>();
+    for (let i = lo; i <= hi; i++) if (slots[i].items.some((x) => isA(x.action))) drop.add(i);
+    const rep = mergeActions(inWin.map((x) => x.action));
+    const target = (inWin.find((x) => x.screen) ?? inWin[0]).target;
+    out.push({
+      rule: { screen: name, target, action: rep, hashes: t.hashes, count: counts.reduce((a, b) => a + b, 0), dist: t.dist, window: { from: 0, to: 0, max: Math.ceil(LOCAL_MAX_FACTOR * Math.max(...counts)) } },
+      lo,
+      hi,
+      drop,
+    });
+    console.log(`    建段内规则 ${what}，指纹差阈值 ${t.dist}`);
+  }
+  return out;
+}
+
+/** 段内规则的范围，给人看：pos 在 [from, to] 就是做完第 from 步之后、第 to+1 步之前（步骤从 1 数） */
+export function windowText(w: { from: number; to: number }): string {
+  return `${w.from ? `第 ${w.from} 步之后` : "开头"}～第 ${w.to + 1} 步之前`;
+}
+
+/** 出现最多的值 */
+function majority(xs: string[]): string | null {
+  const c = new Map<string, number>();
+  for (const x of xs) c.set(x, (c.get(x) ?? 0) + 1);
+  return [...c.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
 /** 用一个 step 成功了的局生成这一段 */
 async function buildSegment(goalStep: string, firstStep: string, runDirs: string[], ruleDirs: string[], canon: Canon): Promise<ReplaySegment> {
   const frames = await Promise.all(runDirs.map((d) => runFrames(d, goalStep, firstStep, canon, true)));
@@ -333,10 +456,19 @@ async function buildSegment(goalStep: string, firstStep: string, runDirs: string
   const rules = findRules([...frames, ...extra]);
   // 规则会做的动作不排进固定顺序；规则界面上和多数不一样的少数动作仍然排进去。人类演示的帧也按动作和画面判断
   let slots: Slot[] = [];
-  for (const [k, fs] of frames.entries()) slots = align(slots, mergeFrames(fs.acts.filter((f) => !ruledBy(rules, f))), k);
+  for (const [k, fs] of frames.entries()) slots = align(slots, mergeFrames(fs.acts.filter((f) => !ruledBy(rules, f)), k), k);
   const need = Math.floor(runDirs.length / 2) + 1;
-  const steps = slots
-    .filter((s) => s.runs.size >= need)
+  const kept = slots.map((s) => s.runs.size >= need);
+  // 段内规则做的步从固定顺序里拿掉；它的有效范围换算成剩下的固定步骤的编号
+  const locals = findLocalRules(slots, kept, frames);
+  const final = slots.map((_, i) => i).filter((i) => kept[i] && !locals.some((l) => l.drop.has(i)));
+  for (const l of locals) {
+    l.rule.window!.from = final.filter((i) => i < l.lo).length;
+    l.rule.window!.to = final.filter((i) => i <= l.hi).length;
+    rules.push(l.rule);
+  }
+  const steps = final
+    .map((i) => slots[i])
     .map((s) => ({
       // 人类演示的帧没有界面名：优先用 AI 局里的名字和目标
       screen: (s.items.find((i) => i.screen) ?? s.items[0]).screen,
@@ -404,6 +536,8 @@ export class Replayer {
   readonly offRules = new Set<string>();
   /** 每条规则连续没反应的次数 */
   private readonly noChange = new Map<string, number>();
+  /** 段内规则执行了几次 */
+  private readonly localExecs = new Map<string, number>();
   private readonly execs: number[];
 
   constructor(readonly segment: ReplaySegment) {
@@ -420,9 +554,27 @@ export class Replayer {
     return (this.segment.rules?.length ?? 0) > 0 && this.offRules.size >= this.segment.rules.length;
   }
 
-  /** 还有能用的画面规则 */
+  /** 段内规则各执行了几次（写进 run.json） */
+  get localCounts(): Record<string, number> {
+    return Object.fromEntries(this.localExecs);
+  }
+
+  /** 还有能用的画面规则（段内规则要在它的范围里、没超次数） */
   get hasRules(): boolean {
-    return (this.segment.rules?.length ?? 0) > this.offRules.size;
+    return (this.segment.rules ?? []).some((r) => this.usable(r));
+  }
+
+  /** 规则的名字（停用、计数用）：段内规则带上范围，同一个界面可以有全局规则和几段段内规则 */
+  static ruleKey(r: ReplayRule): string {
+    return r.window ? `${r.screen}（${windowText(r.window)}）` : r.screen;
+  }
+
+  /** 这条规则现在能不能用 */
+  private usable(r: ReplayRule): boolean {
+    const key = Replayer.ruleKey(r);
+    if (this.offRules.has(key)) return false;
+    if (!r.window) return true;
+    return this.pos >= r.window.from && this.pos <= r.window.to && (this.localExecs.get(key) ?? 0) < r.window.max;
   }
 
   /** 固定步骤走完、也没有规则：回放帮不上了 */
@@ -430,25 +582,28 @@ export class Replayer {
     return this.finished && !this.hasRules;
   }
 
-  /** 这一帧对上了哪条画面规则；对不上返回 null */
+  /** 这一帧对上了哪条画面规则；对不上返回 null。段内规则和全局规则都对上时，段内规则优先 */
   pickRule(hash: string): RulePick | null {
-    if (!this.hasRules) return null;
-    let best: RulePick | null = null;
-    for (const rule of this.segment.rules) {
-      if (this.offRules.has(rule.screen)) continue;
+    let best: (RulePick & { local: boolean }) | null = null;
+    for (const rule of this.segment.rules ?? []) {
+      const local = !!rule.window;
+      if (!this.usable(rule)) continue;
       const dist = minDist(hash, rule.hashes);
-      if (dist <= (rule.dist ?? REPLAY_DIST) && (!best || dist < best.dist)) best = { rule, dist };
+      if (dist > (rule.dist ?? REPLAY_DIST)) continue;
+      if (!best || (local && !best.local) || (local === best.local && dist < best.dist)) best = { rule, dist, local };
     }
-    return best;
+    return best && { rule: best.rule, dist: best.dist };
   }
 
   /** 执行了一次规则；changed：画面有没有明显变化。返回这条规则是不是因此停用了 */
   ruleDone(rule: ReplayRule, changed: boolean): boolean {
     this.ruleExecs += 1;
-    const n = changed ? 0 : (this.noChange.get(rule.screen) ?? 0) + 1;
-    this.noChange.set(rule.screen, n);
+    const key = Replayer.ruleKey(rule);
+    if (rule.window) this.localExecs.set(key, (this.localExecs.get(key) ?? 0) + 1);
+    const n = changed ? 0 : (this.noChange.get(key) ?? 0) + 1;
+    this.noChange.set(key, n);
     if (n < RULE_MAX_NO_CHANGE) return false;
-    this.offRules.add(rule.screen);
+    this.offRules.add(key);
     return true;
   }
 

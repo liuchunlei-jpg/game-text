@@ -1,0 +1,54 @@
+{
+ "builtAt": "2026-12-11T02:30:00.000Z",
+ "screenWidth": 750,
+ "guides": [
+  {
+   "id": "hand",
+   "kind": "手指（朝左上，指 GO、建造卡片）",
+   "file": "hand.png",
+   "threshold": 28,
+   "offset": {
+    "x": -1,
+    "y": -29
+   },
+   "source": {
+    "png": "levelup/train/20261211-092702/round-1/practice/20261211-092702-1-run/0056.png",
+    "box": [384, 1118, 82, 63],
+    "by": "人工：按肤色抠图（只留手本身），用 shinchan 全部 14 局的 AI 标注帧标定"
+   },
+   "stats": {
+    "positives": 36,
+    "matched": 17,
+    "negatives": 276,
+    "worstPositive": 25.2,
+    "bestNegative": 33.0,
+    "bestNegativeRotated": 28.4,
+    "note": "淡出中的手指（29.5～31.5）离负样本太近，不认；转着找时负样本更像，不开旋转"
+   }
+  },
+  {
+   "id": "hand-down",
+   "kind": "手指（朝下，指 ✕ 关闭）",
+   "file": "hand-down.png",
+   "threshold": 22,
+   "offset": {
+    "x": -8,
+    "y": 101
+   },
+   "source": {
+    "png": "levelup/train/20261210-165538/round-1/explore/20261210-165539-run/0019.png",
+    "box": [388, 1187, 65, 75],
+    "by": "人工：按肤色抠图（只留手本身），用 shinchan 全部 14 局的 AI 标注帧标定"
+   },
+   "stats": {
+    "positives": 36,
+    "matched": 3,
+    "negatives": 276,
+    "worstPositive": 19.5,
+    "bestNegative": 29.6,
+    "bestNegativeRotated": 28.6,
+    "note": "最像的负样本在 (261,970)（剧情对话里的角色），阈值留 7 的余量"
+   }
+  }
+ ]
+}
