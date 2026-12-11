@@ -79,8 +79,19 @@ export interface RunResult {
 }
 
 const MAX_TOKENS = 32000;
-/** 流断了、工具输入解析不了，同一轮最多重发几次 */
-const MAX_STREAM_RETRIES = 2;
+/** 流断了、连接错误、工具输入解析不了，同一轮最多重试几次 */
+const MAX_STREAM_RETRIES = 3;
+
+/** 这些错误重发可能就好了：连接中断、超时、限流、服务端 5xx；4xx（参数、鉴权）重发没用 */
+function retryable(err: unknown): boolean {
+  if (err instanceof Anthropic.APIConnectionError) return true;
+  if (err instanceof Anthropic.APIError) {
+    const s = err.status;
+    return s === undefined || s === 408 || s === 409 || s === 429 || s >= 500;
+  }
+  // 流解析、工具输入被截断等本地错误也重发这一轮
+  return true;
+}
 
 export async function runAgent(o: RunOptions): Promise<RunResult> {
   const { llm } = o;
@@ -139,8 +150,10 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
       try {
         msg = await stream.finalMessage();
       } catch (err) {
-        if (err instanceof Anthropic.APIError || attempt >= MAX_STREAM_RETRIES) throw err;
-        log(`【模型】流断了或工具输入解析不了，重发这一轮：${(err as Error).message}`);
+        if (!retryable(err) || attempt >= MAX_STREAM_RETRIES) throw err;
+        const waitMs = 1000 * 2 ** attempt;
+        log(`【模型】${(err as Error).message || "连接中断"}，${waitMs / 1000} 秒后重发这一轮（第 ${attempt + 1}/${MAX_STREAM_RETRIES} 次）`);
+        await new Promise((r) => setTimeout(r, waitMs));
       }
     }
     addUsage(usage, llm, msg.usage);
