@@ -1,9 +1,11 @@
 # yaml-language-server: $schema=./schema.json
+# 学園黙示録 HIGHSCHOOL OF THE DEAD DAY 0：塔防 + Roguelike 技能选择的生存塔防，外加据点（居住地）开拓经营
+# npm run g -- new 自动生成（2026-12-11），提示见 hotd.hints.md
 appId: hotd
 url: https://h5.stg.g123.jp/game/hotd
 
 browser:
-  # 截图放大 2 倍：沿用 arifure 的经验，引导手指、小字在 1 倍时看不清
+  # 截图放大 2 倍：已接入的游戏都是这样，引导手指、小字在 1 倍时看不清
   scale: 2
 
 safety:
@@ -16,9 +18,6 @@ goals:
       尽量推进主线剧情和新手引导，把角色升到 2 级。
     success:
       levelGte: 2
-    limits:
-      maxSteps: 83
-      maxMinutes: 17
 
   # TestHub 打点校验全流程：checklist（1-6）+ 换新号的异常流程 anomaly_checklist（7-9）
   tracking:
