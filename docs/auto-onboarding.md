@@ -194,7 +194,7 @@ new → demo / AI 探路 → author → train → play --publish → 人验收
 线上服务还要注意（这次不做）：
 
 - 模型写的 `script.ts` 会在服务器上执行（空跑、跑局），要放进隔离环境，不能和服务同一个进程
-- 现在还在用 `claude -p` 的地方以后都要迁走：跑局时用 Claude 兜底的 `cliBackend`、`new` 的联网查资料
+- 现在还在用 `claude -p` 的地方以后都要迁走：跑局时用 Claude 兜底的 `cliBackend`（`new` 的联网查资料已默认迁到 DeepSeek，`--research-backend cli` 只作备选）
 - 跑局的 DeepSeek 现在走 OpenAI 格式接口（`/chat/completions`），可以统一到 Anthropic 格式，和 author 共用 `src/llm/`
 
 ## 以后：AI 探路代替人工演示

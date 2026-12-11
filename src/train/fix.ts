@@ -16,7 +16,7 @@ import type { Llm } from "../llm/client.js";
 import { image, runAgent, text, tool, type AgentTool, type CheckResult, type RunResult } from "../llm/loop.js";
 import { autoScriptDir, gameHintsPath, goalScriptDir, ROOT_DIR, runsDir } from "../paths.js";
 import { dry, formatDry, formatFrame, formatScanExpect, readPlan, runFrames, scanExpect } from "../script/check.js";
-import { cropTemplate, findText, listTemplates, setTemplate, TEMPLATE_NAME } from "../script/edit.js";
+import { cropTemplate, findText, listTemplates, removeTemplate, setTemplate, TEMPLATE_NAME } from "../script/edit.js";
 import { loadScript, scriptPath } from "../script/load.js";
 import { grid } from "../author/prepare.js";
 import { READABLE, typecheckScript } from "../author/tools.js";
@@ -381,7 +381,8 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
   try {
     const script = await readFile(scriptPath(goalScriptDir(ctx.app, ctx.goal)), "utf8").catch(() => "（还没有 script.ts）");
     const planMd = await readFile(join(goalScriptDir(ctx.app, ctx.goal), "plan.md"), "utf8").catch(() => null);
-    const templates = (await listTemplates(ctx.app)).map((t) => t.name);
+    const before = await listTemplates(ctx.app);
+    const templates = before.map((t) => t.name);
 
     const prompt: BetaContentBlockParam[] = [
       text(
@@ -414,6 +415,11 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
     const check = result.check ?? (await checkFix(ctx, base));
     const restored = !check.ok;
     if (restored) await restore(ctx.app, snap);
+    else {
+      // 模型为了看画面顺手截的 tmp-* 模板不留在共用模板里（修改前就有的不动）
+      const old = new Set(before.map((t) => t.name));
+      for (const t of await listTemplates(ctx.app)) if (!old.has(t.name) && /^tmp[-_]/i.test(t.name)) await removeTemplate(ctx.app, t.name);
+    }
     return { result, check, restored };
   } catch (err) {
     // 模型调用失败、进程出错：改了什么都不留

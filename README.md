@@ -10,7 +10,7 @@
 ## 准备
 
 - Node.js 22+、本机安装的 Google Chrome
-- 认不出画面时交给 AI，默认是 DeepSeek API 的 `deepseek-flash`（支持截图），需在 `.env` 配置 `DEEPSEEK_API_KEY`；也可在游戏配置中设 `model: { backend: cli, name: claude-opus-5-5 }`，通过已登录的 Claude Code（`claude -p`）调用，走订阅额度。新游戏配置查资料（联网）总是走 `claude -p`
+- 认不出画面时交给 AI，默认是 DeepSeek API 的 `deepseek-flash`（支持截图），需在 `.env` 配置 `DEEPSEEK_API_KEY`；也可在游戏配置中设 `model: { backend: cli, name: claude-opus-5-5 }`，通过已登录的 Claude Code（`claude -p`）调用，走订阅额度。新游戏配置查资料（联网）默认也走 DeepSeek（服务端联网搜索/读网页），`--research-backend cli` 可改回 Claude Code
 - stg 环境的 Basic 认证：复制 `.env.example` 为 `.env` 并填写（不会被提交）
 
 ```bash

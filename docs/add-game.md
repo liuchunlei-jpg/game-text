@@ -25,7 +25,7 @@
 
 ## 准备（只做一次）
 
-- Node.js 22+、本机安装的 Google Chrome、已登录的 Claude Code（`claude` 命令）
+- Node.js 22+、本机安装的 Google Chrome；只有用 `model.backend: cli`（Claude Code 兜底）或 `new --research-backend cli` 时才需要已登录的 Claude Code（`claude` 命令）
 - 复制 `.env.example` 为 `.env`，填写 stg 的 Basic 认证（`G123_BASIC_USER` / `G123_BASIC_PASS`）
 - 脚本认不出画面时交给 AI 兜底，默认用 DeepSeek（`deepseek-flash`），在 `.env` 配置 `DEEPSEEK_API_KEY`；要用 Claude Code 订阅，在游戏 yaml 设置 `model: { backend: cli, name: claude-opus-5-5 }`
 - `npm install`
@@ -39,7 +39,7 @@ npm run g -- new foo
 只要给游戏 ID，一般两三分钟：
 
 1. **打开游戏**（不调用 AI）：按模板用新账号打开 `https://h5.stg.g123.jp/game/foo`，读页面标题（游戏名），按游戏画布的尺寸判断横竖屏，截一张图
-2. **查资料**（一次 AI 调用，联网，走 Claude Code 订阅，和游戏 yaml 里配的模型无关）：确认日文正式名称，查官网、G123 介绍、攻略，整理玩法类型和提示候选，每条带出处
+2. **查资料**（一次 AI 调用，联网）：默认 DeepSeek（`deepseek-flash` + 服务端 `deepseek_web_search` / `deepseek_read_url`，需要 `DEEPSEEK_API_KEY`）；`--research-backend cli` 改走 Claude Code 订阅的 WebSearch、WebFetch。确认日文正式名称，查官网、G123 介绍、攻略，整理玩法类型和提示候选，每条带出处
 3. **生成配置**：
    - `games/foo.yaml` 按 [games/_template.yaml](../games/_template.yaml) 生成：目标（`levelup`、`tracking`）、安全守卫、`scale: 2` 各游戏都一样；横屏时加 `orientation: landscape`。顶部注释写正式名称和玩法类型
    - `games/foo.hints.md`：查到的提示都标「（未验证）」，资料列表写在小节开头，每条的出处写在下一行的 `<!-- 出处 [n] -->`（只给人看）
@@ -48,7 +48,7 @@ npm run g -- new foo
 过程记录（截图 `probe.png`、AI 查到的原始结果 `research.json`）在 `runs/foo/new/<时间>/`，不提交。
 
 - 已有 `games/foo.yaml` 时不覆盖；要重新生成加 `--force`
-- `--no-probe` 不打开游戏，`--no-research` 不查资料（hints 只有标题）
+- `--no-probe` 不打开游戏，`--no-research` 不查资料（hints 只有标题），`--research-backend cli` 查资料改走 Claude Code 订阅
 - 所有新游戏共用的目标、守卫要改，改 `games/_template.yaml`；只影响以后新建的游戏
 
 生成后看一眼：横竖屏对不对（测不出来时会提示确认）；提示里有没有明显不对的。

@@ -5,7 +5,7 @@
     "appId": {
       "type": "string",
       "minLength": 1,
-      "description": "G123 的游戏 ID，必须和文件名一致；知识和局都按它分目录"
+      "description": "G123 的游戏 ID，必须和文件名一致；自动脚本和局都按它分目录"
     },
     "url": {
       "type": "string",
@@ -333,7 +333,7 @@
         ],
         "additionalProperties": false
       },
-      "description": "目标：key 是 goalId（知识、局都按它分目录）"
+      "description": "目标：key 是 goalId（自动脚本、局都按它分目录）"
     }
   },
   "required": [

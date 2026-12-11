@@ -2,7 +2,8 @@
  * 自动配置（npm run g -- new <appId>）：人只给游戏 ID，程序生成初版的 games/<appId>.yaml 和 games/<appId>.hints.md。
  *
  *   1. 打开游戏（不调用 AI）：按模板配置用新账号打开，等游戏画布出现；读页面标题（游戏名）、画布尺寸（横竖屏），截一张图
- *   2. 查资料（一次 AI 调用，联网）：claude -p 开放 WebSearch、WebFetch，确认日文正式名称，查官网、官方介绍、攻略，
+ *   2. 查资料（一次 AI 调用，联网）：默认 DeepSeek（deepseek-flash + deepseek_web_search / deepseek_read_url 服务端联网），
+ *      也可以 --research-backend cli 用 claude -p 的 WebSearch、WebFetch。确认日文正式名称，查官网、官方介绍、攻略，
  *      整理出玩法类型和提示候选，每条带出处
  *   3. 生成配置：yaml 按 games/_template.yaml 填 appId 和横竖屏；提示都标「（未验证）」，来源列在小节开头（只给人看），
  *      演示和训练会验证、补充它们
@@ -11,17 +12,19 @@
  * 横竖屏以打开游戏测到的画布为准，测不出来才用资料里的说法，都没有就按竖屏并提示人确认。
  * 过程记录（截图、AI 查到的原始结果）在 runs/<appId>/new/<时间>/，不提交。已有 games/<appId>.yaml 时不覆盖，除非 --force。
  *
- * 用法：npm run g -- new <appId> [--force] [--no-probe] [--no-research]
+ * 用法：npm run g -- new <appId> [--force] [--no-probe] [--no-research] [--research-backend deepseek|cli]
  */
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import Anthropic from "@anthropic-ai/sdk";
 import type { Page } from "playwright";
 import { z } from "zod";
 import { cliBackend } from "./brain.js";
 import { openGame } from "./browser.js";
-import { DEFAULTS, goalConfig, parseGame, type Game } from "./config.js";
+import { goalConfig, parseGame, type Game } from "./config.js";
+import { addUsage, emptyUsage, priceOf, type Llm } from "./llm/client.js";
 import { gameHintsPath, gameTemplatePath, gameYamlPath, newGameDir, ROOT_DIR } from "./paths.js";
 
 type Orientation = "portrait" | "landscape";
@@ -163,9 +166,21 @@ const RESEARCH_SYSTEM = `你在帮一个自动玩 G123 网页游戏的 AI 做准
 ## 输出
 - 文字用中文，界面文字、游戏名保留日文。
 - summary 写给人看：查到了什么、没查到什么、哪些不确定（比如正式名称拿不准、只有一篇资料）。
-- 只输出要求的 JSON。`;
+- 只输出要求的 JSON，字段必须是下面这些，不要嵌套、不要改字段名：
+\`\`\`json
+{
+  "nameJa": "日文正式名称",
+  "genre": "玩法类型，一句中文",
+  "orientation": "portrait | landscape | unknown",
+  "sources": [{ "url": "https://…", "title": "标题", "kind": "official | g123 | guide | wiki | news | video | other" }],
+  "hints": [{ "section": "通用 | levelup", "text": "一条提示", "sources": [1] }],
+  "summary": "查到了什么、没查到什么、哪些不确定"
+}
+\`\`\``;
 
-async function research(appId: string, p: Probe | null): Promise<{ r: Research; costUsd: number; ms: number }> {
+type ResearchBackend = "deepseek" | "cli";
+
+async function research(appId: string, p: Probe | null, backend: ResearchBackend): Promise<{ r: Research; costUsd: number; ms: number }> {
   const text = [
     `游戏 ID：${appId}`,
     `G123 测试环境地址：https://h5.stg.g123.jp/game/${appId}（你访问不了，只是让你知道 ID 的来历）`,
@@ -175,9 +190,62 @@ async function research(appId: string, p: Probe | null): Promise<{ r: Research; 
   ]
     .filter(Boolean)
     .join("\n");
+  return backend === "deepseek" ? researchDeepseek(text, p?.shot ?? null) : researchCli(text, p?.shot ?? null);
+}
+
+/** 从模型输出里取 JSON：可能带 ```json 围栏或前后说明 */
+function extractJson(s: string): string {
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(s);
+  const t = (fenced ? fenced[1] : s).trim();
+  const start = t.indexOf("{");
+  const end = t.lastIndexOf("}");
+  if (start < 0 || end <= start) throw new Error(`查资料没有返回 JSON：${s.slice(0, 300)}`);
+  return t.slice(start, end + 1);
+}
+
+/** 默认：DeepSeek 的 Anthropic 兼容接口，用服务端联网搜索（deepseek_web_search）和读网页（deepseek_read_url） */
+async function researchDeepseek(text: string, png: Buffer | null): Promise<{ r: Research; costUsd: number; ms: number }> {
+  const apiKey = process.env.DEEPSEEK_API_KEY;
+  if (!apiKey) throw new Error("查资料默认用 DeepSeek，需要 DEEPSEEK_API_KEY；或者加 --research-backend cli 用 Claude Code 订阅");
+  const started = Date.now();
+  const model = "deepseek-flash";
+  const client = new Anthropic({ apiKey, baseURL: "https://api.deepseek.com/anthropic" });
+  const content = [
+    { type: "text" as const, text },
+    ...(png
+      ? [{ type: "image" as const, source: { type: "base64" as const, media_type: "image/png" as const, data: png.toString("base64") } }]
+      : []),
+  ];
+  // DeepSeek 的服务端联网工具（Anthropic SDK 的 tools 类型里没有，按原始参数传）
+  const msg = await client.messages.create({
+    model,
+    max_tokens: 16000,
+    system: RESEARCH_SYSTEM,
+    messages: [{ role: "user", content }],
+    // 开着思考时 deepseek_web_search 是深度搜索：会自己搜、打开页面、在页面里找
+    thinking: { type: "enabled" },
+    tools: [
+      { type: "deepseek_web_search", name: "deepseek_web_search" },
+      { type: "deepseek_read_url", name: "deepseek_read_url" },
+    ],
+  } as unknown as Anthropic.MessageCreateParamsNonStreaming);
+  const raw = msg.content
+    .filter((b) => b.type === "text")
+    .map((b) => (b as { text: string }).text)
+    .join("\n")
+    .trim();
+  const parsed = ResearchSchema.safeParse(JSON.parse(extractJson(raw)));
+  if (!parsed.success) throw new Error(`查资料的结果格式不对：${parsed.error.message.slice(0, 400)}\n模型返回：${raw.slice(0, 1200)}`);
+  const llm: Llm = { backend: "deepseek", model, effort: "medium", client, price: priceOf(model) };
+  const usage = addUsage(emptyUsage(), llm, msg.usage);
+  return { r: parsed.data, costUsd: usage.costUsd, ms: Date.now() - started };
+}
+
+/** 可选：走本机 Claude Code 订阅（claude -p 的 WebSearch、WebFetch），和游戏 yaml 里的 AI 兜底模型无关 */
+async function researchCli(text: string, png: Buffer | null): Promise<{ r: Research; costUsd: number; ms: number }> {
   const { $schema: _, ...schema } = z.toJSONSchema(ResearchSchema);
-  const backend = cliBackend({ model: { ...DEFAULTS.model, effort: "medium" } }, { tools: ["WebSearch", "WebFetch"] });
-  const res = await backend.call({ system: RESEARCH_SYSTEM, text, png: p?.shot ?? null, schema });
+  const backend = cliBackend({ model: { backend: "cli", name: "claude-opus-5-5", effort: "medium" } }, { tools: ["WebSearch", "WebFetch"] });
+  const res = await backend.call({ system: RESEARCH_SYSTEM, text, png, schema });
   const parsed = ResearchSchema.safeParse(res.output);
   if (!parsed.success) throw new Error(`查资料的结果格式不对：${parsed.error.message.slice(0, 300)}`);
   return { r: parsed.data, costUsd: res.usage.costUsd, ms: res.ms };
@@ -255,11 +323,17 @@ async function main() {
       force: { type: "boolean", default: false },
       "no-probe": { type: "boolean", default: false },
       "no-research": { type: "boolean", default: false },
+      "research-backend": { type: "string", default: "deepseek" },
     },
   });
   const appId = positionals[0];
   if (!appId) {
-    console.error("用法：npm run g -- new <appId> [--force] [--no-probe] [--no-research]");
+    console.error("用法：npm run g -- new <appId> [--force] [--no-probe] [--no-research] [--research-backend deepseek|cli]");
+    process.exit(1);
+  }
+  const researchBackend = values["research-backend"] as ResearchBackend;
+  if (!["deepseek", "cli"].includes(researchBackend)) {
+    console.error(`--research-backend 只能是 deepseek（默认）或 cli：${researchBackend}`);
     process.exit(1);
   }
   if (!/^[a-z0-9][a-z0-9_-]*$/.test(appId)) throw new Error(`游戏 ID「${appId}」不对：只能用小写字母、数字、- 和 _`);
@@ -298,8 +372,8 @@ async function main() {
   // 2. 查资料
   let r: Research | null = null;
   if (!values["no-research"]) {
-    console.log(`\n━━ 2. 查资料（claude -p 联网搜索，一般要几分钟）`);
-    const res = await research(appId, p);
+    console.log(`\n━━ 2. 查资料（${researchBackend === "deepseek" ? "DeepSeek deepseek-flash，联网搜索" : "claude -p，联网搜索"}，一般要几分钟）`);
+    const res = await research(appId, p, researchBackend);
     r = res.r;
     await writeFile(join(out, "research.json"), JSON.stringify(res, null, 2) + "\n");
     console.log(`  正式名称：${r.nameJa}；${r.genre}`);

@@ -31,6 +31,9 @@ const PRICES: Record<string, Price> = {
   "deepseek-flash": { input: 0.3, output: 1.2, cacheRead: 0.3, cacheWrite: 0.3 },
 };
 
+/** 模型的价格（不认识返回 null，按 0 算） */
+export const priceOf = (model: string): Price | null => PRICES[model] ?? null;
+
 export interface Llm {
   backend: Backend;
   model: string;
