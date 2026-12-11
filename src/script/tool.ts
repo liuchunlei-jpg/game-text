@@ -24,6 +24,7 @@ import { Knowledge } from "../memory/knowledge.js";
 import { goalKnowledgeDir, knowledgeDir, ROOT_DIR } from "../paths.js";
 import { Game, ScriptStop, type Host } from "./game.js";
 import { loadScript } from "./load.js";
+import { formatRuleHits } from "./rules.js";
 import { readTemplatesFile, Templates, templatesDir, type TemplateDef, type TemplatesFile } from "./templates.js";
 
 const nums = (s: string | undefined, n: number, what: string): number[] | undefined => {
@@ -164,12 +165,14 @@ async function dry(args: string[], opts: Record<string, string | undefined>) {
     guides: await Guides.load(join(knowledgeDir(app), "guides")),
     knowledge: await Knowledge.load(knowledgeDir(app), shot),
   };
+  const g = new Game(host);
   try {
-    await fn(new Game(host));
+    await fn(g);
     console.log("脚本走完了");
   } catch (err) {
     console.log(err instanceof ScriptStop ? `停下：${err.reason}` : `出错：${(err as Error).stack}`);
   }
+  if (g.ruleHits.size) console.log(`规则用了几次：${formatRuleHits(g.ruleHits)}`);
 }
 
 async function main() {

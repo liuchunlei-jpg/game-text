@@ -118,6 +118,10 @@ npx tsx src/train/verify.ts --report <目录>      # 只重新生成 play / 验�
 - 脚本只拿到一个 `Game`（`src/script/game.ts`）：`look()` 看一眼画面，`find / findAll / has` 找画面模板，`guide()` 找引导标识，
   `tap()` 点击，`waitFor()` 等某个模板出现，`unknown()` 认不出时等画面（静止 6 秒交给 AI），`ai()` 交给 AI，`level` 上报的等级。
   拿不到 page，所以和回放一样只靠截图和鼠标。成功条件满足、手动停止、到上限时任何操作都会抛出 `ScriptStop`，脚本不用自己判断
+- 脚本写成**规则表**（`src/script/rules.ts`）：每看一眼画面，从上往下找第一条对得上的规则做，都对不上就 `unknown()`。
+  认出就点的用 `tap("go", { name, at, when, then })` 一行写完，引导标识用 `tapGuide()`，带状态的逻辑用 `rule(名字, 模板, async ({ g, v, s, hit }) => …)` 写代码，
+  状态放 `state`（每次跑复制一份）。每条规则有名字：脚本点的每一步记下是哪条规则，跑完把每条规则用了几次（含"认不出"）写进 `run.json` 的 `script.steps[].rules` 和报告，
+  用来看哪条规则没用上、哪些画面还在交给 AI。例子见 `knowledge/shinchan/levelup/script.ts`
 - 画面模板在 `knowledge/<appId>/templates/`（所有目标共用）：从录像截图里截下的一小块（按钮、对话的 ∨、盲盒……），
   OpenCV 模板匹配，像素差不超过阈值算找到（和引导标识同一个度量）。`templates.json` 记阈值、搜索范围、点击位置、来源
 - 写脚本的工具（`src/script/tool.ts`）：
@@ -305,6 +309,7 @@ src/
   replay.ts            回放脚本：生成（按 step 对齐成功局、找画面规则）、按脚本执行
   script/game.ts       游戏脚本能用的操作（Game）、跑局时由 main.ts 提供的能力（Host）
   script/templates.ts  画面模板：读取、在截图上找
+  script/rules.ts      规则表：游戏脚本的写法（tap / tapGuide / rule / script）
   script/load.ts       读游戏脚本
   script/tool.ts       画面模板的工具：截、标定、空跑脚本
   train/control.ts     训练：轮数、预算、步骤状态、最终验证、训练报告

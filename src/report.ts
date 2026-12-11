@@ -97,7 +97,8 @@ function stepBody(s: Json, kind: Kind): string {
     if (kind === "replay") out.push(row("脚本", `${esc(r.note)} <span class="dim">${s.replay.guide ? "像素差" : "指纹差"} ${esc(s.replay.dist)}</span>`));
     if (kind === "script" && s.script) {
       const by = s.script.template ? `模板「${esc(s.script.template)}」` : s.script.guide ? `引导标识「${esc(s.script.guide)}」` : "坐标";
-      out.push(row("脚本", `${esc(s.script.label)} <span class="dim">${by}${s.script.diff !== undefined ? ` 像素差 ${esc(s.script.diff)}` : ""}</span>`));
+      const rule = s.script.rule && s.script.rule !== s.script.label ? `规则「${esc(s.script.rule)}」 ` : "";
+      out.push(row("脚本", `${esc(s.script.label)} <span class="dim">${rule}${by}${s.script.diff !== undefined ? ` 像素差 ${esc(s.script.diff)}` : ""}</span>`));
     }
     out.push(row("动作", `<b>${esc(r.action)}</b>`, "act"));
     if (kind === "human" && s.idleMs >= 1000) out.push(row("之前停了", `${(s.idleMs / 1000).toFixed(1)} 秒`));
@@ -150,6 +151,17 @@ function overlay(s: Json, shot: Json): string {
 }
 
 /** run.json 的回放信息：按 step 分段；早期的局是整个目标一段 */
+/** 规则表脚本每条规则用了几次（run.json 的 script.steps[].rules） */
+function scriptRulesText(sc: any): string {
+  const steps: any[] = (sc?.steps ?? []).filter((s: any) => s.rules);
+  return steps
+    .map((s) => {
+      const hits = (Object.entries(s.rules) as [string, number][]).sort((a, b) => b[1] - a[1]);
+      return `${steps.length > 1 ? `${esc(s.goalStep)}：` : ""}${hits.map(([n, c]) => `${esc(n)} ×${c}`).join("、")}`;
+    })
+    .join("；");
+}
+
 function replayText(r: any): string {
   if (!r) return "";
   if (!r.segments) return `脚本 ${esc(r.steps)} 步，走到第 ${esc(r.reached)} 步`;
@@ -232,6 +244,7 @@ export async function writeReport(dir: string): Promise<string> {
     ["模型", esc([run.model, run.backend].filter(Boolean).join(" · "))],
     ["知识", esc(run.knowledge?.version ?? (run.knowledge === null ? "未使用" : ""))],
     ["回放", replayText(run.replay)],
+    ["脚本规则", scriptRulesText(run.script)],
   ]
     .map(([k, v]) => row(k!, v!))
     .join("");

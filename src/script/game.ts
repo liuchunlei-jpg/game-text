@@ -5,7 +5,7 @@
  * 脚本拿到一个 Game，只能通过它看画面（截图、模板、引导标识、上报的等级）和操作（点击、拖动、等待），
  * 拿不到 page，所以和回放一样只靠截图和鼠标，不依赖游戏框架。认不出的画面交给 AI（g.ai），AI 做完一步再回到脚本。
  *
- * 脚本的写法：
+ * 脚本的写法（推荐写成规则表，见 rules.ts；规则表也是一个这样的函数）：
  *   import type { Game } from "../../../src/script/game.js";
  *   export default async function (g: Game) { ... }                 // 没写 steps 的目标
  *   export const steps = { stepId: async (g: Game) => { ... } };    // 分步目标：每一步一个函数
@@ -148,6 +148,10 @@ export class Game {
   private stillSince = 0;
   /** 脚本自己的计数（g.count("建造")），给日志和脚本判断用 */
   readonly counts = new Map<string, number>();
+  /** 规则表（rules.ts）：正在做的规则，点击的步骤记下它 */
+  rule: string | null = null;
+  /** 规则表：每条规则用了几次（含认不出画面的次数） */
+  readonly ruleHits = new Map<string, number>();
 
   constructor(private readonly host: Host) {}
 
@@ -196,7 +200,7 @@ export class Game {
     const { x, y, info } = pointOf(t);
     const s = this.host.scale;
     const action: Action = { type: "click", x: Math.round(x / s), y: Math.round(y / s) };
-    const { diff } = await this.host.act(action, label, info);
+    const { diff } = await this.host.act(action, label, this.withRule(info));
     this.afterAction(label, diff);
     if ((this.noChange.get(label) ?? 0) >= MAX_NO_CHANGE) {
       this.noChange.set(label, 0);
@@ -210,7 +214,7 @@ export class Game {
     this.check();
     const s = this.host.scale;
     const r = (v: number) => Math.round(v / s);
-    const { diff } = await this.host.act({ type: "drag", x: r(from.x), y: r(from.y), toX: r(to.x), toY: r(to.y) }, label, { from, to });
+    const { diff } = await this.host.act({ type: "drag", x: r(from.x), y: r(from.y), toX: r(to.x), toY: r(to.y) }, label, this.withRule({ from, to }));
     this.afterAction(label, diff);
     return diff;
   }
@@ -283,6 +287,16 @@ export class Game {
 
   log(text: string): void {
     this.host.log(text);
+  }
+
+  /** 规则表用：记下要做哪条规则 */
+  hitRule(name: string): void {
+    this.rule = name;
+    this.ruleHits.set(name, (this.ruleHits.get(name) ?? 0) + 1);
+  }
+
+  private withRule(info: object): object {
+    return this.rule ? { ...info, rule: this.rule } : info;
   }
 }
 

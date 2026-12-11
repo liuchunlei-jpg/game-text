@@ -52,6 +52,7 @@ import { StuckDetector, type StuckSign } from "./stuck.js";
 import { goalKnowledgeDir, knowledgeDir, ROOT_DIR, runsDir } from "./paths.js";
 import { Game, ScriptStop, type Host, type ScriptFn } from "./script/game.js";
 import { loadScript } from "./script/load.js";
+import { formatRuleHits } from "./script/rules.js";
 import { Templates, templatesDir } from "./script/templates.js";
 
 try {
@@ -296,6 +297,8 @@ async function main() {
   let scriptSteps = 0;
   /** 每一步的游戏脚本跑过了没有、怎么结束的（第几步 → 结束原因） */
   const scriptEnd = new Map<number, string>();
+  /** 规则表脚本：每一步里每条规则用了几次 */
+  const scriptRules = new Map<number, Record<string, number>>();
   /** 回放：为了等下一步，已经等了多久；等满了就交给 AI，直到画面再次对上脚本 */
   let replayWaitMs = 0;
   let replayGaveUp = false;
@@ -714,8 +717,9 @@ async function main() {
     const i = config.stepIndex;
     scriptEnd.set(i, "还在跑");
     console.log(`    【脚本】开始${multi ? stepTag() : ""}：按游戏脚本走，认不出的画面才问 AI`);
+    const g = new Game(host!);
     try {
-      await fn(new Game(host!));
+      await fn(g);
       scriptEnd.set(i, "走完了，成功条件还没满足");
     } catch (err) {
       if (err instanceof ScriptStop) scriptEnd.set(i, `停下：${err.reason}`);
@@ -725,6 +729,10 @@ async function main() {
       }
     }
     console.log(`    【脚本】${scriptEnd.get(i)}`);
+    if (g.ruleHits.size) {
+      scriptRules.set(i, Object.fromEntries(g.ruleHits));
+      console.log(`    【脚本】规则用了几次：${formatRuleHits(g.ruleHits)}`);
+    }
     frame = await waitStable(page);
   };
 
@@ -1074,8 +1082,8 @@ async function main() {
           })),
         }
       : null,
-    /** 游戏脚本：每一步怎么结束的（第几步从 0 起） */
-    script: scripts ? { steps: [...scriptEnd].map(([i, end]) => ({ goalStep: config.steps[i].id, end })) } : null,
+    /** 游戏脚本：每一步怎么结束的、规则表每条规则用了几次（第几步从 0 起） */
+    script: scripts ? { steps: [...scriptEnd].map(([i, end]) => ({ goalStep: config.steps[i].id, end, rules: scriptRules.get(i) ?? null })) } : null,
     /** 引导标识：点了几次、中途停用的（连续点了没反应） */
     guides: guides ? { clicks: guides.clicks, off: [...guides.off] } : null,
     /** 每一步的结果（没写 steps 的目标只有一步） */
