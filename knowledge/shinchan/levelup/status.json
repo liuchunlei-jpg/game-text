@@ -1,17 +1,17 @@
 {
   "appId": "shinchan",
   "goalId": "levelup",
-  "train": "runs/shinchan/levelup/train/20261210-175232",
+  "train": "runs/shinchan/levelup/train/20261211-105019",
   "round": 1,
-  "final": false,
-  "builtAt": "2026-12-10T10:01:59.151Z",
-  "knowledge": "20261210-181808",
+  "final": true,
+  "builtAt": "2026-12-11T02:55:19.859Z",
+  "knowledge": "20261211-105518",
   "steps": {
     "levelup": {
-      "state": "learning",
-      "note": "练习 2 局：走到 2，成功 2，调用 AI 2",
-      "rounds": 2,
-      "ai": 21
+      "state": "needs-ai",
+      "note": "练习 2 局：走到 2，成功 2，调用 AI 2：都成功，但离不开 AI",
+      "rounds": 3,
+      "ai": 5.5
     }
   },
   "history": [
@@ -29,6 +29,14 @@
       "round": 1,
       "ai": {
         "levelup": 21
+      }
+    },
+    {
+      "at": "2026-12-11T02:55:19.859Z",
+      "train": "runs/shinchan/levelup/train/20261211-105019",
+      "round": 1,
+      "ai": {
+        "levelup": 5.5
       }
     }
   ]
