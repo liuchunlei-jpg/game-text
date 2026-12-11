@@ -64,10 +64,14 @@ async function biggestCanvas(page: Page): Promise<Canvas | null> {
   return best;
 }
 
-/** 绘制尺寸宽明显大于高是横屏，反过来是竖屏；接近正方形判断不了 */
+/**
+ * 绘制尺寸宽明显大于高是横屏，反过来是竖屏；接近正方形判断不了。
+ * 绘制尺寸还是 HTML 默认的 300×150（游戏还没设置，hotd 加载到一半就是这样）时看不出什么，改看页面上的大小。
+ */
 function orientationOf(c: Canvas): Orientation | null {
-  if (c.w > c.h * 1.1) return "landscape";
-  if (c.h > c.w * 1.1) return "portrait";
+  const [w, h] = c.w === 300 && c.h === 150 ? [c.cssW, c.cssH] : [c.w, c.h];
+  if (w > h * 1.1) return "landscape";
+  if (h > w * 1.1) return "portrait";
   return null;
 }
 
@@ -86,6 +90,8 @@ async function probe(game: Game): Promise<Probe> {
     }
     // 画布出现后多等一会儿，截图里才有游戏画面（不是黑屏、加载条）
     await g.page.waitForTimeout(10_000);
+    // 再量一次：游戏加载完常常才设置画布的绘制尺寸
+    canvas = (await biggestCanvas(g.page)) ?? canvas;
     const frameTitles = (
       await Promise.all(g.page.frames().map((f) => f.evaluate(() => document.title).catch(() => "")))
     ).filter((t) => t && t !== ".");
