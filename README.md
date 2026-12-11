@@ -90,6 +90,7 @@ npm run g -- learn foo levelup              # 3. 从演示学习：补标注、�
 npm run g -- train foo levelup              # 4. 训练一轮：练习（开着回放）→ 提炼，给出调用 AI 的变化和下一步建议（练几轮由人决定）
 npm run g -- play foo levelup               # 5. 拿知识跑一局，人看着验证；上线后反复跑就是线上回归
 npm run g -- play foo levelup --runs 3 --publish   # 上线验证：结果写进 knowledge/…/verify.json
+npm run g -- play foo levelup --runs 4 --parallel 2 --no-guides   # 对比：同时跑 2 局，不认引导手指
 npm run g -- knowledge foo                  # 不跑局，重新生成知识（不属于某一步）
 npm run g -- check                          # 检查所有游戏的配置（不属于某一步）
 ```
@@ -205,7 +206,7 @@ npx tsx src/train/verify.ts --report <目录>      # 只重新生成 play / 验�
 3. 打印和当前版本的差异，写入 `knowledge/<appId>/`（共用部分、`manifest.json` 记版本号、每个目标和每个 step 的来源局）
 4. 回放脚本：每个目标按 step 切段，每段把这一步成功了的局对齐成固定步骤和画面规则，写到各目标的 `replay.json`。
    一局的动作序列是回放做的步加上 AI（或人）补的步：回放接不住、AI 补上的动作，过半数局都有就成了脚本里新的一步；回放做了、多数局里不再出现的步会掉出脚本。
-   每一步只用最近一次有成功局的那次训练的局（加人类演示），旧训练的局可能是游戏更新前的；一局都没有的步骤沿用旧脚本里的那一段。
+   每一步只用最近一次有成功局的那次训练的局、这次训练之后 `play` 跑的局（加人类演示），旧训练的局可能是游戏更新前的；一局都没有的步骤沿用旧脚本里的那一段。
    画面规则还参考正式运行、验证的局里 **AI 做的步**（最近一次训练以后的）：回放接不住、每局都要问 AI 的画面
    （位置不固定的弹窗、对话框），AI 每局都这么处理，就学成规则，下次不用再问
 5. 引导标识：AI 每步决策里会框出画面上的引导标识（`guide` 字段：手指、波纹圈……的外框）。程序按框用 OpenCV GrabCut 抠出标识，

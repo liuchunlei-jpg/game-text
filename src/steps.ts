@@ -79,7 +79,7 @@ export const STEPS: Step[] = [
   {
     doc: 5,
     name: "拿知识跑",
-    command: { name: "play", usage: "<app> <goal> [--runs 1] [--publish]", run: ["src/train/verify.ts"] },
+    command: { name: "play", usage: "<app> <goal> [--runs 1] [--parallel 1] [--publish] [--no-guides]", run: ["src/train/verify.ts"] },
     note:
       "用现有知识跑 N 局（有回放脚本就回放，对不上才问 AI），出汇总报告，人看着验证。上线前 --runs 3 --publish：结果写进 knowledge/…/verify.json 作为上线证据；" +
       "上线后反复 play 就是线上回归（只留记录）",

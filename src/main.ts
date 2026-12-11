@@ -36,7 +36,7 @@ import { loadConfig, stepConfig } from "./config.js";
 import { drawDecision, frameDiff, waitStable, type Frame } from "./frames.js";
 import { checkAction, type Verdict } from "./guard.js";
 import { Guides } from "./guide.js";
-import { dhash } from "./hash.js";
+import { dhash, hamming } from "./hash.js";
 import type { RepeatResult } from "./macro.js";
 import { Knowledge, type Match } from "./memory/knowledge.js";
 import { RunMemory, type StepRecord } from "./memory/run.js";
@@ -68,6 +68,12 @@ const REPLAY_WAIT_MS = 15_000;
 const REPLAY_RULE_WAIT_MS = 60_000;
 /** 回放等待时画面连续这么久没变化（游戏在等玩家操作，不是在播动画、打仗），不再等，交给 AI。第一步之前不算（加载、漫画） */
 const REPLAY_STILL_MS = 8_000;
+/**
+ * 回放等待时，画面的指纹和静止起点相差不超过它，像素再怎么变也算"没动"：原地循环的动画（飘着的烟雾、角色呼吸）像素一直在变，
+ * 但画面结构不变，游戏其实在等操作。shinchan 实测：点了没反应、马上重试的同一画面指纹差 0～15（烟雾、打字），
+ * 翻开盲盒、对话换一句 23 以上，切画面 56 以上。没有这一条时，恶作剧房间的烟雾让每局都白等满 60 秒
+ */
+const STILL_HASH_DIST = 16;
 /** 回放等待时多久看一次画面 */
 const REPLAY_POLL_MS = 1000;
 /** 一段回放走完、成功条件还没满足时，先等上报这么久再交给 AI：平台上报常比画面晚几秒到 */
@@ -638,6 +644,7 @@ async function main() {
         let found = false;
         // 画面静止的起点：和它比变化不到 NO_CHANGE 算没动
         let still = frame;
+        let stillHash = hash;
         let stillSince = t0;
         let idle = false;
         while (replayWaitMs + (Date.now() - t0) < budget && !stopNow()) {
@@ -648,8 +655,9 @@ async function main() {
             found = true;
             break;
           }
-          if ((await frameDiff(still, cur)) >= NO_CHANGE) {
+          if ((await frameDiff(still, cur)) >= NO_CHANGE && hamming(h, stillHash) > STILL_HASH_DIST) {
             still = cur;
+            stillHash = h;
             stillSince = Date.now();
           } else if (replayer.pos > 0 && Date.now() - stillSince >= REPLAY_STILL_MS) {
             idle = true;

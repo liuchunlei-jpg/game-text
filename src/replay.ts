@@ -393,11 +393,14 @@ function findLocalRules(slots: Slot[], kept: boolean[], frames: RunFrames[]): Lo
     const [lo, hi] = [g[0], g.at(-1)!];
     const acts = g.map(act);
     const isA = (a: Action) => acts.some((b) => sameAction(a, b));
+    // 这一段里的这个动作：位置一样，画面也要像骨架里的那几步（同一个位置的建造卡片对齐时可能落进这一段，不算）
+    const ghs = g.flatMap(hs);
+    const mine = (it: RunStep) => isA(it.action) && Math.min(...it.hashes.map((h) => minDist(h, ghs))) <= ALIGN_DIST;
     const inWin: RunStep[] = [];
     let extra = false;
     for (let i = lo; i <= hi; i++) {
       for (const it of slots[i].items) {
-        if (!isA(it.action)) continue;
+        if (!mine(it)) continue;
         inWin.push(it);
         if (!kept[i]) extra = true;
       }
@@ -411,7 +414,8 @@ function findLocalRules(slots: Slot[], kept: boolean[], frames: RunFrames[]): Lo
     // 这一段里做别的事的帧：每局从这段里自己的第一步，到这段后面的第一步之前。
     // 只算真做了别的动作、而且离得远的：点同一个大按钮的另一处（GO 的上半部）不算别的事；
     // 没做动作的帧（等演出播完、加载）也不算，这一段里本来就在反复操作，演出中多点一下最多被忽略，连续几次没反应规则会停用
-    const other = (a: Action | null) => !!a && !acts.some((b) => a.type === b.type && near(a, b, 2 * SAME_POS));
+    // 同一个位置的单击、连点、长按算同一件事（AI 有时用连点按 GO）
+    const other = (a: Action | null) => !!a && !(RULE_TYPES.has(a.type) && acts.some((b) => near(a, b, 2 * SAME_POS)));
     const others: string[] = [];
     for (const [k, fs] of frames.entries()) {
       const mine = slots.flatMap((s, i) => s.items.filter((x) => x.run === k).map((x) => ({ i, n: x.n })));
@@ -423,7 +427,7 @@ function findLocalRules(slots: Slot[], kept: boolean[], frames: RunFrames[]): Lo
     const t = ruleThreshold(`段内规则 ${what}`, inWin.flatMap((x) => x.hashes), others, RULE_MARGIN_LOCAL);
     if (!t) continue;
     const drop = new Set<number>();
-    for (let i = lo; i <= hi; i++) if (slots[i].items.some((x) => isA(x.action))) drop.add(i);
+    for (let i = lo; i <= hi; i++) if (slots[i].items.some(mine)) drop.add(i);
     const rep = mergeActions(inWin.map((x) => x.action));
     const target = (inWin.find((x) => x.screen) ?? inWin[0]).target;
     out.push({

@@ -564,6 +564,9 @@ async function main() {
       publish: { type: "boolean", default: false },
       "max-steps": { type: "string" },
       "max-cost": { type: "string" },
+      // 对比用：不认引导标识（手指图标），原样传给每一局
+      "no-guides": { type: "boolean", default: false },
+      parallel: { type: "string", default: "1" },
       report: { type: "string" },
     },
   });
@@ -576,9 +579,10 @@ async function main() {
   }
   const [appId, goalId] = positionals;
   const n = Number(values.runs);
-  if (!appId || !goalId || !Number.isInteger(n) || n < 1) {
+  const parallel = Number(values.parallel);
+  if (!appId || !goalId || !Number.isInteger(n) || n < 1 || !Number.isInteger(parallel) || parallel < 1) {
     console.error(
-      "用法：npm run g -- play <appId> <goalId> [--runs 1] [--publish] [--max-steps N] [--max-cost USD]\n      npx tsx src/train/verify.ts --report <目录>",
+      "用法：npm run g -- play <appId> <goalId> [--runs 1] [--parallel 1] [--publish] [--max-steps N] [--max-cost USD] [--no-guides]\n      npx tsx src/train/verify.ts --report <目录>",
     );
     process.exit(1);
   }
@@ -589,6 +593,7 @@ async function main() {
   const extra: string[] = [];
   if (values["max-steps"]) extra.push("--max-steps", values["max-steps"]);
   if (values["max-cost"]) extra.push("--max-cost", values["max-cost"]);
+  if (values["no-guides"]) extra.push("--no-guides");
 
   let stop = false;
   process.on("SIGINT", () => {
@@ -596,7 +601,7 @@ async function main() {
     stop = true;
     console.log("\n收到 Ctrl+C：这一局收尾后不再跑后面的局（再按一次立即退出）");
   });
-  const v = await playBatch(appId, goalId, dir, n, purpose, extra, () => stop);
+  const v = await playBatch(appId, goalId, dir, n, purpose, extra, () => stop, undefined, parallel);
   if (!v) {
     console.error(`没有跑出任何一局：${dir}`);
     process.exit(1);

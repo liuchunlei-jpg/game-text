@@ -5,7 +5,7 @@
  *   2. 汇总：用**所有目标**局里成功的步骤 → 界面库、跳转图、经验（游戏本身的知识，各目标共用）
  *   3. 打印和当前版本的差异，写到 knowledge/<appId>/
  *   4. 回放脚本：每个目标按 step 切段，每段把这一步成功、而且没走回放的局对齐成固定步骤
- *      → knowledge/<appId>/<goalId>/replay.json。每一步只用最近一次学到它的训练（加人类演示）；一局都没有的步骤沿用旧脚本里的那一段
+ *      → knowledge/<appId>/<goalId>/replay.json。每一步只用最近一次学到它的训练和它之后 play 的局（加人类演示）；一局都没有的步骤沿用旧脚本里的那一段
  *
  * 全程不调用 AI。合并重复经验、通关路线（knowledge/<appId>/<goalId>/route.json）、hints 和上限的修改，由人看训练报告后
  * 在 Claude Code 里让 Claude 读局来整理；这里原样保留 route.json，不生成也不删除。
@@ -150,11 +150,11 @@ const canonOf = (k: Knowledge): Canon => (name) => k.byName(name)?.name ?? name;
 
 /** 每个有成功步骤的目标生成回放脚本（按 step 切段）；canon 把各局的界面名换成规范名，画面规则才能跨局凑到一起 */
 async function writeReplays(appId: string, useful: RunInfo[], canon: Canon): Promise<void> {
-  console.log("\n回放脚本（每段用这一步成功了的局对齐：回放做的步和 AI 补的步合起来，过半数局都有的步骤才保留；画面规则还参考正式运行的局里 AI 做的步）：");
+  console.log("\n回放脚本（每段用这一步成功了的局对齐：人类演示、最近一次训练和它之后 play 的局，回放做的步和 AI 补的步合起来，过半数局都有的步骤才保留；画面规则还参考正式运行的局里 AI 做的步）：");
   for (const goal of new Set(useful.map((r) => r.goal))) {
     const runs = useful.filter((x) => x.goal === goal);
     const stepIds = runs[0].stepIds;
-    // 每一步只用最近一次有成功局的训练（加上人类演示）：旧训练的局可能是游戏更新前的。
+    // 每一步只用最近一次有成功局的训练、它之后 play 的局（加上人类演示）：旧训练的局可能是游戏更新前的。
     // 练习局开着回放，回放做的步也算进动作序列，所以每次训练的局都是完整的，脚本跟着最新的局走
     const latest = new Map<string, string | undefined>();
     for (const id of stepIds) latest.set(id, runs.filter((x) => x.train && x.okSteps.has(id)).map((x) => x.train!).sort().at(-1));
@@ -167,6 +167,9 @@ async function writeReplays(appId: string, useful: RunInfo[], canon: Canon): Pro
       // 旧训练的局：只用 AI 做的步学规则（最近一次训练开始以后的才算）
       return { dir: x.dir, okSteps, ruleSteps: x.train === null ? new Set<string>() : ruleOnly(x, okSteps) };
     });
+    // play 的局（最近一次训练开始以后的）：也是开着当前回放脚本跑的完整局，和最近一次训练的练习局一样拿来对齐固定步骤
+    const plays = (await playRuns(appId, goal, stepIds)).map((x) => ({ x, ok: new Set([...x.okSteps].filter((id) => fresh(x, id))) }));
+    for (const { x, ok } of plays) if (ok.size) inputs.push({ dir: x.dir, okSteps: ok });
     const sessions = await sessionRuns(appId, goal, stepIds);
     for (const x of sessions) inputs.push({ dir: x.dir, okSteps: new Set(), ruleSteps: ruleOnly(x, new Set()) });
     const r = await buildReplay(goal, stepIds, inputs, canon);
@@ -222,6 +225,19 @@ async function guideDirs(appId: string, game: Game, all: RunInfo[]): Promise<str
   const dirs = all.map((r) => r.dir);
   for (const goal of Object.keys(game.goals)) dirs.push(...(await sessionDirs(appId, goal)));
   return dirs;
+}
+
+/** play 跑的局（play/<时间>/<时间>-run）里有成功步骤的 */
+async function playRuns(appId: string, goal: string, stepIds: string[]): Promise<RunInfo[]> {
+  const dir = runsDir(appId, goal, "play");
+  const out: RunInfo[] = [];
+  for (const b of (await readdir(dir).catch(() => [] as string[])).sort()) {
+    for (const d of await runDirs(join(dir, b))) {
+      const x = await runInfo(goal, stepIds, d, null);
+      if (x.okSteps.size) out.push(x);
+    }
+  }
+  return out;
 }
 
 /** 正式运行、单独跑的验证里有成功步骤的：只拿来学画面规则 */
