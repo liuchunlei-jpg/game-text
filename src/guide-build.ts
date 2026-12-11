@@ -184,7 +184,11 @@ function cutout(cv: CV, frame: Mat, box: GuideBox, png: string): Icon | null {
     const cx = Math.max(0, x - m);
     const cy = Math.max(0, y - m);
     const ctxRect = new cv.Rect(cx, cy, Math.min(W, x + w + m) - cx, Math.min(H, y + h + m) - cy);
-    const ctx = frame.roi(ctxRect).clone();
+    // 要 copyTo：这个 opencv.js 的 roi().clone() 不复制数据（还指着原图），原图 delete 后就是垃圾
+    const ctxRoi = frame.roi(ctxRect);
+    const ctx = new cv.Mat();
+    ctxRoi.copyTo(ctx);
+    ctxRoi.delete();
     return { kind: box.kind, ...t, w, h, rgba, x, y, png, ctx, ctxX: cx, ctxY: cy };
   } finally {
     region.delete();
