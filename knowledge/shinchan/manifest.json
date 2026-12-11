@@ -1,12 +1,12 @@
 {
  "appId": "shinchan",
- "version": "20261210-174304",
- "builtAt": "2026-12-10T09:30:28.292Z",
- "curatedBy": "deepseek-flash",
+ "version": "20261210-181808",
+ "builtAt": "2026-12-10T10:18:08.000Z",
+ "curatedBy": "manual",
  "counts": {
-  "screens": 32,
-  "transitions": 63,
-  "facts": 27,
+  "screens": 49,
+  "transitions": 76,
+  "facts": 45,
   "routes": 1
  },
  "goals": {
@@ -15,18 +15,21 @@
     "demos/20261210-130944-run",
     "train/20261210-165538/round-1/explore/20261210-165539-run",
     "train/20261210-171614/round-1/practice/20261210-171615-run",
-    "train/20261210-171614/round-1/practice/20261210-172214-run"
+    "train/20261210-171614/round-1/practice/20261210-172214-run",
+    "train/20261210-175232/round-1/practice/20261210-175232-1-run",
+    "train/20261210-175232/round-1/practice/20261210-175237-2-run"
    ],
    "steps": {
     "levelup": [
      "demos/20261210-130944-run",
      "train/20261210-165538/round-1/explore/20261210-165539-run",
      "train/20261210-171614/round-1/practice/20261210-171615-run",
-     "train/20261210-171614/round-1/practice/20261210-172214-run"
+     "train/20261210-171614/round-1/practice/20261210-172214-run",
+     "train/20261210-175232/round-1/practice/20261210-175232-1-run",
+     "train/20261210-175232/round-1/practice/20261210-175237-2-run"
     ]
    },
    "route": true
   }
- },
- "replayBuiltAt": "2026-12-10T09:43:04.356Z"
+ }
 }
