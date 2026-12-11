@@ -1,0 +1,110 @@
+{
+ "screenWidth": 750,
+ "templates": [
+  {
+   "name": "dialog-next",
+   "file": "dialog-next.png",
+   "threshold": 20,
+   "note": "战斗中对话气泡右下角的 ▼",
+   "source": {
+    "png": "runs/hotd/levelup/demos/20261211-140412-run/0003.png",
+    "box": [
+     472,
+     672,
+     32,
+     22
+    ]
+   }
+  },
+  {
+   "name": "skill-select",
+   "file": "skill-select.png",
+   "threshold": 20,
+   "note": "「スキル選択」标题（三选一卡片）",
+   "source": {
+    "png": "runs/hotd/levelup/demos/20261211-140412-run/0004.png",
+    "box": [
+     290,
+     188,
+     170,
+     40
+    ]
+   }
+  },
+  {
+   "name": "pause",
+   "file": "pause.png",
+   "threshold": 20,
+   "note": "战斗中左上角的 ⏸",
+   "source": {
+    "png": "runs/hotd/levelup/demos/20261211-140412-run/0007.png",
+    "box": [
+     30,
+     36,
+     30,
+     30
+    ]
+   }
+  },
+  {
+   "name": "end-battle",
+   "file": "end-battle.png",
+   "threshold": 20,
+   "note": "一時停止中 面板左下「戦闘終了」",
+   "source": {
+    "png": "runs/hotd/levelup/demos/20261211-140412-run/0020.png",
+    "box": [
+     140,
+     1130,
+     150,
+     44
+    ]
+   }
+  },
+  {
+   "name": "pause-dim",
+   "file": "pause-dim.png",
+   "threshold": 20,
+   "note": "战斗中出对话时变暗的 ⏸（气泡位置不固定，▼ 可能在画面外）",
+   "source": {
+    "png": "runs/hotd/levelup/demos/20261211-140412-run/0002.png",
+    "box": [
+     30,
+     36,
+     30,
+     30
+    ]
+   }
+  },
+  {
+   "name": "loading",
+   "file": "loading.png",
+   "threshold": 20,
+   "note": "加载画面的 HIGH SCHOOL logo",
+   "source": {
+    "png": "runs/hotd/levelup/play/20261211-141018/20261211-141023-2-run/0001.png",
+    "box": [
+     100,
+     1066,
+     240,
+     44
+    ]
+   }
+  },
+  {
+   "name": "close-story",
+   "file": "close-story.png",
+   "threshold": 35,
+   "note": "开场故事信笺底部「閉じる」（淡入时差得多，阈值放宽）",
+   "source": {
+    "png": "runs/hotd/levelup/demos/20261211-140412-run/0001.png",
+    "box": [
+     330,
+     1128,
+     120,
+     34
+    ]
+   }
+  }
+ ]
+}

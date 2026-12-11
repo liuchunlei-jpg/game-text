@@ -1,0 +1,24 @@
+{
+ "appId": "hotd",
+ "version": "20261211-140852",
+ "builtAt": "2026-12-11T06:08:52.281Z",
+ "counts": {
+  "screens": 5,
+  "transitions": 13,
+  "facts": 15,
+  "routes": 0
+ },
+ "goals": {
+  "levelup": {
+   "sources": [
+    "demos/20261211-140412-run"
+   ],
+   "steps": {
+    "levelup": [
+     "demos/20261211-140412-run"
+    ]
+   },
+   "route": false
+  }
+ }
+}

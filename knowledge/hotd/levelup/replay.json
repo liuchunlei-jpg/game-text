@@ -1,0 +1,263 @@
+{
+ "goal": "levelup",
+ "builtAt": "2026-12-11T06:08:52.497Z",
+ "segments": [
+  {
+   "goalStep": "levelup",
+   "sources": [
+    "20261211-140412-run"
+   ],
+   "steps": [
+    {
+     "screen": "关卡开场剧情信笺",
+     "target": "信笺下方的「閉じる」按钮",
+     "action": {
+      "type": "click",
+      "x": 194,
+      "y": 580
+     },
+     "hashes": [
+      "3e487d80eda0cee2c8f8cfd8eb38f7a9efb8abe0e7a0a770b548f80cc6c2ccc2"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗中剧情对话",
+     "target": "角色台词对话框（みんなを守るために…）",
+     "action": {
+      "type": "click",
+      "x": 310,
+      "y": 330
+     },
+     "hashes": [
+      "7e445e40df00df00ef06ee06267637f63fc94e016f05b724b058b2e2e4c2ccc2"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗中剧情对话",
+     "target": "战斗中角色对话框（宫本丽台词）",
+     "action": {
+      "type": "click",
+      "x": 213,
+      "y": 327
+     },
+     "hashes": [
+      "7e445e40df00ff00ff12fe59c1cb89c2b71d7f397604b720cc58a6e2e4c2ccc2",
+      "7d405e44fe80de82cf39d598d292ca59e71c9692b690312dc848a4e2e692ce92"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "中间的技能卡「鞠川静香」(NEW，召唤ハンヴィー)",
+     "action": {
+      "type": "click",
+      "x": 226,
+      "y": 284
+     },
+     "hashes": [
+      "3cc05e40ff80da10ce79f618d292ce59a71c9692b690318dcc48a4e2e692c692"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "中间的技能卡「高城沙耶」（NEW，发射榴弹）",
+     "action": {
+      "type": "click",
+      "x": 188,
+      "y": 303
+     },
+     "hashes": [
+      "17485740fe84cc98cf39d33ad2dace31b7149696b6103123ca4ca6ece692c692"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗",
+     "target": "左上角暂停按钮",
+     "action": {
+      "type": "click",
+      "x": 22,
+      "y": 27
+     },
+     "hashes": [
+      "1b485d48de00ff00fcc6fe46fe40fc01b609fe017705b782cc4cc6e4a692f692"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-一時停止中-ダメージ統計",
+     "target": "暂停面板右上角的关闭按钮（红色准星图标）",
+     "action": {
+      "type": "click",
+      "x": 348,
+      "y": 135
+     },
+     "hashes": [
+      "5b485b08ff148a02ee21affaaa12a812a482a2128802a042c6acf0e0e6d2f692"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "中间的技能卡「衝撃強化」",
+     "action": {
+      "type": "click",
+      "x": 183,
+      "y": 296
+     },
+     "hashes": [
+      "7d405e00fe84de10cf39d61ad25ace31b79c9696a6143123cc4cc6e4a692f692"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "中间的技能卡「徹甲弾連射」（徹甲弾連射数+1、ダメージ-20%）",
+     "action": {
+      "type": "click",
+      "x": 201,
+      "y": 407
+     },
+     "hashes": [
+      "314c594cff94ce18cc79d2bad3dace31b79c9696a6143129ca4cc4e4a692f692"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "スキル選択中左侧技能卡「爆発弾」",
+     "action": {
+      "type": "click",
+      "x": 67,
+      "y": 301
+     },
+     "hashes": [
+      "3c8c5cc0fe80db88cf19f61ed29ace39e71c9696b6103123cc8cc4e4a692f692"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗",
+     "target": "右上角的倍速按钮「x1.5」",
+     "action": {
+      "type": "click",
+      "x": 349,
+      "y": 26
+     },
+     "hashes": [
+      "17c4578cdb0cf98bf9cefa46fe40fc01f6097a017e05b702cc6cc6eca6d2f692"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "技能卡「高圧バレル」",
+     "action": {
+      "type": "click",
+      "x": 196,
+      "y": 385
+     },
+     "hashes": [
+      "57c05780db84de1bcc79fabad3dac631a7149692b6943121ce48c6eca692f692"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "スキル選択中间的卡片「ネイルガン強化」（ネイルガンダメージ+80%）",
+     "action": {
+      "type": "click",
+      "x": 181,
+      "y": 264
+     },
+     "hashes": [
+      "06185e30de84c6cacb19d19ed29ace39b79c9696a6103121cc48c4eca692f692"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "スキル選択弹窗左侧卡片「ハンヴィー強化」",
+     "action": {
+      "type": "click",
+      "x": 75,
+      "y": 279
+     },
+     "hashes": [
+      "3cc84e38fe84ca26cf39d71cd29ece39b79c9692b610312bcc4cc6e4a692f692"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗",
+     "target": "左上角暂停按钮",
+     "action": {
+      "type": "click",
+      "x": 22,
+      "y": 27
+     },
+     "hashes": [
+      "340c5c2cd8a8ef90ca1eee3ede38ee0dbe0976017605b702cc4cc6eca6d2f692"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-一時停止中-ダメージ統計",
+     "target": "暂停面板右上角的关闭按钮（红色X）",
+     "action": {
+      "type": "click",
+      "x": 348,
+      "y": 136
+     },
+     "hashes": [
+      "34045c2cdb0c8e02ee21affaa312a882a002b902a802a042c6acf0e0e6d2f692"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-スキル選択",
+     "target": "第三张技能卡「徹甲弾強化」（徹甲弾ダメージ+60%）",
+     "action": {
+      "type": "click",
+      "x": 292,
+      "y": 277
+     },
+     "hashes": [
+      "178c5978de8cde74ce72d656d25ece39979c9696b6903301cc48c6eca692f692"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗",
+     "target": "左上角红色暂停按钮",
+     "action": {
+      "type": "click",
+      "x": 21,
+      "y": 25
+     },
+     "hashes": [
+      "33185388d38cc98ccd86fe06fe48ae05b601fe017705b702cc6cc6eca6d2f692"
+     ],
+     "support": 1
+    },
+    {
+     "screen": "战斗-一時停止中-ダメージ統計",
+     "target": "「戦闘終了」按钮",
+     "action": {
+      "type": "click",
+      "x": 91,
+      "y": 574
+     },
+     "hashes": [
+      "73185788d30c8b02ee21affaa392a842a402b902a802a042c6acf0e0e6d2b692"
+     ],
+     "support": 1
+    }
+   ],
+   "rules": []
+  }
+ ]
+}

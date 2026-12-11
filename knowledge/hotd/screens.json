@@ -1,0 +1,77 @@
+[
+ {
+  "name": "关卡开场剧情信笺",
+  "type": "story",
+  "aliases": [],
+  "hashes": [
+   "3e487d80eda0cee2c8f8cfd8eb38f7a9efb8abe0e7a0a770b548f80cc6c2ccc2"
+  ],
+  "seen": 1,
+  "actions": {
+   "click": 1
+  }
+ },
+ {
+  "name": "战斗中剧情对话",
+  "type": "story",
+  "aliases": [],
+  "hashes": [
+   "7e445e40df00df00ef06ee06267637f63fc94e016f05b724b058b2e2e4c2ccc2",
+   "7e445e40df00ff00ff12fe59c1cb89c2b71d7f397604b720cc58a6e2e4c2ccc2"
+  ],
+  "seen": 2,
+  "actions": {
+   "click": 2
+  }
+ },
+ {
+  "name": "战斗-スキル選択",
+  "type": "battle",
+  "aliases": [],
+  "hashes": [
+   "7d405e44fe80de82cf39d598d292ca59e71c9692b690312dc848a4e2e692ce92",
+   "3cc05e40ff80da10ce79f618d292ce59a71c9692b690318dcc48a4e2e692c692",
+   "17485740fe84cc98cf39d33ad2dace31b7149696b6103123ca4ca6ece692c692",
+   "7d405e00fe84de10cf39d61ad25ace31b79c9696a6143123cc4cc6e4a692f692",
+   "314c594cff94ce18cc79d2bad3dace31b79c9696a6143129ca4cc4e4a692f692",
+   "3c8c5cc0fe80db88cf19f61ed29ace39e71c9696b6103123cc8cc4e4a692f692",
+   "57c05780db84de1bcc79fabad3dac631a7149692b6943121ce48c6eca692f692",
+   "06185e30de84c6cacb19d19ed29ace39b79c9696a6103121cc48c4eca692f692",
+   "3cc84e38fe84ca26cf39d71cd29ece39b79c9692b610312bcc4cc6e4a692f692",
+   "178c5978de8cde74ce72d656d25ece39979c9696b6903301cc48c6eca692f692"
+  ],
+  "seen": 10,
+  "actions": {
+   "click": 10
+  }
+ },
+ {
+  "name": "战斗",
+  "type": "battle",
+  "aliases": [],
+  "hashes": [
+   "1b485d48de00ff00fcc6fe46fe40fc01b609fe017705b782cc4cc6e4a692f692",
+   "17c4578cdb0cf98bf9cefa46fe40fc01f6097a017e05b702cc6cc6eca6d2f692",
+   "340c5c2cd8a8ef90ca1eee3ede38ee0dbe0976017605b702cc4cc6eca6d2f692",
+   "33185388d38cc98ccd86fe06fe48ae05b601fe017705b702cc6cc6eca6d2f692"
+  ],
+  "seen": 4,
+  "actions": {
+   "click": 4
+  }
+ },
+ {
+  "name": "战斗-一時停止中-ダメージ統計",
+  "type": "popup",
+  "aliases": [],
+  "hashes": [
+   "5b485b08ff148a02ee21affaaa12a812a482a2128802a042c6acf0e0e6d2f692",
+   "34045c2cdb0c8e02ee21affaa312a882a002b902a802a042c6acf0e0e6d2f692",
+   "73185788d30c8b02ee21affaa392a842a402b902a802a042c6acf0e0e6d2b692"
+  ],
+  "seen": 3,
+  "actions": {
+   "click": 3
+  }
+ }
+]
