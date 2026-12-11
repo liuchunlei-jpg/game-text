@@ -18,7 +18,7 @@
       "type": "object",
       "properties": {
         "backend": {
-          "default": "cli",
+          "default": "deepseek",
           "description": "cli：本机 claude -p，走订阅账号；deepseek：DeepSeek API（需要 DEEPSEEK_API_KEY）",
           "type": "string",
           "enum": [
@@ -27,7 +27,7 @@
           ]
         },
         "name": {
-          "default": "claude-opus-5-5",
+          "default": "deepseek-flash",
           "description": "模型名",
           "type": "string"
         },

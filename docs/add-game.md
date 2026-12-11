@@ -22,7 +22,7 @@
 
 - Node.js 22+、本机安装的 Google Chrome、已登录的 Claude Code（`claude` 命令）
 - 复制 `.env.example` 为 `.env`，填写 stg 的 Basic 认证（`G123_BASIC_USER` / `G123_BASIC_PASS`）
-- 默认模型通过 Claude Code 订阅调用；如需 DeepSeek，在 `.env` 配置 `DEEPSEEK_API_KEY`，并在游戏 yaml 设置 `model: { backend: deepseek, name: deepseek-flash }`
+- 跑局的 AI 默认用 DeepSeek（`deepseek-flash`），在 `.env` 配置 `DEEPSEEK_API_KEY`；要用 Claude Code 订阅，在游戏 yaml 设置 `model: { backend: cli, name: claude-opus-5-5 }`
 - `npm install`
 
 ## 1. 新游戏配置
@@ -45,7 +45,6 @@ npm run g -- new foo
 - 已有 `games/foo.yaml` 时不覆盖；要重新生成加 `--force`
 - `--no-probe` 不打开游戏，`--no-research` 不查资料（hints 只有标题）
 - 所有新游戏共用的目标、守卫要改，改 `games/_template.yaml`；只影响以后新建的游戏
-- 要用 DeepSeek 跑局，在生成的 yaml 里加 `model: { backend: deepseek, name: deepseek-flash }`
 
 生成后看一眼：横竖屏对不对（测不出来时会提示确认）；提示里有没有明显不对的。查不到资料的游戏（攻略很少）提示可能是空的，靠演示补。查到的不够、拿不准时可以人工补查，写进 hints.md 并标「（未验证）」。
 

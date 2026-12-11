@@ -72,8 +72,8 @@ const GoalSchema = z
   .refine((g) => !g.steps || new Set(g.steps.map((s) => s.id)).size === g.steps.length, "steps 的 id 不能重复");
 
 const ModelSchema = z.strictObject({
-  backend: z.enum(["cli", "deepseek"]).default("cli").describe("cli：本机 claude -p，走订阅账号；deepseek：DeepSeek API（需要 DEEPSEEK_API_KEY）"),
-  name: z.string().default("claude-opus-5-5").describe("模型名"),
+  backend: z.enum(["cli", "deepseek"]).default("deepseek").describe("cli：本机 claude -p，走订阅账号；deepseek：DeepSeek API（需要 DEEPSEEK_API_KEY）"),
+  name: z.string().default("deepseek-flash").describe("模型名"),
   effort: z.enum(["low", "medium", "high", "xhigh", "max"]).default("low").describe("推理强度"),
 });
 

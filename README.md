@@ -10,7 +10,7 @@
 ## 准备
 
 - Node.js 22+、本机安装的 Google Chrome
-- 已登录的 Claude Code（`claude` 命令）：默认通过 `claude -p` 调用，走订阅额度，不需要 API Key；也可在游戏配置中设 `model.backend: deepseek`，通过 DeepSeek API 调用 `deepseek-flash`（支持截图），需在 `.env` 配置 `DEEPSEEK_API_KEY`
+- 跑局的 AI 默认是 DeepSeek API 的 `deepseek-flash`（支持截图），需在 `.env` 配置 `DEEPSEEK_API_KEY`；也可在游戏配置中设 `model: { backend: cli, name: claude-opus-5-5 }`，通过已登录的 Claude Code（`claude -p`）调用，走订阅额度。新游戏配置查资料（联网）总是走 `claude -p`
 - stg 环境的 Basic 认证：复制 `.env.example` 为 `.env` 并填写（不会被提交）
 
 ```bash
@@ -24,7 +24,7 @@ npm install
 `games/<appId>.yaml`：
 
 - 游戏设置：网址、模型、屏幕方向（`browser.orientation`，默认竖屏；不写视口时竖屏 375×667、横屏 667×375）、付费拦截关键词
-- DeepSeek 示例：`model: { backend: deepseek, name: deepseek-flash }`；DeepSeek 的花费按峰时价格估算
+- 模型默认 `deepseek-flash`（花费按峰时价格估算）；用 Claude：`model: { backend: cli, name: claude-opus-5-5 }`
 - 目标 `goals`：key 是 goalId，每个目标有名字、给 AI 的描述、成功条件、上限；`act: false` 表示不调用 AI，只打开游戏等上报
 - 分步目标：不写 `text` + `success`，改写 `steps`，一局里按顺序做完；每步有 `id`、`name`、`text`、`success`，可选 `act`、自己的 `limits`，以及开始前系统先做的 `start`：`reload`（刷新页面，同一账号再登录）或 `new-account`（关掉浏览器，用全新的浏览器换新号）
 

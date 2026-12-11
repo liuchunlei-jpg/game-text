@@ -2,10 +2,6 @@
 appId: kusuriya
 url: https://h5.stg.g123.jp/game/kusuriya
 
-model:
-  backend: deepseek
-  name: deepseek-flash
-
 browser:
   # 截图放大 2 倍：沿用 arifure、hotd 的经验，引导手指、小字在 1 倍时看不清
   scale: 2
