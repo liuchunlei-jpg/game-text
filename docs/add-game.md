@@ -90,7 +90,7 @@ npm run g -- learn foo levelup
 2. **核对、补充提示**（一次 AI 调用）：看补完标注的时间线，直接改 `games/foo.hints.md`，每处都带依据（演示的帧号）：
    - 第 1 步查来的「（未验证）」提示：演示证实了就去掉标记，加一行 `<!-- 人类演示证实… -->`；明显不符的改成注释停用；演示没涉及的不动
    - 新提示加在对应小节末尾，前面一行写「来源：人类演示…」
-3. **生成知识**：演示补完标注后和 AI 跑的局一样，进界面库、跳转图、经验、通关路线、引导图标、回放脚本（和 `npm run g -- knowledge foo` 一样，但不出配置建议）
+3. **生成知识**：演示补完标注后和 AI 跑的局一样，进界面库、跳转图、经验、引导图标、回放脚本（和 `npm run g -- knowledge foo` 一样）
 
 学过的演示在 `run.json` 里记 `learned`，不重复学；`--force` 从头重来（会再提一遍提示，先 `git checkout games/foo.hints.md` 撤掉上次加的）。
 
@@ -139,17 +139,23 @@ npm run g -- train foo levelup
 - 练习局一局都没走通 → 先看报告里的练习局，AI 卡住的地方补进 hints，再训练
 - 调用 AI 连着两轮没降 → 看练习局里还在问 AI 的帧和回放为什么没接住，人一眼能看懂的补进 hints
 - 还在学 → 再训练一轮
-- 学满 3 轮仍不稳定 → 看报告和 `knowledge/foo/suggestions.md` 补提示，再训练
+- 学满 3 轮仍不稳定 → 看报告，在 Claude Code 里让 Claude 读练习局整理经验、补提示，再训练
 - 每一步都能完成了 → `play` 看一局，上线前 `play --runs 3 --publish`
 
 看 `runs/foo/<goalId>/train/<时间>/report.html`：练习、提炼结果，每一步的状态和每局调用 AI 的次数；练习报告里每一局列出调用了 AI 的帧和原因，都能点进回放。回放脚本走歪了想要全新的样本，加 `--explore 2`：每轮先跑 2 局不回放、每步都问 AI。新游戏第一次训练后，先点开练习局看：AI 卡在哪个界面、有没有反复弹出的界面（战斗中的技能选择）、战斗是自动还是手动、画面上的 Lv 是不是账号等级。
 
-还有没掌握的步骤时，会出配置修改建议（`knowledge/foo/suggested.hints.md`、`suggested.yaml`，理由和依据在 `suggestions.md`），和 `games/` 下的文件 diff，人决定合并哪些；`text`、`success` 不在建议范围内。
+训练的提炼不调用 AI，只汇总界面库、跳转图、经验，生成回放脚本。每次训练完，在 Claude Code 里让 Claude 读这次的练习局来整理：
+
+- 合并重复经验、删掉和时间线矛盾的经验（`knowledge/foo/facts.json`）
+- 写、改通关路线（`knowledge/foo/<goalId>/route.json`；生成知识时原样保留）
+- 补 `games/foo.hints.md`，按成功局的步数、时间改 `limits`；`text`、`success` 不改
+
+人审核 diff 后提交。
 
 - `--fresh`：游戏更新后从头学，不沿用已掌握的步骤，轮数从头算
 - `--rounds N`：连着练 N 轮；`--budget`：这次训练的花费上限（默认 $30）；`--verify N`：练完接着跑 N 局并发布（同 `play --publish`）
 - 长流程（`tracking`）一轮花费更高，可以先 `--budget` 调小
-- 只想调整生成结果、不重跑局：`npm run g -- knowledge foo`（`--replay-only` 只重新生成回放脚本，`--suggest-only` 只重新生成建议）
+- 只想调整生成结果、不重跑局：`npm run g -- knowledge foo`（`--replay-only` 只重新生成回放脚本）
 
 ## 5. 拿知识跑
 

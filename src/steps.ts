@@ -4,7 +4,7 @@
  * 每一步一个子命令（npm run g -- <命令>，见 cli.ts），产出管理页面总览里的几列：
  * 总览的表头按步骤分组，每组下面是这一步产出的列。命令、表头、文档都以这张表为准。
  * 主流程 5 步：new → demo → learn → train（一轮一轮，人决定节奏）→ play（上线前 --publish 留证据，上线后反复跑就是线上回归）。
- * 准备环境、审核配置建议、提交由人做，不在表里（见 docs/add-game.md）。
+ * 准备环境、整理经验和路线（在 Claude Code 里让 Claude 读局）、提交由人做，不在表里（见 docs/add-game.md）。
  */
 
 /** 谁来产出：ai AI 自动；prog 程序自动（不调用 AI）；mix AI 提建议、人审核；human 要人做 */
@@ -67,11 +67,11 @@ export const STEPS: Step[] = [
     doc: 4,
     name: "训练一轮",
     command: { name: "train", usage: "<app> <goal> [--parallel 1] [--fresh]", run: ["src/train/control.ts"] },
-    note: "练习（开着回放，对不上才问 AI，看调用 AI 降了多少）→ 提炼知识，跑一轮就停，给出下一步建议；什么时候再练由人决定。知识在 knowledge/<app>/，提交",
+    note: "练习（开着回放，对不上才问 AI，看调用 AI 降了多少）→ 提炼知识（不调用 AI），跑一轮就停，给出下一步建议；什么时候再练由人决定。之后在 Claude Code 里让 Claude 读练习局整理经验、路线和提示。知识在 knowledge/<app>/，提交",
     columns: [
       { key: "train", name: "训练", who: "ai", src: "runs/<app>/<goal>/train/<时间>/control.json" },
       { key: "memory", name: "界面库/跳转图/经验", who: "ai", src: "knowledge/<app>/ screens · transitions · facts · manifest .json" },
-      { key: "route", name: "通关路线", who: "ai", src: "knowledge/<app>/<goal>/route.json" },
+      { key: "route", name: "通关路线", who: "mix", src: "knowledge/<app>/<goal>/route.json（Claude 读局整理，人审核）" },
       { key: "replay", name: "回放脚本", who: "prog", src: "knowledge/<app>/<goal>/replay.json" },
       { key: "status", name: "步骤标签", who: "prog", src: "knowledge/<app>/<goal>/status.json" },
     ],
@@ -93,7 +93,7 @@ export const STEPS: Step[] = [
 /** 不属于某一步、但常用的命令 */
 export const TOOLS: Command[] = [
   { name: "check", usage: "", run: ["src/check-games.ts"] },
-  { name: "knowledge", usage: "<app> [--replay-only | --suggest-only]", run: ["src/build-knowledge.ts"] },
+  { name: "knowledge", usage: "<app> [--replay-only]", run: ["src/build-knowledge.ts"] },
 ];
 
 export const TOOL_TEXT: Record<string, string> = {

@@ -8,8 +8,8 @@
  *
  * knowledge/<appId>/         程序生成的，提交（小，可以从局重新生成）
  *   manifest.json  screens.json  transitions.json  facts.json
- *   suggestions.md  suggested.yaml  suggested.hints.md
- *   <goalId>/route.json  replay.json  status.json  verify.json
+ *   <goalId>/replay.json  status.json  verify.json
+ *   <goalId>/route.json      通关路线：人维护（让 Claude 读局整理），程序不生成也不删
  *
  * runs/<appId>/new/<时间>/   自动配置（new）的过程记录，不提交：打开游戏的截图、查到的资料
  * runs/<appId>/<goalId>/     原始局，不提交（大）

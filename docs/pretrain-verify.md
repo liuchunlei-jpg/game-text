@@ -79,9 +79,10 @@
 
 ### 3.4 配置修改建议
 
-预训练写出 `knowledge/<appId>/suggested.hints.md`（补提示）和 `suggested.yaml`（改上限等）。都是完整文件，可以直接和 `games/<appId>.hints.md`、`games/<appId>.yaml` 做 diff。每条修改的依据（哪一局、哪一帧）写在预训练报告里。
+> 2026-12-11 起程序不再生成配置建议（原来的 `suggested.hints.md`、`suggested.yaml`、`suggestions.md`），提炼时也不再调用 AI 整理经验、写路线：
+> AI 一次性整理的质量不够（留下互相矛盾的经验、看错引导手指），调用还常超时失败。改成训练后在 Claude Code 里让 Claude 读练习局来做下面这些，人审核后提交。
 
-| 建议 | 来源 |
+| 修改 | 来源 |
 |---|---|
 | 补提示（hints.md） | 卡住后靠某个做法脱困的经验，或者失败局和成功局的差别 |
 | 收紧 `limits` | 练习里这一步实测的最大步数、最长时间 × 1.5 |
@@ -97,9 +98,8 @@
 ```
 knowledge/<appId>/                               提交
   screens.json / transitions.json / facts.json   游戏级知识（和现在一样）
-  suggested.hints.md / suggested.yaml            配置修改建议
   <goalId>/
-    route.json        通关路线
+    route.json        通关路线（人维护：让 Claude 读局整理，程序不生成也不删）
     replay.json       回放脚本，按 step 切段
     status.json       每一步的状态、学了几轮、花费
     pretrain.html     预训练报告：每步状态、配置建议和依据、未掌握步骤的失败原因
@@ -158,7 +158,7 @@ runs/<appId>/<goalId>/train/<时间>/             不提交：一次训练
    - 轮数按整个训练算（`--rounds`，默认 3），不按每一步单独计数：后面的步骤要等前面的掌握了才学得到，单独计数意义不大
    - 判定需要 AI / 未掌握在最后一轮（或预算用完）时做；已经可回放的步骤，自测里走到的局都成功、都没调用 AI 就保持
    - 回放脚本只用这一步**没走回放**的成功局生成（回放的帧没有动作可学），每一步只用最近一次学到它的训练的局（加人类演示）；没有新局的步骤沿用旧脚本
-   - 配置建议只在训练结束、还有没掌握的步骤时生成一次；"需要 AI"写在 `status.json`，没有新增 yaml 字段（原方案的 `replay: false`）
+   - 配置建议、经验整理、通关路线不由程序生成（2026-12-11 去掉），训练后让 Claude 读练习局来做；"需要 AI"写在 `status.json`，没有新增 yaml 字段（原方案的 `replay: false`）
    - 再训练默认沿用上次已掌握的步骤，`--fresh` 从头学
    - 之前的预训练局已迁移到 `train/<首局时间>/round-1/explore/`，`control.json` 里标了 `legacy`
 4. **yaml 建议、"需要 AI"的标签、预训练报告**：`suggested.yaml`、`pretrain.html`，配置里加"需要 AI"字段

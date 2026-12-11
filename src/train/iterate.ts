@@ -31,7 +31,8 @@ export interface RoundRecord {
   explore?: { runs: number; ok: number; costUsd: number; dirs: string[] };
   /** 练习局：passed / total 几局完成（在 round-<n>/practice/ 下，有 summary.json、report.html） */
   practice?: { passed: number; total: number; costUsd: number };
-  distill?: { ok: boolean; version: string | null; costUsd: number };
+  /** costUsd：以前提炼时 AI 整理、配置建议的花费；现在提炼不调用 AI，没有这一项 */
+  distill?: { ok: boolean; version: string | null; costUsd?: number };
   /** 以前的训练：提炼之后的自测局（在 round-<n>/selftest/ 下） */
   selftest?: { passed: number; total: number; costUsd: number };
   /** 练习（以前是自测）里每一步调用 AI 的情况（训练要把它降到 0） */
@@ -150,10 +151,10 @@ export async function runRound(
   await ctx.save();
   if (ctx.halt()) return v;
 
-  // ② 提炼：把这几局（回放的步 + AI 补的步）学进回放脚本和知识（配置建议在整个训练结束时生成，见 control.ts）
+  // ② 提炼（不调用 AI）：把这几局（回放的步 + AI 补的步）学进回放脚本和知识
   console.log(`\n━━ 第 ${rec.n} 轮 · 提炼 ━━`);
-  const d = await distill(ctx.appId, { suggest: false });
-  rec.distill = { ok: d.ok, version: d.version, costUsd: d.costUsd };
-  await ctx.spend(d.costUsd);
+  const d = await distill(ctx.appId);
+  rec.distill = { ok: d.ok, version: d.version };
+  await ctx.save();
   return v;
 }

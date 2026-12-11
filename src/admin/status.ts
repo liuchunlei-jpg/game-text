@@ -159,9 +159,6 @@ export interface GameStatus {
     builtAt: string;
     counts: Record<string, number>;
     goals: string[];
-    hasSuggestions: boolean;
-    /** 建议改好的文件：suggested.hints.md、suggested.yaml（有哪个列哪个） */
-    suggested: string[];
   } | null;
   goals: GoalStatus[];
   stage: { order: number; text: string };
@@ -342,16 +339,6 @@ async function readTrains(appId: string, goalId: string): Promise<TrainInfo[]> {
   return out;
 }
 
-/** 配置建议里有没有实际内容 */
-async function hasSuggestions(dir: string): Promise<boolean> {
-  try {
-    const md = await readFile(join(dir, "suggestions.md"), "utf8");
-    return !md.includes("没有提出修改建议");
-  } catch {
-    return false;
-  }
-}
-
 function item(key: string, name: string, state: State, text: string): CheckItem {
   return { key, name, state, text };
 }
@@ -444,7 +431,7 @@ async function goalStatus(appId: string, game: Game, goalId: string, manifest: J
         ? item("memory", "界面库/跳转图/经验", "warn", "游戏有知识，但这个目标没有参与生成")
         : item("memory", "界面库/跳转图/经验", "todo", "还没生成"),
   );
-  checklist.push(route ? item("route", "通关路线", "ok", `${(route.steps ?? []).length} 段`) : item("route", "通关路线", "todo", "没有 route.json"));
+  checklist.push(route ? item("route", "通关路线", "ok", `${(route.steps ?? []).length} 段`) : item("route", "通关路线", "todo", "没有 route.json（训练后让 Claude 读练习局整理）"));
   checklist.push(
     !replay
       ? item("replay", "回放脚本", "todo", "没有 replay.json")
@@ -525,8 +512,6 @@ export async function gameStatus(appId: string): Promise<GameStatus> {
         builtAt: manifest.builtAt,
         counts: manifest.counts ?? {},
         goals: Object.keys(manifest.goals ?? {}),
-        hasSuggestions: await hasSuggestions(kDir),
-        suggested: ["suggested.hints.md", "suggested.yaml"].filter((f) => existsSync(join(kDir, f))),
       }
     : null;
 

@@ -20,10 +20,9 @@ import { z } from "zod";
 import { annotateRun } from "./annotate.js";
 import { makeBackend } from "./brain.js";
 import { distill } from "./build-knowledge.js";
-import { loadGame, goalConfig, parseGame, type Config, type Game } from "./config.js";
+import { HINTS_GAME_SECTION, loadGame, goalConfig, parseGame, type Config, type Game } from "./config.js";
 import { Knowledge } from "./memory/knowledge.js";
 import { gameHintsPath, knowledgeDir, ROOT_DIR, runsDir } from "./paths.js";
-import { insertHintBlocks } from "./suggest.js";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- 存档 JSON 按可选字段读 */
 type Json = any;
@@ -134,6 +133,32 @@ interface HintsResult {
   contradicted: number;
   added: number;
   costUsd: number;
+}
+
+/** scope → hints.md 的小节名：game 是「## 通用」，其余是 goalId 或 goalId / stepId */
+const sectionName = (scope: string) => (scope === "game" ? HINTS_GAME_SECTION : scope.split("/").join(" / "));
+const normSection = (name: string) => name.replace(/\s*\/\s*/g, "/").trim();
+
+/**
+ * 往 hints.md 原文的小节里加几行：接在小节最后一行内容后面，没有这个小节就加在文件末尾。
+ * scope：game（「## 通用」）、goalId、goalId/stepId。原文的其他部分不动。
+ */
+function insertHintBlocks(src: string, appId: string, blocks: { scope: string; lines: string[] }[]): string {
+  let lines = (src || `# ${appId} 的提示\n`).replace(/\n+$/, "").split("\n");
+  for (const { scope, lines: block } of blocks) {
+    const want = normSection(sectionName(scope));
+    const head = lines.findIndex((l) => /^##\s/.test(l) && normSection(l.slice(3)) === want);
+    if (head < 0) {
+      lines = [...lines, "", `## ${sectionName(scope)}`, "", ...block];
+      continue;
+    }
+    let end = lines.findIndex((l, i) => i > head && /^##?\s/.test(l));
+    if (end < 0) end = lines.length;
+    let at = end;
+    while (at > head + 1 && !lines[at - 1].trim()) at--;
+    lines = [...lines.slice(0, at), ...(at === head + 1 ? [""] : []), ...block, ...lines.slice(at)];
+  }
+  return lines.join("\n") + "\n";
 }
 
 async function learnHints(game: Game, config: Config, dir: string, label: string, date: string): Promise<HintsResult> {
@@ -279,8 +304,7 @@ export async function learnDemos(appId: string, goalId: string, opts: { force?: 
 
   if (learned && opts.knowledge !== false) {
     console.log(`\n3. 生成知识 → knowledge/${appId}/`);
-    const d = await distill(appId, { suggest: false });
-    cost += d.costUsd;
+    await distill(appId);
   }
   console.log(`\n从演示学习结束：学了 ${learned} 局演示，等价 $${cost.toFixed(3)}`);
   if (learned) {

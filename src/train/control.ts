@@ -11,7 +11,7 @@
  *   --verify    训练结束后验证几局（默认 0：验证用 npm run g -- play --runs 3 --publish）
  *   --parallel  最多几局同时跑（默认 1）：练习、探索、验证都按它并行，每局一个浏览器窗口，从左到右并排摆开。
  *               并行时花费要等局跑完才知道，超预算最多多跑 parallel - 1 局
- *   --budget    这次训练的花费上限（等价美元，含提炼和配置建议），超了就不再跑新的局
+ *   --budget    这次训练的花费上限（等价美元），超了就不再跑新的局
  *   --fresh     不沿用上次训练的结果，所有步骤从头学、轮数从头算（默认上次已掌握的步骤直接回放）
  *
  * 训练的目标：把调用 AI 的帧学成不调用 AI（回放脚本、画面规则、引导图标）。每轮看练习局里每局调用几次 AI，
@@ -30,14 +30,13 @@
  *   round-<n>/explore/      探索局（--explore N 才有；以前的训练还有 selftest/ 自测局）
  *   verify/                 最终验证（同 npm run g -- play --publish）
  *   report.html             训练报告
- * 产出写到 knowledge/<appId>/（提交）：知识、回放脚本、配置建议，以及每轮更新的 <goalId>/status.json（步骤标签）、
+ * 产出写到 knowledge/<appId>/（提交）：知识、回放脚本，以及每轮更新的 <goalId>/status.json（步骤标签）、
  * 最终验证的 <goalId>/verify.json。确认无误后提交 knowledge/ 即发布。
  */
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { distill } from "../build-knowledge.js";
 import { loadConfig } from "../config.js";
 import { goalKnowledgeDir, ROOT_DIR, runsDir, trainDir } from "../paths.js";
 import { runRound, type AiStat, type RoundCtx, type RoundRecord } from "./iterate.js";
@@ -79,7 +78,6 @@ export interface TrainControl {
   rounds: RoundRecord[];
   /** 训练结束时每一步的最终状态 */
   final?: StepJudgement[];
-  suggest?: { costUsd: number };
   verify?: { passed: number; total: number; done: boolean; alerts: number; costUsd: number };
   /** 由旧的预训练局迁移来的（没有自测、没有步骤状态） */
   legacy?: string;
@@ -203,7 +201,7 @@ function nextSteps(
   }
   if (unlearned.length) {
     out.push(
-      `${unlearned.join("、")} 学满 ${MAX_STEP_ROUNDS} 轮仍不稳定：看报告和 knowledge/${appId}/suggestions.md 补提示，再 ${g("train")}（之后每轮都直接判定；想从头算轮数加 --fresh）`,
+      `${unlearned.join("、")} 学满 ${MAX_STEP_ROUNDS} 轮仍不稳定：看报告，在 Claude Code 里让 Claude 读练习局整理经验、补提示，再 ${g("train")}（之后每轮都直接判定；想从头算轮数加 --fresh）`,
     );
   }
   if (needsAi.length) out.push(`${needsAi.join("、")} 每局都离不开 AI（位置不固定、要输入等），验证时调用 AI 不算异常`);
@@ -506,15 +504,6 @@ async function main() {
     await writeStatus(c.rounds.length, !left.length, notes, version);
     c.reason = budgetHit ?? (left.length ? `训练了 ${c.rounds.length} 轮，${left.length} 步还在学` : "每一步都有了结果");
     await save();
-
-    // 配置建议：还有没掌握的步骤才需要（一次 AI 调用）
-    if (c.final.some((j) => j.state !== "replayable") && !halt()) {
-      console.log("\n━━ 配置建议 ━━");
-      const d = await distill(appId, { suggest: true, only: "suggest" });
-      c.suggest = { costUsd: d.costUsd };
-      c.spentUsd += d.costUsd;
-      await save();
-    }
 
     // 最终验证
     if (params.verify > 0 && !halt()) {

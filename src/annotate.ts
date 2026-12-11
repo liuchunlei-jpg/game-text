@@ -10,7 +10,7 @@
  * 动作本身用人做的，不让 AI 改。
  * 全部标完后：
  *   - 统一界面名（只发文字，一次调用）：各帧看不到彼此起的名字，同一个界面常有几种叫法、类型也不一样（BLIND BOX 标出了 5 种），
- *     按时间线归成组，同组用同一个名字和类型。失败就保留原名，生成知识时的 AI 整理还会再合并一次
+ *     按时间线归成组，同组用同一个名字和类型。失败就保留原名
  *   - 按顺序串：上一帧"起作用没有"写成这一帧的 prevExpectMet（和 AI 跑局的含义一样）
  *
  * 写回 NNNN.json：decision（{ step, usage, ms, attempts, annotated }）；record 的 screen、screenType、target、expect、expectMet。

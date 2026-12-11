@@ -78,11 +78,11 @@ const S = { games: [], steps: [], sel: decodeURIComponent(location.hash.slice(1)
 const ROW_KEYS = ["game", "goal"];
 /** 总览里打勾的列（行头 game、goal 除外），按步骤顺序 */
 const columns = () => S.steps.flatMap((st) => st.columns.filter((c) => !ROW_KEYS.includes(c.key)));
-const WHO_TEXT = { ai: "AI 自动", prog: "程序自动", mix: "AI 建议·人审", human: "人工" };
+const WHO_TEXT = { ai: "AI 自动", prog: "程序自动", mix: "AI 整理·人审", human: "人工" };
 const WHO_TIP = {
   ai: "AI 自动完成，不需要人",
   prog: "程序自动完成，不调用 AI",
-  mix: "AI 提建议（训练结束时写 suggested.*），人审核后合并",
+  mix: "AI 整理（从演示补提示、让 Claude 读局整理路线），人审核后提交",
   human: "需要人来做",
 };
 const who = (w) => (w ? `<span class="who ${w}" title="${WHO_TIP[w]}">${WHO_TEXT[w]}</span>` : "");
@@ -249,7 +249,7 @@ function renderDetail() {
       ? `<div class="errors">${esc(g.errors.join("\n"))}</div>`
       : `<div class="kv"><b>网址</b><a href="${esc(g.url)}" target="_blank">${esc(g.url)}</a><b>模型</b><span>${esc(g.model)}</span><b>屏幕</b><span>${esc(g.orientation)}</span>` +
         `<b>知识</b><span>${k ? `版本 ${esc(k.version)}：界面 ${k.counts.screens ?? 0}、跳转 ${k.counts.transitions ?? 0}、经验 ${k.counts.facts ?? 0}` : '<span class="dim">还没生成</span>'}</span>` +
-        `<b>配置建议</b><span>${k ? (k.hasSuggestions ? [`<a href="${file(`knowledge/${g.appId}/suggestions.md`)}" target="_blank">有建议待审核</a>`, ...k.suggested.map((f) => `<a href="${file(`knowledge/${g.appId}/${f}`)}" target="_blank">${f}</a>`)].join(" · ") : '<span class="dim">没有</span>') : '<span class="dim">—</span>'}</span></div>`;
+        `</div>`;
   el.innerHTML = `<h2>${esc(g.appId)} ${badge(g.stage)}</h2>
     <div class="grid">
       <div class="card"><div class="row"><h3>配置</h3><span class="dim small">games/${esc(g.appId)}.yaml</span></div>

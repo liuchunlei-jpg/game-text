@@ -2,13 +2,13 @@
  * 跨局知识：一款游戏（按 appId）玩过的局积累下来的经验，存在 knowledge/<appId>/。
  *
  * 游戏本身的知识，所有目标共用（用所有目标的局一起生成）：
- * - manifest.json     版本、生成时间、每个目标的来源局、是否经过 AI 整理
+ * - manifest.json     版本、生成时间、每个目标的来源局
  * - screens.json      界面库：界面名 + 指纹（dHash）。认出"以前见过的界面"，让 AI 沿用同一个名字
  * - transitions.json  跳转图：在界面 A 做某个操作 → 到了界面 B，有效 / 无效次数
  * - facts.json        经验：AI 写下的 fact / screen 记忆，去重后保存
  *
  * 每个目标自己的知识，在 knowledge/<appId>/<goalId>/：
- * - route.json        通关路线：从这个目标成功的局总结出来的流程
+ * - route.json        通关路线：人维护（让 Claude 读局整理），生成知识时原样保留
  * - replay.json       回放脚本（replay.ts）；status.json 步骤标签；verify.json 最近一次验证的摘要（verify.ts）
  *
  * 生成知识用的局不在这里，在 runs/<appId>/<goalId>/demos/ 和 train/（不提交，见 paths.ts）。
@@ -41,8 +41,6 @@ export interface Manifest {
   /** 版本：完整生成或只重新生成回放脚本时更新，形如 20261209-101500。跑局时记下它，验证时用它判断结果是否过期 */
   version: string;
   builtAt: string;
-  /** 整理用的模型；没经过 AI 整理为 null */
-  curatedBy: string | null;
   counts: { screens: number; transitions: number; facts: number; routes: number };
   /**
    * 每个目标用了哪些局（相对 runs/<appId>/<goalId>/，如 demos/<时间>-run、train/<时间>/round-1/explore/<时间>-run，至少有一步成功的）、每个 step 用了哪些局（这一步成功的），
@@ -307,49 +305,6 @@ export class Knowledge {
       this.facts.sort((a, b) => b.count - a.count || b.last.localeCompare(a.last));
       this.facts.length = MAX_FACTS;
     }
-  }
-
-  /** 把 members 合并成一个界面 into（into 必须在 members 里，且都是同一类型）；跳转和经验里的名字一起改 */
-  mergeScreens(into: string, members: string[]): void {
-    const target = this.screens.find((s) => s.name === into)!;
-    const others = this.screens.filter((s) => s !== target && members.includes(s.name));
-    for (const o of others) {
-      for (const h of o.hashes) addHash(target, h);
-      for (const a of [o.name, ...o.aliases]) if (!target.aliases.includes(a)) target.aliases.push(a);
-      target.seen += o.seen;
-      for (const [a, c] of Object.entries(o.actions)) target.actions[a] = (target.actions[a] ?? 0) + c;
-    }
-    target.aliases = target.aliases.slice(0, MAX_ALIASES);
-    this.screens = this.screens.filter((s) => !others.includes(s));
-
-    const rename = (n: string) => (members.includes(n) ? into : n);
-    const merged: Transition[] = [];
-    for (const t of this.transitions) {
-      const from = rename(t.from);
-      const to: Record<string, number> = {};
-      for (const [n, c] of Object.entries(t.to)) to[rename(n)] = (to[rename(n)] ?? 0) + c;
-      const same = merged.find((m) => m.from === from && m.key === t.key);
-      if (same) {
-        same.ok += t.ok;
-        same.fail += t.fail;
-        for (const [n, c] of Object.entries(to)) same.to[n] = (same.to[n] ?? 0) + c;
-      } else merged.push({ ...t, from, to });
-    }
-    this.transitions = merged;
-    for (const f of this.facts) if (f.screen) f.screen = rename(f.screen);
-  }
-
-  /** 把几条经验合成一条，文字用 text */
-  mergeFacts(group: Fact[], text: string): void {
-    const keep = group[0];
-    // 整理时给 AI 看的经验带「[界面「X」] 」前缀，合并的文字常把它抄进来；界面已经记在 screen 里
-    keep.text = text.replace(/^\s*\[界面「[^」]*」\]\s*/, "");
-    keep.key = group.find((f) => f.key !== null)?.key ?? null;
-    keep.count = group.reduce((a, f) => a + f.count, 0);
-    keep.first = group.map((f) => f.first).sort()[0];
-    keep.last = group.map((f) => f.last).sort().at(-1)!;
-    const drop = new Set(group.slice(1));
-    this.facts = this.facts.filter((f) => !drop.has(f));
   }
 }
 
