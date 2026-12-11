@@ -53,7 +53,7 @@
 - 生成它们的 `knowledge` 命令（`src/build-knowledge.ts`）
 - AI 提示词里的"像以前见过的哪个界面""在这个界面上做过什么""经验""路线"。AI 兜底时只看截图、最近几步和 hints（`games/<app>.hints.md`）
 
-目录相应改名：`knowledge/<app>/` 改成 `scripts/<app>/`，`--no-knowledge` 改成 `--no-script`（不用自动脚本，全程问 AI，用来对比）。三类存储变成：人写的 `games/`、模型写的 `scripts/`（这两类提交）、原始局 `runs/`（不提交）。
+目录相应改名：`knowledge/<app>/` 改成 `autoscripts/<app>/`（和"自动脚本"这个概念对应；不用 `autoscripts/`，免得和开发工具脚本、`src/script/` 引擎、package.json 的 `scripts` 混淆），`--no-knowledge` 改成 `--no-script`（不用自动脚本，全程问 AI，用来对比）。三类存储变成：人写的 `games/`、模型写的 `autoscripts/`（这两类提交）、原始局 `runs/`（不提交）。
 
 ## 新流程
 
@@ -128,12 +128,12 @@ new → demo / AI 探路 → author → train → play --publish → 人验收
 |---|---|---|
 | 是什么 | Claude Code 命令行 | Claude Code 打包成的库，调用 `query({ prompt, options })` |
 | 项目里 | 已在用：`src/brain.ts` 的 `cliBackend`、`src/new-game.ts` | 还没装 |
-| 权限控制 | `--allowedTools`、`--permission-mode`，粒度粗 | 可以用 hooks 拦截，比如禁止写 `scripts/<app>/` 以外的文件；能设最多轮数、统计花费 |
+| 权限控制 | `--allowedTools`、`--permission-mode`，粒度粗 | 可以用 hooks 拦截，比如禁止写 `autoscripts/<app>/` 以外的文件；能设最多轮数、统计花费 |
 | 认证 | 用已登录的 Claude 订阅，或者换成 DeepSeek | 用 Anthropic API Key，或者换成 DeepSeek |
 
 先用 `claude -p`：扩展 `cliBackend`，加上 Read/Write/Edit/Bash 工具和工作目录限制。以后需要 hooks 或要在代码里控制花费，再换 Agent SDK，那时只改 `brain.ts` 一处。
 
-权限：只允许写 `scripts/<app>/` 和 `games/<app>.hints.md`，不许改 `src/`；Bash 只放行 `npm run g -- *`。
+权限：只允许写 `autoscripts/<app>/` 和 `games/<app>.hints.md`，不许改 `src/`；Bash 只放行 `npm run g -- *`。
 
 ### 换成 DeepSeek
 
@@ -183,7 +183,7 @@ new → AI 探路（不用脚本，限步数 / 时间）
 - `src/main.ts`：AI 提示词里去掉界面库候选、跳转、经验、路线；"已知加载画面不问 AI"改由脚本里的模板来认；记录里的界面名不再查界面库。`--no-knowledge` 改成 `--no-script`。
 - `src/script/game.ts`：去掉 `g.isLoading()`、`g.screen()` 对界面库的依赖（现有脚本都没用到）。
 - `src/learn-demo.ts`：去掉"生成初版知识"这一段。
-- 目录 `knowledge/` 改名 `scripts/`；`src/paths.ts` 跟着改。删掉每款游戏的 `screens.json`、`transitions.json`、`facts.json`、`manifest.json`、`<goal>/route.json`、`<goal>/replay.json`、`<goal>/status.json`。
+- 目录 `knowledge/` 改名 `autoscripts/`；`src/paths.ts` 跟着改。删掉每款游戏的 `screens.json`、`transitions.json`、`facts.json`、`manifest.json`、`<goal>/route.json`、`<goal>/replay.json`、`<goal>/status.json`。
 
 ### 新增或重写
 
@@ -199,7 +199,7 @@ new → AI 探路（不用脚本，限步数 / 时间）
 
 ## 实施顺序
 
-1. **删回放和知识**：main.ts、build-knowledge、verify、report 等，`knowledge/` 改名 `scripts/`。删完 shinchan、hotd 照样按脚本跑，arifure 改成全程问 AI。
+1. **删回放和知识**：main.ts、build-knowledge、verify、report 等，`knowledge/` 改名 `autoscripts/`。删完 shinchan、hotd 照样按脚本跑，arifure 改成全程问 AI。
 2. **改文档、步骤表、管理页面**：先写现在实际在走的流程（手工写脚本），留出 author 和 train 的位置。
 3. **author**：先用 hotd levelup 现有的演示试。
 4. **train**：在 hotd levelup 上练到连续几局不调用 AI。
@@ -208,7 +208,6 @@ new → AI 探路（不用脚本，限步数 / 时间）
 
 ## 待定
 
-- 目录名：`scripts/` 是建议，还没确认。
 - 去掉界面库、经验以后，AI 兜底的效果会不会明显变差：先看 arifure（没有脚本、全程问 AI）跑起来怎么样。
 - train 的停止条件：连续几局不调用 AI；最多几轮、花费上限多少。
 - author 和 train 默认用哪个后端：等 hotd 实测。
