@@ -70,6 +70,12 @@ const LOCAL_MAX_FACTOR = 1.5;
 const RULE_INNER_Q = 0.9;
 /** 回放做的步画面变化至少这么多，才拿来当"别的界面"算规则阈值（和 main.ts 的 NO_CHANGE 一样） */
 const RULE_REPLAY_CHANGED = 0.03;
+/**
+ * 每一步、每条规则最多存几个指纹：来源局多了（加上重试的帧）会越积越多，"最近的一个"越来越容易碰巧对上。
+ * 超过时挑彼此差得最远的留下（见 thin）
+ */
+const MAX_STEP_HASHES = 16;
+const MAX_RULE_HASHES = 32;
 /** 能记成画面规则的动作类型 */
 const RULE_TYPES = new Set(["click", "repeat", "press"]);
 
@@ -441,6 +447,24 @@ function findLocalRules(slots: Slot[], kept: boolean[], frames: RunFrames[]): Lo
   return out;
 }
 
+/**
+ * 去掉重复的指纹，超过 max 个时挑一组彼此差得最远的留下（最远点采样）：先取离其他都最近的那个（最典型的），
+ * 再一个个加"离已选的最远"的，直到 max 个。这样各局、各种样子都还在，去掉的每个都和留下的某个很像，认画面的范围基本不变
+ */
+export function thin(hashes: string[], max: number): string[] {
+  const hs = [...new Set(hashes)];
+  if (hs.length <= max) return hs;
+  const sum = hs.map((h) => hs.reduce((n, x) => n + hamming(h, x), 0));
+  const picked = [hs[sum.indexOf(Math.min(...sum))]];
+  const near = hs.map((h) => hamming(h, picked[0]));
+  while (picked.length < max) {
+    const i = near.indexOf(Math.max(...near));
+    picked.push(hs[i]);
+    hs.forEach((h, k) => (near[k] = Math.min(near[k], hamming(h, hs[i]))));
+  }
+  return picked;
+}
+
 /** 段内规则的范围，给人看：pos 在 [from, to] 就是做完第 from 步之后、第 to+1 步之前（步骤从 1 数） */
 export function windowText(w: { from: number; to: number }): string {
   return `${w.from ? `第 ${w.from} 步之后` : "开头"}～第 ${w.to + 1} 步之前`;
@@ -478,11 +502,13 @@ async function buildSegment(goalStep: string, firstStep: string, runDirs: string
       screen: (s.items.find((i) => i.screen) ?? s.items[0]).screen,
       target: (s.items.find((i) => i.screen) ?? s.items[0]).target,
       action: mergeActions(s.items.map((i) => i.action)),
-      hashes: s.items.flatMap((i) => i.hashes),
+      hashes: thin(s.items.flatMap((i) => i.hashes), MAX_STEP_HASHES),
       support: s.runs.size,
     }));
   const name = (d: string) => d.split("/").pop()!;
-  return { goalStep, sources: runDirs.map(name), ...(ruleDirs.length ? { ruleSources: ruleDirs.map(name) } : {}), steps, rules };
+  // 规则的指纹在上面还要用全的（判断哪些帧归规则管、不排进固定顺序），写出去时才精简
+  const out = rules.map((r) => ({ ...r, hashes: thin(r.hashes, MAX_RULE_HASHES) }));
+  return { goalStep, sources: runDirs.map(name), ...(ruleDirs.length ? { ruleSources: ruleDirs.map(name) } : {}), steps, rules: out };
 }
 
 /** 生成一个目标的回放脚本：stepIds 是目标的所有 step（按顺序），每个 step 只用它成功了的局 */

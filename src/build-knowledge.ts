@@ -30,6 +30,8 @@ import { buildReplay, loadReplay, saveReplay, windowText, type Canon, type Repla
 import { StepSchema } from "./schema.js";
 
 const BIG_CHANGE = 0.3;
+/** 生成回放脚本时最多用最近几局 play（最近一次训练之后的） */
+const PLAY_MAX = 6;
 
 export interface RunInfo extends ReplayRun {
   goal: string;
@@ -168,8 +170,12 @@ async function writeReplays(appId: string, useful: RunInfo[], canon: Canon): Pro
       return { dir: x.dir, okSteps, ruleSteps: x.train === null ? new Set<string>() : ruleOnly(x, okSteps) };
     });
     // play 的局（最近一次训练开始以后的）：也是开着当前回放脚本跑的完整局，和最近一次训练的练习局一样拿来对齐固定步骤
-    const plays = (await playRuns(appId, goal, stepIds)).map((x) => ({ x, ok: new Set([...x.okSteps].filter((id) => fresh(x, id))) }));
-    for (const { x, ok } of plays) if (ok.size) inputs.push({ dir: x.dir, okSteps: ok });
+    // 只取最近 PLAY_MAX 局：上线后 play 会一直跑，不限的话来源越积越多
+    const plays = (await playRuns(appId, goal, stepIds))
+      .map((x) => ({ x, ok: new Set([...x.okSteps].filter((id) => fresh(x, id))) }))
+      .filter((p) => p.ok.size)
+      .slice(-PLAY_MAX);
+    for (const { x, ok } of plays) inputs.push({ dir: x.dir, okSteps: ok });
     const sessions = await sessionRuns(appId, goal, stepIds);
     for (const x of sessions) inputs.push({ dir: x.dir, okSteps: new Set(), ruleSteps: ruleOnly(x, new Set()) });
     const r = await buildReplay(goal, stepIds, inputs, canon);
