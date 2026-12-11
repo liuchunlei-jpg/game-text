@@ -1,0 +1,167 @@
+{
+  "purpose": "verify",
+  "appId": "hotd",
+  "goalId": "levelup",
+  "goalName": "升级",
+  "builtAt": "2026-12-11T09:12:24.488Z",
+  "planned": 3,
+  "verdict": {
+    "done": true,
+    "passed": 3,
+    "total": 3
+  },
+  "steps": [
+    {
+      "id": "levelup",
+      "name": "升级",
+      "success": "等级达到 2 级",
+      "act": true
+    }
+  ],
+  "runs": [
+    {
+      "dir": "20261211-170516-1-run",
+      "ok": true,
+      "stopReason": "成功：等级 3",
+      "minutes": 6.7,
+      "steps": 22,
+      "llmCalls": 0,
+      "costUsd": 0,
+      "level": 3,
+      "goalSteps": [
+        {
+          "id": "levelup",
+          "reached": true,
+          "ok": true,
+          "reason": "成功：等级 3",
+          "steps": 22,
+          "minutes": 6.7,
+          "costUsd": 0,
+          "llmCalls": 0,
+          "scriptSteps": 22,
+          "hasScript": true,
+          "aiFrames": [],
+          "events": [
+            "p_init",
+            "p_register",
+            "g_init",
+            "p_game_loaded",
+            "g_register",
+            "g_createrole",
+            "misc_gtm_createrole",
+            "misc_auxin_clicks",
+            "misc_auxin_clicks",
+            "misc_auxin_clicks",
+            "g_heartbeat",
+            "g_active",
+            "misc_auxin_clicks",
+            "misc_auxin_clicks",
+            "misc_auxin_clicks",
+            "g_heartbeat",
+            "g_heartbeat",
+            "g_milestone",
+            "g_milestone",
+            "g_levelup",
+            "g_levelup"
+          ]
+        }
+      ]
+    },
+    {
+      "dir": "20261211-170521-2-run",
+      "ok": true,
+      "stopReason": "成功：等级 3",
+      "minutes": 6.7,
+      "steps": 22,
+      "llmCalls": 0,
+      "costUsd": 0,
+      "level": 3,
+      "goalSteps": [
+        {
+          "id": "levelup",
+          "reached": true,
+          "ok": true,
+          "reason": "成功：等级 3",
+          "steps": 22,
+          "minutes": 6.7,
+          "costUsd": 0,
+          "llmCalls": 0,
+          "scriptSteps": 22,
+          "hasScript": true,
+          "aiFrames": [],
+          "events": [
+            "p_game_loaded",
+            "g_init",
+            "g_register",
+            "misc_auxin_clicks",
+            "g_createrole",
+            "misc_gtm_createrole",
+            "misc_auxin_clicks",
+            "misc_auxin_clicks",
+            "g_heartbeat",
+            "g_active",
+            "misc_auxin_clicks",
+            "misc_auxin_clicks",
+            "misc_auxin_clicks",
+            "g_heartbeat",
+            "g_heartbeat",
+            "g_milestone",
+            "g_milestone",
+            "g_levelup",
+            "g_levelup"
+          ]
+        }
+      ]
+    },
+    {
+      "dir": "20261211-170527-3-run",
+      "ok": true,
+      "stopReason": "成功：等级 3",
+      "minutes": 6.9,
+      "steps": 22,
+      "llmCalls": 0,
+      "costUsd": 0,
+      "level": 3,
+      "goalSteps": [
+        {
+          "id": "levelup",
+          "reached": true,
+          "ok": true,
+          "reason": "成功：等级 3",
+          "steps": 22,
+          "minutes": 6.9,
+          "costUsd": 0,
+          "llmCalls": 0,
+          "scriptSteps": 22,
+          "hasScript": true,
+          "aiFrames": [],
+          "events": [
+            "p_init",
+            "p_register",
+            "g_init",
+            "p_game_loaded",
+            "g_register",
+            "g_createrole",
+            "misc_gtm_createrole",
+            "misc_auxin_clicks",
+            "misc_auxin_clicks",
+            "misc_auxin_clicks",
+            "g_heartbeat",
+            "g_active",
+            "misc_auxin_clicks",
+            "misc_auxin_clicks",
+            "misc_auxin_clicks",
+            "g_heartbeat",
+            "g_heartbeat",
+            "g_milestone",
+            "g_milestone",
+            "g_levelup",
+            "g_levelup"
+          ]
+        }
+      ]
+    }
+  ],
+  "alerts": [],
+  "dir": "runs/hotd/levelup/sessions/20261211-170516-verify"
+}

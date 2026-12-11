@@ -2,107 +2,209 @@
  "screenWidth": 750,
  "templates": [
   {
-   "name": "dialog-next",
-   "file": "dialog-next.png",
+   "name": "prologue-letter",
+   "file": "prologue-letter.png",
    "threshold": 20,
-   "note": "战斗中对话气泡右下角的 ▼",
+   "note": "序章：羊皮纸信件左上角（撕边+角色小卡+血迹），整屏被这封信盖住",
    "source": {
-    "png": "runs/hotd/levelup/demos/20261211-140412-run/0003.png",
+    "png": "runs/hotd/levelup/demos/20261211-163157-run/0001.png",
     "box": [
-     472,
-     672,
-     32,
-     22
+     70,
+     235,
+     180,
+     140
     ]
    }
   },
   {
-   "name": "skill-select",
-   "file": "skill-select.png",
+   "name": "skill-title",
+   "file": "skill-title.png",
    "threshold": 20,
-   "note": "「スキル選択」标题（三选一卡片）",
+   "region": [
+    230,
+    150,
+    340,
+    120
+   ],
+   "note": "スキル選択画面：上部橙褐色横条上的「スキル選択」标题",
    "source": {
-    "png": "runs/hotd/levelup/demos/20261211-140412-run/0004.png",
+    "png": "runs/hotd/levelup/demos/20261211-163157-run/0004.png",
+    "box": [
+     285,
+     182,
+     180,
+     52
+    ]
+   }
+  },
+  {
+   "name": "skill-confirm",
+   "file": "skill-confirm.png",
+   "threshold": 20,
+   "region": [
+    240,
+    1200,
+    310,
+    120
+   ],
+   "note": "スキル選択画面：最底部「＜奴ら＞を確認」＋圆形箭头，只有技能选择时才有",
+   "source": {
+    "png": "runs/hotd/levelup/demos/20261211-163157-run/0004.png",
     "box": [
      290,
-     188,
-     170,
-     40
+     1235,
+     205,
+     55
     ]
    }
   },
   {
-   "name": "pause",
-   "file": "pause.png",
+   "name": "dialogue-floor",
+   "file": "dialogue-floor.png",
    "threshold": 20,
-   "note": "战斗中左上角的 ⏸",
+   "note": "战斗中剧情对话：对话时战斗暂停，画面底部左侧空地板/椅子（没有队友站位）",
    "source": {
-    "png": "runs/hotd/levelup/demos/20261211-140412-run/0007.png",
+    "png": "runs/hotd/levelup/demos/20261211-163157-run/0002.png",
     "box": [
-     30,
-     36,
-     30,
-     30
+     50,
+     1120,
+     220,
+     180
     ]
    }
   },
   {
-   "name": "end-battle",
-   "file": "end-battle.png",
-   "threshold": 20,
-   "note": "一時停止中 面板左下「戦闘終了」",
+   "name": "battle-team",
+   "file": "battle-team.png",
+   "threshold": 50,
+   "note": "战斗进行中：左侧第 3、4 个队友头像（暗色/金色，数量都是 1），战斗开了几秒后才有",
    "source": {
-    "png": "runs/hotd/levelup/demos/20261211-140412-run/0020.png",
+    "png": "runs/hotd/levelup/demos/20261211-163157-run/0008.png",
     "box": [
-     140,
-     1130,
-     150,
+     10,
+     612,
+     66,
+     158
+    ]
+   }
+  },
+  {
+   "name": "battle-bg",
+   "file": "battle-bg.png",
+   "threshold": 20,
+   "note": "战斗进行中：右侧「POLICE」盾牌路障（静止背景道具）；对话时这块被对话框/立绘盖住，技能选择时被压暗",
+   "source": {
+    "png": "runs/hotd/levelup/demos/20261211-163157-run/0008.png",
+    "box": [
+     605,
+     545,
+     135,
+     150
+    ]
+   }
+  },
+  {
+   "name": "loading-text",
+   "file": "loading-text.png",
+   "threshold": 20,
+   "region": [
+    250,
+    1265,
+    300,
+    65
+   ],
+   "note": "启动加载画面：进度条下方「脱出通路を解析中…」文字（进度百分比会变，这行字不变）",
+   "source": {
+    "png": "runs/hotd/levelup/train/20261211-163658/round-1/20261211-163658-1-run/0001.png",
+    "box": [
+     290,
+     1288,
+     180,
+     32
+    ]
+   }
+  },
+  {
+   "name": "pause-damage-panel",
+   "file": "pause-damage-panel.png",
+   "threshold": 20,
+   "region": [
+    0,
+    220,
+    750,
+    90
+   ],
+   "note": "战斗中暂停面板：「一時停止中」下方黑色标题条上的「ダメージ」字样；出现时点右上 × 关闭回战斗",
+   "source": {
+    "png": "runs/hotd/levelup/train/20261211-163658/round-2/20261211-164501-2-run/0018.png",
+    "box": [
+     230,
+     238,
+     320,
      44
     ]
    }
   },
   {
-   "name": "pause-dim",
-   "file": "pause-dim.png",
-   "threshold": 20,
-   "note": "战斗中出对话时变暗的 ⏸（气泡位置不固定，▼ 可能在画面外）",
+   "name": "pause-title",
+   "file": "pause-title.png",
+   "threshold": 40,
+   "region": [
+    260,
+    175,
+    240,
+    55
+   ],
+   "note": "战斗中暂停面板：「一時停止中」白字标题（面板上方），只用于认出暂停面板（不同局背景略有差异所以阈值放到 40），点击用固定位置轮换",
    "source": {
-    "png": "runs/hotd/levelup/demos/20261211-140412-run/0002.png",
+    "png": "runs/hotd/levelup/train/20261211-163658/round-2/20261211-164506-3-run/0018.png",
     "box": [
-     30,
-     36,
-     30,
-     30
+     300,
+     182,
+     160,
+     42
     ]
    }
   },
   {
-   "name": "loading",
-   "file": "loading.png",
+   "name": "pause-continue",
+   "file": "pause-continue.png",
    "threshold": 20,
-   "note": "加载画面的 HIGH SCHOOL logo",
+   "region": [
+    370,
+    1110,
+    300,
+    110
+   ],
+   "note": "暂停面板底部橙色「戦闘継続」按钮（点它回战斗，不会误点左边的「戦闘終了」）",
    "source": {
-    "png": "runs/hotd/levelup/play/20261211-141018/20261211-141023-2-run/0001.png",
+    "png": "runs/hotd/levelup/train/20261211-163658/round-2/20261211-164456-1-run/0018.png",
     "box": [
-     100,
-     1066,
-     240,
-     44
+     400,
+     1140,
+     230,
+     62
     ]
    }
   },
   {
-   "name": "close-story",
-   "file": "close-story.png",
-   "threshold": 35,
-   "note": "开场故事信笺底部「閉じる」（淡入时差得多，阈值放宽）",
+   "name": "pause-close",
+   "file": "pause-close.png",
+   "threshold": 30,
+   "region": [
+    630,
+    230,
+    120,
+    75
+   ],
+   "note": "战斗中暂停面板右上角的 × 图标（含金属边框），认出面板后点它的中心关闭回战斗",
    "source": {
-    "png": "runs/hotd/levelup/demos/20261211-140412-run/0001.png",
+    "png": "runs/hotd/levelup/train/20261211-163658/round-2/20261211-164456-1-run/0018.png",
     "box": [
-     330,
-     1128,
-     120,
-     34
+     652,
+     238,
+     66,
+     58
     ]
    }
   }

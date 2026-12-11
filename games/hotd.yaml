@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=./schema.json
-# 学園黙示録 HIGHSCHOOL OF THE DEAD DAY 0：塔防 + Roguelike 技能选择的生存塔防，外加据点（居住地）开拓经营
+# 学園黙示録 HIGHSCHOOL OF THE DEAD DAY 0：僵尸生存题材的塔防 + 肉鸽（每局升级时三选一强化）网页游戏，战斗以自动攻击为主
 # npm run g -- new 自动生成（2026-12-11），提示见 hotd.hints.md
 appId: hotd
 url: https://h5.stg.g123.jp/game/hotd
