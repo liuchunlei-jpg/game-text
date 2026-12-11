@@ -2,7 +2,7 @@
  * 管理页面用的状态扫描：每次请求都现读 games/、autoscripts/、runs/，不缓存。路径见 paths.ts。
  *
  * 一款游戏上线要有的东西（见 docs/auto-onboarding.md），按目标逐项检查：
- * 按 steps.ts 的步骤顺序：人类演示 → 提示 → 自动脚本 → 验证；线上回归另外列。
+ * 按 steps.ts 的步骤顺序：人类演示 → 提示 → 自动脚本 → 训练 → 验证；线上回归另外列。
  * 验证以提交的 autoscripts/<appId>/<goalId>/verify.json 为准；runs/ 只在本机，有就列出来。
  * 线上回归 = 上线（发布了 verify.json）之后的 play：读 runs/<appId>/<goalId>/play/<时间>/summary.json（以前的 regress/<时间>/ 也读），
  * 只留记录和报告，不写 autoscripts/。上线前的 play 只算普通的局。
@@ -76,6 +76,22 @@ export interface RegressInfo {
   costUsd: number;
 }
 
+/** 一次训练（runs/<appId>/<goalId>/train/<时间>/summary.json） */
+export interface TrainInfo {
+  /** train/<时间> */
+  dir: string;
+  path: string;
+  at: string;
+  /** 练好了：连续几局成功且没有调用 AI */
+  done: boolean;
+  reason: string;
+  cleanStreak: number;
+  runs: number;
+  clean: number;
+  rounds: number;
+  costUsd: number;
+}
+
 export interface StepInfo {
   id: string;
   name: string;
@@ -98,6 +114,8 @@ export interface GoalStatus {
   verifies: VerifyInfo[];
   /** 线上回归，新的在前 */
   regresses: RegressInfo[];
+  /** 训练，新的在前 */
+  trains: TrainInfo[];
   checklist: CheckItem[];
   stage: { order: number; text: string };
 }
@@ -251,6 +269,29 @@ async function readRegresses(appId: string, goalId: string): Promise<RegressInfo
   return out.sort((a, b) => (a.at < b.at ? 1 : -1));
 }
 
+/** runs/<appId>/<goalId>/train/<时间>/summary.json，新的在前 */
+async function readTrains(appId: string, goalId: string): Promise<TrainInfo[]> {
+  const root = runsDir(appId, goalId, "train");
+  const out: TrainInfo[] = [];
+  for (const name of await listDirs(root)) {
+    const s = await readJson(join(root, name, "summary.json"));
+    if (!s) continue;
+    out.push({
+      dir: `train/${name}`,
+      path: relative(ROOT_DIR, join(root, name)),
+      at: dirTime(name),
+      done: !!s.verdict?.done,
+      reason: s.verdict?.reason ?? "",
+      cleanStreak: s.verdict?.cleanStreak ?? 0,
+      runs: s.verdict?.runs ?? 0,
+      clean: s.verdict?.clean ?? 0,
+      rounds: s.verdict?.rounds ?? 0,
+      costUsd: s.costUsd ?? 0,
+    });
+  }
+  return out.sort((a, b) => (a.at < b.at ? 1 : -1));
+}
+
 function item(key: string, name: string, state: State, text: string): CheckItem {
   return { key, name, state, text };
 }
@@ -260,11 +301,12 @@ async function goalStatus(appId: string, game: Game, goalId: string, gameHintLin
   const g = game.goals[goalId];
   const sDir = goalScriptDir(appId, goalId);
   const published = await readJson(join(sDir, "verify.json"));
-  const [demos, sessions, verifies, regresses] = await Promise.all([
+  const [demos, sessions, verifies, regresses, trains] = await Promise.all([
     readRuns(runsDir(appId, goalId, "demos")),
     readRuns(runsDir(appId, goalId, "sessions")),
     readVerifies(appId, goalId, published),
     readRegresses(appId, goalId),
+    readTrains(appId, goalId),
   ]);
   // play 的局（上线前的也算）参与"有没有成功过"
   const playRoot = runsDir(appId, goalId, "play");
@@ -272,6 +314,7 @@ async function goalStatus(appId: string, game: Game, goalId: string, gameHintLin
   const hasScript = existsSync(join(sDir, "script.ts"));
   /** 验证列以提交的 verify.json 为准（换一台机器也一样）；没有时用本机最新的 */
   const latestVerify = published?.dir ? verifyInfo(published, published.dir) : (verifies[0] ?? null);
+  const latestTrain = trains[0] ?? null;
   /** 线上回归：以前的 regress，和发布 verify.json（上线）之后的 play */
   const online = regresses.filter((r) => r.dir.startsWith("regress/") || (published?.dir && latestVerify && r.at > latestVerify.at));
   const multi = config.steps.length > 1;
@@ -309,6 +352,13 @@ async function goalStatus(appId: string, game: Game, goalId: string, gameHintLin
       ? item("script", "自动脚本", "ok", `autoscripts/${appId}/${goalId}/script.ts`)
       : item("script", "自动脚本", "todo", "还没写（没有的步骤全程问 AI）"),
   );
+  checklist.push(
+    !latestTrain
+      ? item("train", "训练", "todo", `还没训练（npm run g -- train ${appId} ${goalId}）`)
+      : latestTrain.done
+        ? item("train", "训练", "ok", `${latestTrain.at}：连续 ${latestTrain.cleanStreak} 局成功且不用 AI（${latestTrain.rounds} 轮，$${latestTrain.costUsd}）`)
+        : item("train", "训练", "warn", `${latestTrain.at}：还没练好——连续 ${latestTrain.cleanStreak} 局干净、共 ${latestTrain.rounds} 轮（$${latestTrain.costUsd}）`),
+  );
   if (!latestVerify) checklist.push(item("verify", "验证", "todo", "还没验证"));
   else {
     const where = published?.dir ? "" : "（只在本机，verify.json 还没生成）";
@@ -335,7 +385,9 @@ async function goalStatus(appId: string, game: Game, goalId: string, gameHintLin
         : latestVerify
           ? { order: 6, text: latestVerify.done ? "待复验" : "验证未通过" }
           : hasScript
-            ? { order: 5, text: "待验证" }
+            ? latestTrain && !latestTrain.done
+              ? { order: 4, text: "训练中" }
+              : { order: 5, text: "待验证" }
             : demos.length
               ? { order: 3, text: "待写脚本" }
               : { order: 1, text: "待演示" };
@@ -350,6 +402,7 @@ async function goalStatus(appId: string, game: Game, goalId: string, gameHintLin
     sessions,
     verifies,
     regresses: online,
+    trains,
     checklist,
     stage,
   };

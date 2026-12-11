@@ -4,7 +4,7 @@
 和游戏引擎无关，不往游戏里注入任何代码；只旁听平台上报（`/reports`）来判断等级等进度。
 
 当前进展：hotd、shinchan 新账号升到 2 级有自动脚本，正常情况下几乎不调用 AI（shinchan 实测 48 步里 46 步按脚本，约 5 分钟）；没有脚本的目标全程靠 AI。
-接入流程正在改成"脚本优先"，方案和还没实现的部分（`author` 自动写脚本、新的 `train`）见 [docs/auto-onboarding.md](docs/auto-onboarding.md)；
+接入流程正在改成"脚本优先"：`author` 自动写脚本（已写好，还没真跑过）、`train` 在真实跑局里修脚本（已实现，默认手动一轮一停）。方案见 [docs/auto-onboarding.md](docs/auto-onboarding.md)；
 新增一款游戏的步骤见 [docs/add-game.md](docs/add-game.md)；设计、实测记录和历史见 [AGENT_PLAN.md](AGENT_PLAN.md)。
 
 ## 准备
@@ -85,7 +85,8 @@ npm run g                                   # 列出所有步骤、命令和每�
 npm run g -- new foo                        # 1. 新游戏配置：打开游戏、联网查资料，生成初版 games/foo.yaml 和 hints.md
 npm run g -- demo foo levelup               # 2. 演示：在录制页上玩一局，录下来
 npm run g -- author foo levelup             # 3. 写脚本：模型照演示写 plan → 模板 → 规则表，每段程序验收（见下面「author」；还没真跑过）
-                                            # 4. 训练 train：还没实现，现在 play 几局、让 Claude 修脚本
+npm run g -- train foo levelup              # 4. 训练：跑一轮，程序找漏洞、模型只修那几条，检查没退步才留下；默认跑完就停
+npm run g -- train foo levelup --continue   #    看过报告，接着练下一轮
 npm run g -- play foo levelup               # 5. 跑一局，人看着验证；上线后反复跑就是线上回归
 npm run g -- play foo levelup --runs 3 --publish   # 上线验证：结果写进 autoscripts/foo/levelup/verify.json
 npm run g -- template scan foo <局的目录>    # 画面模板工具（写脚本用，见下面「自动脚本」）
@@ -99,8 +100,8 @@ npm run g -- check                          # 检查所有游戏的配置
 
 - 自动脚本：`autoscripts/<appId>/` 下是这款游戏所有目标共用的画面模板 `templates/`、引导标识 `guides/`；
   `autoscripts/<appId>/<goalId>/` 下是这个目标的规则表 `script.ts` 和最近一次上线验证 `verify.json`
-- 原始局：`runs/<appId>/<goalId>/` 下分 `demos/`（人类演示）、`play/<时间>/`（每次 play）、`sessions/`（`play --publish` 的验证，以及以前单独跑的局）；
-  以前的训练 `train/<时间>/`、线上回归 `regress/<时间>/` 留着，管理页面还读
+- 原始局：`runs/<appId>/<goalId>/` 下分 `demos/`（人类演示）、`train/<时间>/`（训练：每轮的局、报告、漏洞）、`play/<时间>/`（每次 play）、`sessions/`（`play --publish` 的验证，以及以前单独跑的局）；
+  以前的线上回归 `regress/<时间>/` 留着，管理页面还读
 
 ### 自动脚本（autoscripts/<appId>/<goalId>/script.ts）
 
@@ -192,9 +193,25 @@ npm run g -- check                          # 检查所有游戏的配置
 `LLM_MODEL`、`LLM_EFFORT` 可改。参数：`--demo <局>`（默认最新的演示）、`--from` / `--to plan|templates|rules`、`--force`（覆盖已有的 plan / script）、
 `--max-cost 5`、`--max-turns 60`（每段）。会话记录和花费在 `runs/<appId>/<goalId>/author/<时间>/`。写完看 `git diff autoscripts/`，再 `play` 真跑。
 
-### 还没实现：train
+### 训练（train）
 
-程序跑局，找出交给了 AI 的帧和点错的规则，模型只修那几条规则，练到连续几局都不用 AI（见 [docs/auto-onboarding.md](docs/auto-onboarding.md)）。现在用 `play` 跑、在 Claude Code 里改。
+```bash
+npm run g -- train foo levelup                    # 跑一轮：3 局，找漏洞、修、检查，然后停下
+npm run g -- train foo levelup --continue         # 看过报告，接着练下一轮
+```
+
+程序用当前脚本并行跑几局新号（和 play 一样，脚本认不出的画面交给 AI），从局里找漏洞：交给 AI 的帧和 AI 当时的操作、
+点了没反应的规则、没用上的规则、脚本提前结束或整局失败。然后每个漏洞一次新的对话，只给它相关的脚本、那几帧截图和 AI 的动作，
+让它补模板、加规则、调阈值或顺序；发现的游戏规律写进 hints。
+
+改完由程序验收：类型检查、加载、`dry` 在演示上对上的帧数不能比修改前少、`scan --expect` 的漏认错认不能变多。
+退步就自动整份还原（脚本、模板、hints）。
+
+**默认手动**：一条命令跑一轮就停，人看过报告再 `--continue`；`--rounds 3` 才自动连跑三轮。
+连续 `--ok 3` 局成功且 0 次 AI 算练好。产物在 `runs/<appId>/<goalId>/train/<时间>/`：
+`round-N/`（局和 play 一样的报告）、`fixes/`（每个漏洞的对话）、`summary.json`、`holes.md`。
+参数（`--runs`、`--ok`、`--rounds`、`--max-cost`、`--max-fixes` 等）见 [docs/add-game.md](docs/add-game.md#4-训练)。
+`--from <play 的目录>` 可以直接分析已有的局，不跑浏览器；加 `--no-fix` 只看漏洞、不改文件。
 
 ## 其他
 
@@ -227,9 +244,10 @@ runs/<appId>/          原始局（截图大，不提交）
   <goalId>/
     demos/             人类演示（npm run g -- demo 录的），程序从不删除；author/ 下是 template prepare / grid 整理出的材料
     author/<时间>/     一次 author：每段的对话记录、summary.json（花费、验收结果）
+    train/<时间>/      一次训练（可能分几次调用）：round-N/（局和报告）、fixes/（每个漏洞的对话）、summary.json、holes.md
     play/<时间>/       一次 play：每一局、summary.json、report.html
     sessions/          上线验证 <时间>-verify/，以及以前单独跑的局
-    train/、regress/   以前的训练、线上回归（旧流程留下的，只读）
+    regress/           以前的线上回归（旧流程留下的，只读）
 src/
   cli.ts               统一命令入口 npm run g，按步骤转给各脚本
   steps.ts             接入步骤表：每一步的子命令、产出的列（命令、管理页面表头都按它）
@@ -268,6 +286,10 @@ src/
   llm/loop.ts          工具循环（流式、校验工具输入、验收不过接着改、轮数和花费上限）
   script/edit.ts       改画面模板：截、改参数、删、找
   train/verify.ts      play：跑 N 局，汇总成报告；--publish 写 verify.json
+  train/control.ts     train：跑一轮 → 找漏洞 → 模型修 → 程序验收；默认手动一轮一停
+  train/holes.ts       从跑过的局里找漏洞（交给 AI 的帧、点了没反应的规则、没用上的规则、脚本提前结束）
+  train/fix.ts         每个漏洞一次对话、验收退步就还原
+  train/prompts.ts     修漏洞的提示词
   admin/               管理页面（server.ts 服务、status.ts 状态扫描、page.html 页面）
   report.ts            每局的 HTML 回放
   compare.ts           换模型对比

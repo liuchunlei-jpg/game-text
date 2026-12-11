@@ -136,7 +136,7 @@ function renderOverview() {
   const last = S.steps.length - 1;
   const groupTh = (st) => `<th colspan="${st.columns.length}" class="c group" title="${esc(st.note)}">${stepTh(st)}</th>`;
   const statusTh = `<th rowspan="2" class="c">${th("状态", "prog", "由各列推出")}</th>`;
-  // 还没有产出列的步骤（待实现的 train）不占表头
+  // 还没有产出列的步骤不占表头
   const top = S.steps.filter((st) => st.columns.length).map((st) => (st === S.steps[last] ? statusTh : "") + groupTh(st)).join("");
   const sub = S.steps.flatMap((st) => st.columns.map((c) => `<th class="${ROW_KEYS.includes(c.key) ? "" : "c"}">${th(c.name, c.who, c.src)}</th>`)).join("");
   const head = `<thead><tr>${top}</tr><tr>${sub}</tr></thead>`;
@@ -177,6 +177,16 @@ function runRows(runs, limit) {
     `</table>${runs.length > limit ? `<div class="dim small">只显示最近 ${limit} 局，共 ${runs.length} 局</div>` : ""}`;
 }
 
+function trainRows(ts) {
+  if (!ts.length) return '<div class="dim small">还没有。npm run g -- train &lt;app&gt; &lt;goal&gt; 跑一轮；默认手动，跑完停下，人看过报告再 --continue</div>';
+  return `<table class="small"><tr><th>时间</th><th>结论</th><th>连续干净</th><th>轮数</th><th>花费</th><th></th></tr>` +
+    ts.slice(0, 10).map((t) => `<tr><td>${esc(t.at)}</td>` +
+      `<td class="${t.done ? "ok" : "warn"}" title="${esc(t.reason)}">${t.done ? "练好了" : "还没练好"}</td>` +
+      `<td>${t.cleanStreak} 局</td><td>${t.rounds}</td><td>$${t.costUsd}</td>` +
+      `<td><a href="${file(t.path + "/holes.md")}" target="_blank">漏洞</a></td></tr>`).join("") +
+    `</table>${ts.length > 10 ? `<div class="dim small">只显示最近 10 次，共 ${ts.length} 次</div>` : ""}`;
+}
+
 function verifyRows(vs) {
   if (!vs.length) return '<div class="dim small">没有</div>';
   return `<table class="small"><tr><th>时间</th><th>结论</th><th>异常</th><th></th></tr>` +
@@ -206,6 +216,7 @@ function goalCard(g, goal) {
     <h3>${esc(goal.name)} <span class="dim small">${esc(goal.id)}</span> ${badge(goal.stage)}</h3>
     <div class="grid" style="margin-top:10px"><div>${checklist}</div><div>${steps}</div></div>
     <details ${goal.regresses.length ? "open" : ""}><summary>线上回归（${goal.regresses.length}）</summary>${regressRows(goal.regresses)}</details>
+    <details ${goal.trains.length ? "open" : ""}><summary>训练（${goal.trains.length}）</summary>${trainRows(goal.trains)}</details>
     <details ${goal.verifies.length ? "open" : ""}><summary>验证（${goal.verifies.length}）</summary>${verifyRows(goal.verifies)}</details>
     <details><summary>正式局（${goal.sessions.length}）</summary>${runRows(goal.sessions, 10)}</details>
     <details><summary>人类演示（${goal.demos.length}）</summary>${runRows(goal.demos, 10)}</details>

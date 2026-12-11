@@ -15,7 +15,7 @@
  * runs/<appId>/new/<时间>/   自动配置（new）的过程记录，不提交：打开游戏的截图、查到的资料
  * runs/<appId>/<goalId>/     原始局，不提交（大）
  *   demos/<时间>-run/        人类演示：程序永远不自动删
- *   train/<时间>/            以前的训练（回放时代的，已删；以后 train 重写）
+ *   train/<时间>/            训练（npm run g -- train）：round-N/、fixes/、summary.json、holes.md
  *   sessions/<时间>-run|-verify/   正式运行（以前的摸底局也在这里）、单独跑的验证
  *   play/<时间>/             一次 play：每一局、summary.json、report.html；只留记录，不改任何东西（上线后反复跑就是线上回归）
  *   regress/<时间>/          以前的线上回归（npm run g -- regress，已并入 play）

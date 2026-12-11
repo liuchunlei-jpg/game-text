@@ -1,0 +1,294 @@
+/**
+ * train 第 ② 步：从跑过的局里找脚本的漏洞（程序做，不调用模型，docs/auto-onboarding.md「train」）。
+ *
+ * 看这些：
+ * - 交给了 AI 的帧，以及 AI 在那里做了什么（run.json 的 goalSteps[].aiFrames + 每帧 json 的 decision）
+ * - 命中了规则、但画面几乎没变的帧（点歪了、阈值太松）
+ * - 脚本里定义过、这一轮一次都没用上的规则
+ * - 脚本怎么结束的（走完了但没成功、出错）
+ * - 整局没成功的（停下的原因）
+ *
+ * 同类问题合成一个漏洞（按画面 + 交给 AI 的原因、规则名等归组），截图最多留 MAX_FRAMES 张。
+ * 只读局，不改任何东西。
+ */
+import { access, readdir, readFile } from "node:fs/promises";
+import { basename, join } from "node:path";
+import { goalScriptDir } from "../paths.js";
+import { loadScript } from "../script/load.js";
+import { UNKNOWN_RULE } from "../script/rules.js";
+
+/* eslint-disable @typescript-eslint/no-explicit-any -- 存档 JSON 按可选字段读 */
+type Json = any;
+
+export type HoleKind = "ai" | "fail" | "no-change" | "ended" | "unused";
+
+export interface HoleFrame {
+  /** 「局目录名/NNNN」 */
+  ref: string;
+  frame: number;
+  png: string;
+  /** AI 做动作的那一刻，标了框的截图；没有就是 null */
+  mark: string | null;
+  /** 这一帧交给 AI 的原因 */
+  why?: string;
+  /** AI 当时做了什么（只有交给 AI 的帧有） */
+  ai?: string;
+}
+
+export interface Hole {
+  kind: HoleKind;
+  key: string;
+  title: string;
+  detail: string;
+  frames: HoleFrame[];
+  /** 出现了几次（几帧、几局、几条规则） */
+  count: number;
+}
+
+export interface TrainRun {
+  dir: string;
+  name: string;
+  ok: boolean;
+  stopReason: string;
+  /** 成功，而且有脚本的步骤一次 AI 都没调用 */
+  clean: boolean;
+  llmCalls: number;
+  costUsd: number;
+  minutes: number;
+  steps: number;
+}
+
+export interface Detection {
+  runs: TrainRun[];
+  holes: Hole[];
+}
+
+/** 画面变化低于它算"画面没变"（和 src/main.ts 的 NO_CHANGE 一致） */
+const NO_CHANGE = 0.03;
+/** 一个漏洞最多留几张截图 */
+const MAX_FRAMES = 4;
+/** 失败、脚本结束时附最后几帧 */
+const TAIL_FRAMES = 3;
+
+const KIND_ORDER: HoleKind[] = ["ai", "fail", "no-change", "ended", "unused"];
+export const KIND_TEXT: Record<HoleKind, string> = {
+  ai: "交给 AI",
+  fail: "整局失败",
+  "no-change": "点了没反应",
+  ended: "脚本提前结束",
+  unused: "没用上的规则",
+};
+
+async function readJson(path: string): Promise<Json | null> {
+  try {
+    return JSON.parse(await readFile(path, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+const exists = (p: string) =>
+  access(p).then(
+    () => true,
+    () => false,
+  );
+
+/** 一局里每一帧的 json（按步数） */
+async function framesOf(dir: string): Promise<Map<number, Json>> {
+  const out = new Map<number, Json>();
+  for (const f of await readdir(dir).catch(() => [] as string[])) {
+    const m = /^(\d{4})\.json$/.exec(f);
+    if (!m) continue;
+    const j = await readJson(join(dir, f));
+    if (j) out.set(Number(m[1]), j);
+  }
+  return out;
+}
+
+/** AI 在这一帧做了什么：动作、目标、坐标、理由 */
+function aiActionText(j: Json | undefined): string {
+  if (!j) return "（这一帧没有记录）";
+  if (j.error) return `AI 调用失败：${j.error}`;
+  const a = j.decision?.step?.action;
+  if (!a) return "（AI 没有给出动作）";
+  const pos = typeof a.x === "number" && typeof a.y === "number" ? `（${a.x}, ${a.y}）` : "";
+  return `${a.type}${a.target ? `「${a.target}」` : ""}${pos}${a.reason ? `；理由：${a.reason}` : ""}`;
+}
+
+const pct = (d: number) => `${(d * 100).toFixed(1)}%`;
+
+interface Group {
+  hole: Hole;
+  frames: HoleFrame[];
+}
+
+export async function detectHoles(app: string, goal: string, runDirs: string[]): Promise<Detection> {
+  const groups = new Map<string, Group>();
+  const runs: TrainRun[] = [];
+  /** 每局原始的 run.json（找没用上的规则），和它的脚本结束方式 */
+  const raws: Json[] = [];
+
+  /** 取（或建）一个漏洞组 */
+  const groupOf = (hole: Omit<Hole, "frames" | "count">): Group => {
+    let g = groups.get(hole.key);
+    if (!g) {
+      g = { hole: { ...hole, frames: [], count: 0 }, frames: [] };
+      groups.set(hole.key, g);
+    }
+    return g;
+  };
+  const pushFrame = (g: Group, frame: HoleFrame) => {
+    if (g.frames.length < MAX_FRAMES && !g.frames.some((f) => f.ref === frame.ref)) g.frames.push(frame);
+  };
+  /** 记一次漏洞；给了 frame 就同时留这张截图 */
+  const add = (hole: Omit<Hole, "frames" | "count">, frame?: HoleFrame) => {
+    const g = groupOf(hole);
+    g.hole.count += 1;
+    if (frame) pushFrame(g, frame);
+  };
+  /** 只留截图，不算一次漏洞（脚本结束、整局失败：一次问题附几帧） */
+  const addFrames = (hole: Omit<Hole, "frames" | "count">, frames: HoleFrame[]) => {
+    const g = groupOf(hole);
+    for (const f of frames) pushFrame(g, f);
+  };
+
+  for (const dir of runDirs) {
+    const name = basename(dir);
+    const run = await readJson(join(dir, "run.json"));
+    raws.push(run);
+    const frames = await framesOf(dir);
+    const ok = typeof run?.stopReason === "string" && run.stopReason.startsWith("成功");
+    const scriptAi = (run?.goalSteps ?? []).filter((s: Json) => s.hasScript).reduce((n: number, s: Json) => n + (s.llmCalls ?? 0), 0);
+    runs.push({
+      dir,
+      name,
+      ok,
+      stopReason: run?.stopReason || "没有 run.json（可能中途退出）",
+      clean: ok && scriptAi === 0,
+      llmCalls: run?.llmCalls ?? 0,
+      costUsd: run?.costUsd ?? 0,
+      minutes: run?.minutes ?? 0,
+      steps: run?.steps ?? 0,
+    });
+
+    /** 这一帧的引用（截图、标注图） */
+    const refOf = async (n: number): Promise<HoleFrame> => {
+      const id = String(n).padStart(4, "0");
+      const png = join(dir, `${id}.png`);
+      const mark = join(dir, `${id}.mark.png`);
+      return { ref: `${name}/${id}`, frame: n, png, mark: (await exists(mark)) ? mark : null };
+    };
+
+    // ── 交给了 AI 的帧 ──
+    for (const st of run?.goalSteps ?? []) {
+      if (!st.hasScript) continue;
+      for (const f of st.aiFrames ?? []) {
+        const j = frames.get(f.frame);
+        const why = f.why || "脚本没接住";
+        const ai = aiActionText(j);
+        add(
+          {
+            kind: "ai",
+            key: `ai|${f.screen}|${why}`,
+            title: `交给 AI：${f.screen}`,
+            detail: `为什么交给 AI：${why}\nAI 当时做了什么：${ai}`,
+          },
+          { ...(await refOf(f.frame)), why, ai },
+        );
+      }
+    }
+
+    // ── 命中了规则但画面没变 ──
+    for (const [n, j] of frames) {
+      if (j?.auto !== "script" || typeof j.diff !== "number" || j.diff >= NO_CHANGE) continue;
+      const rule = j.script?.rule ?? j.script?.label ?? "（脚本）";
+      add(
+        {
+          kind: "no-change",
+          key: `no-change|${rule}`,
+          title: `规则「${rule}」点了没反应`,
+          detail: `脚本按规则「${rule}」点了 ${j.record?.action ?? j.action?.type ?? "一下"}，画面只变化 ${pct(j.diff)}。可能点歪了、模板阈值太松，或者这个画面该换一条规则。`,
+        },
+        await refOf(n),
+      );
+    }
+
+    // ── 脚本怎么结束的 ──
+    for (const st of run?.script?.steps ?? []) {
+      if (!/^(走完了|出错)/.test(st.end)) continue;
+      const tail = [...frames.entries()]
+        .filter(([, j]) => j?.auto === "script" && (!st.goalStep || j.goalStep === st.goalStep))
+        .map(([n]) => n)
+        .slice(-TAIL_FRAMES);
+      const hole = {
+        kind: "ended" as const,
+        key: `ended|${st.end}`,
+        title: st.end.startsWith("出错") ? "脚本出错" : "脚本走完了，成功条件还没满足",
+        detail: `脚本「${st.goalStep}」${st.end}。之后画面交给 AI 了，说明脚本还缺后面的规则。`,
+      };
+      add(hole);
+      addFrames(
+        hole,
+        await Promise.all(tail.map((n) => refOf(n))),
+      );
+    }
+
+    // ── 整局没成功 ──
+    if (!ok) {
+      const tail = [...frames.entries()]
+        .filter(([, j]) => j?.auto === "script" || j?.decision)
+        .map(([n]) => n)
+        .slice(-MAX_FRAMES);
+      const hole = {
+        kind: "fail" as const,
+        key: `fail|${runs[runs.length - 1].stopReason}`,
+        title: `整局没成功：${runs[runs.length - 1].stopReason}`,
+        detail: `这一局${runs[runs.length - 1].stopReason}，${runs[runs.length - 1].llmCalls} 次 AI 调用、${runs[runs.length - 1].steps} 步。看最后几帧脚本在做什么。`,
+      };
+      add(hole);
+      for (const n of tail) add(hole, await refOf(n));
+    }
+  }
+
+  // ── 一次都没用上的规则（要看脚本定义了什么） ──
+  const defined = new Set<string>();
+  try {
+    const scripts = await loadScript(goalScriptDir(app, goal), goal);
+    for (const fn of scripts?.values() ?? [])
+      for (const r of (fn as unknown as { rules?: { name: string }[] }).rules ?? []) if (r.name !== UNKNOWN_RULE) defined.add(r.name);
+  } catch {
+    // 脚本加载不了：脚本结束那一条会报出来，这里不重复报
+  }
+  const used = new Set<string>();
+  for (const run of raws) for (const st of run?.script?.steps ?? []) for (const n of Object.keys(st.rules ?? {})) used.add(n);
+  const unused = [...defined].filter((n) => !used.has(n));
+  if (unused.length) {
+    add({
+      kind: "unused",
+      key: "unused",
+      title: `${unused.length} 条规则一次都没用上`,
+      detail: `${unused.join("、")}\n可能是阈值太紧、画面没出现过，或者条件（when）一直不成立。不一定要改：确定用不上的才动。`,
+    });
+  }
+
+  const holes = [...groups.values()]
+    .map((g) => ({ ...g.hole, frames: g.frames }))
+    .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || b.count - a.count);
+  return { runs, holes };
+}
+
+export function formatHole(h: Hole, i: number): string {
+  const where = h.frames.length ? `；帧：${h.frames.map((f) => f.ref).join("、")}` : "";
+  return `${i + 1}. [${KIND_TEXT[h.kind]}] ${h.title}（${h.count} 次${where}）\n   ${h.detail.split("\n").join("\n   ")}`;
+}
+
+export function formatHoles(holes: Hole[]): string {
+  return holes.length ? holes.map(formatHole).join("\n") : "没有漏洞";
+}
+
+/** 这一轮最后连续几局是干净的（成功、没调用 AI） */
+export function trailingClean(runs: TrainRun[]): number {
+  let n = 0;
+  for (let i = runs.length - 1; i >= 0 && runs[i].clean; i--) n += 1;
+  return n;
+}

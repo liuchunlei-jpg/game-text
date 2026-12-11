@@ -1,6 +1,6 @@
 # 新增游戏：脚本优先的接入流程
 
-2026-12-11　状态：方案已定，还没开始改代码
+2026-12-11　状态：方案已定；`train` 已实现（默认手动，一轮一停），`author` 已写完还没真跑过
 
 ## 背景
 
@@ -149,10 +149,14 @@ new → demo / AI 探路 → author → train → play --publish → 人验收
 ④ 检查（程序）：template scan / dry 在已有的局上没有退步，才进下一轮
 ```
 
-- **停止条件**：连续 N 局都成功、都不调用 AI，就算练好了。轮数或花费到上限还没练好，就停下交给人，报告里列出哪些画面还在交给 AI、AI 当时做了什么。
+- **默认手动**：一调用跑一轮、修完就停，人看过报告再 `--continue` 接着练；`--rounds N` 才自动连跑 N 轮。
+  这样每一轮改了什么、报告里长什么样，人都有机会看。
+- **停止条件**：连续 `--ok` 局（默认 3）都成功、都不调用 AI，就算练好了。轮数或花费到上限还没练好，就停下交给人，报告里列出哪些画面还在交给 AI、AI 当时做了什么。
+- 修改前把 `autoscripts/<app>/` 和 hints 快照到 `temp/`；第 ④ 步退步就整份还原，不留下改坏的脚本。
 - 跑局、找漏洞、决定要不要再修，这个循环由**程序**控制，模型只负责"看这几帧，改这条规则"。这样不会有 agent 在里面等浏览器，模型的上下文也小。
 - 不再从局里提炼界面库、经验。AI 兜底时走过的步，正是 train 要补成规则的地方。
-- 上线后游戏更新了、脚本接不住，也用 train 来修。
+- 上线后游戏更新了、脚本接不住，也用 train 来修：`--from` 可以直接分析已有的 play 局，不重新跑浏览器。
+- 实现见 `src/train/`：`control.ts`（循环、命令）、`holes.ts`（找漏洞）、`fix.ts`（修和验收）、`prompts.ts`。
 
 ## author、train、play 的区别
 
@@ -225,7 +229,7 @@ new → AI 探路（不用脚本，限步数 / 时间）
 ### 新增或重写
 
 - `author`：新命令，三段的提示词和检查。检查和整理已做（`src/script/check.ts`、`src/author/prepare.ts`，见下面实施顺序 3a）。
-- `train`：按上面的循环重写 `src/train/control.ts` 和 `iterate.ts`。
+- `train`：已实现（`src/train/control.ts`、`holes.ts`、`fix.ts`、`prompts.ts`），默认手动一轮一停。
 - `src/llm/`：Messages API 的工具循环，后端可切换 Anthropic / DeepSeek。
 
 ### 跟着改
@@ -242,7 +246,7 @@ new → AI 探路（不用脚本，限步数 / 时间）
    - a. **检查和整理（已做，2026-12-11）**：`template prepare`（时间线、拼图）、`template grid`（网格图）、`template dry` 按 plan.json 比对、`template scan --expect`；hotd 手写 plan.json 作样例。不调用模型
    - b. **`src/llm/` 工具循环和 author 三段（已写，2026-12-11，还没真跑过）**：`npm run g -- author <app> <goal>`。
      先用 hotd levelup 现有的演示试（给 shinchan 的脚本当例子），再 shinchan（给 hotd 的当例子），最后 arifure
-4. **train**：在 hotd levelup 上练到连续几局不调用 AI。
+4. **train（已实现，2026-12-11）**：在 hotd levelup 上实际练到连续几局不调用 AI，再看 shinchan、arifure；按结果调提示词和默认值。
 5. **DeepSeek 后端对比。**
 6. **AI 探路代替演示。**
 

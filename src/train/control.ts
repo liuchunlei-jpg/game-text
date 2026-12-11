@@ -1,0 +1,389 @@
+/**
+ * train：在真实跑局里修补自动脚本（docs/auto-onboarding.md「train」）。
+ *
+ * 一轮（程序控制，模型只负责看那几帧、改那条规则）：
+ *   ① 跑局：用当前脚本并行跑几局新号（和 play 一样，脚本认不出就交给 AI 走一步）
+ *   ② 找漏洞：从 run.json 和每帧记录里找出交给 AI 的帧、点了没反应的规则、没用上的规则、脚本怎么结束的（src/train/holes.ts）
+ *   ③ 修：每个漏洞一次新的对话，只给它相关的脚本、那几帧截图、AI 当时的操作（src/train/fix.ts）
+ *   ④ 检查：类型、加载、dry 在演示上不退步、scan --expect 不漏认错认变多；退步就整份还原
+ *
+ * 默认**手动**：跑完一轮、修完就停，人看过报告再接着练。连续几轮由人决定：
+ *   npm run g -- train <app> <goal>                 跑一轮
+ *   npm run g -- train <app> <goal> --continue      接着这个目标最近一次训练，再跑一轮
+ *   npm run g -- train <app> <goal> --rounds 3      这次连着自动跑三轮（确认脚本稳定时用）
+ *   npm run g -- train <app> <goal> --from <局目录> --no-fix   只看已有的局里有哪些漏洞，不跑浏览器、不改文件
+ *
+ * 练好的标准：连续 --ok 局成功、而且有脚本的步骤一次 AI 都没调用。轮数、花费到上限就停下交给人。
+ * 产物在 runs/<app>/<goal>/train/<时间>/：round-N/（局和 play 一样的报告）、fixes/（每个漏洞的会话记录）、summary.json、holes.md。
+ */
+import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { availableParallelism } from "node:os";
+import { basename, dirname, join, relative, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { loadConfig, type Config } from "../config.js";
+import { llmFromEnv, type Llm } from "../llm/client.js";
+import { goalScriptDir, ROOT_DIR, runsDir } from "../paths.js";
+import { scriptPath } from "../script/load.js";
+import { fixHole, demosFor, type TrainCtx } from "./fix.js";
+import { detectHoles, formatHoles, trailingClean, type Hole, type TrainRun } from "./holes.js";
+import { playRuns, runDirsIn, writeVerifyReport } from "./verify.js";
+
+/* eslint-disable @typescript-eslint/no-explicit-any -- summary.json 按可选字段读 */
+type Json = any;
+
+const exists = (p: string) =>
+  access(p).then(
+    () => true,
+    () => false,
+  );
+
+function timestamp(d = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
+interface FixRecord {
+  hole: { kind: string; title: string; count: number };
+  /** 修改留下了（验收通过） */
+  ok: boolean;
+  restored: boolean;
+  reason: string;
+  turns: number;
+  costUsd: number;
+}
+
+interface RoundRecord {
+  n: number;
+  dir: string;
+  at: string;
+  runs: TrainRun[];
+  clean: number;
+  /** 到这一轮结束连续几局干净（跨轮） */
+  streak: number;
+  holes: { kind: string; title: string; count: number }[];
+  fixes: FixRecord[];
+  costUsd: number;
+}
+
+interface TrainSummary {
+  appId: string;
+  goalId: string;
+  goalName: string;
+  startedAt: string;
+  updatedAt: string;
+  options: Record<string, unknown>;
+  backend: string | null;
+  verdict: { done: boolean; reason: string; cleanStreak: number; runs: number; clean: number; rounds: number };
+  costUsd: number;
+  rounds: RoundRecord[];
+}
+
+const roundCost = (runs: TrainRun[]) => runs.reduce((n, r) => n + r.costUsd, 0);
+
+/** 文件名里的漏洞名：只留文字和数字 */
+const slug = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 24) || "hole";
+
+async function readJson(path: string): Promise<Json | null> {
+  try {
+    return JSON.parse(await readFile(path, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/** 最近一次有 summary.json 的训练（按目录名，时间在前） */
+async function latestSession(app: string, goal: string): Promise<string | null> {
+  const root = runsDir(app, goal, "train");
+  for (const name of (await readdir(root).catch(() => [] as string[])).sort().reverse()) {
+    const dir = join(root, name);
+    if (await exists(join(dir, "summary.json"))) return dir;
+  }
+  return null;
+}
+
+/** --from 给的是 play/ 下含局的目录，或者单独一局（<时间>-run） */
+async function fromRuns(fromDir: string): Promise<string[]> {
+  if (basename(fromDir).endsWith("-run")) return [fromDir];
+  return (await runDirsIn(fromDir)).map((d) => join(fromDir, d));
+}
+
+async function main() {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      runs: { type: "string", default: "3" },
+      ok: { type: "string", default: "3" },
+      rounds: { type: "string", default: "1" },
+      parallel: { type: "string", default: String(availableParallelism()) },
+      "max-cost": { type: "string", default: "5" },
+      "max-fix-cost": { type: "string", default: "2" },
+      "max-fixes": { type: "string", default: "3" },
+      "max-turns": { type: "string", default: "40" },
+      "no-guides": { type: "boolean", default: false },
+      "no-fix": { type: "boolean", default: false },
+      from: { type: "string" },
+      continue: { type: "boolean", default: false },
+      session: { type: "string" },
+    },
+  });
+  const [app, goal] = positionals;
+  const runsPerRound = Number(values.runs);
+  const okRuns = Number(values.ok);
+  const roundsThisRun = Number(values.rounds);
+  const parallel = Number(values.parallel);
+  const maxCost = Number(values["max-cost"]);
+  const maxFixCost = Number(values["max-fix-cost"]);
+  const maxFixes = Number(values["max-fixes"]);
+  const maxTurns = Number(values["max-turns"]);
+
+  if (
+    !app ||
+    !goal ||
+    ![runsPerRound, okRuns, roundsThisRun, parallel, maxFixes, maxTurns].every((n) => Number.isInteger(n) && n >= 1) ||
+    !(maxCost > 0) ||
+    !(maxFixCost > 0)
+  ) {
+    console.error(
+      "用法：npm run g -- train <app> <goal> [--runs 3] [--ok 3] [--rounds 1] [--parallel CPU 核数] [--max-cost 5] [--max-fix-cost 2] [--max-fixes 3] [--max-turns 40] [--no-guides] [--no-fix]\n" +
+        "      npm run g -- train <app> <goal> --continue [--session <训练的目录>]\n" +
+        "      npm run g -- train <app> <goal> --from <含局的目录> [--no-fix]",
+    );
+    process.exit(1);
+  }
+  const config = await loadConfig(app, goal);
+  const file = scriptPath(goalScriptDir(app, goal));
+  if (!(await exists(file))) throw new Error(`train 需要已有的脚本：${relative(ROOT_DIR, file)} 还没有。先用 author 写，或者手写一份`);
+
+  // 接着上一次训练：读它的 summary，下一轮编号、连续干净局数、花费接着算
+  const sessionDir = values.session ? resolve(values.session) : values.continue ? await latestSession(app, goal) : null;
+  if ((values.continue || values.session) && !sessionDir) throw new Error(`没有 ${app} ${goal} 的训练记录，直接 npm run g -- train ${app} ${goal} 开一轮`);
+  const prev: TrainSummary | null = sessionDir ? await readJson(join(sessionDir, "summary.json")) : null;
+  if (sessionDir && !prev) throw new Error(`${sessionDir} 里没有 summary.json，不像是训练目录`);
+  if (prev?.verdict?.done) {
+    console.log(`这个目标已经练好了（连续 ${prev.verdict.cleanStreak} 局不用 AI）。下一步：npm run g -- play ${app} ${goal} --runs 3 --publish`);
+    return;
+  }
+
+  const fromDir = values.from ? resolve(values.from) : null;
+  if (fromDir && !(await exists(fromDir))) throw new Error(`没有目录 ${fromDir}`);
+  const trainRoot = sessionDir ?? join(runsDir(app, goal, "train"), `${timestamp()}${fromDir ? "-from" : ""}`);
+  await mkdir(trainRoot, { recursive: true });
+  const llm: Llm | null = values["no-fix"] ? null : llmFromEnv();
+
+  const startedAt = prev?.startedAt ?? new Date().toISOString();
+  let roundNo = (prev?.rounds?.length ?? 0) + 1;
+  let streak = prev?.verdict?.cleanStreak ?? 0;
+  let sessionCost = prev?.costUsd ?? 0;
+  let invocationCost = 0;
+  let totalRuns = prev?.verdict?.runs ?? 0;
+  let totalClean = prev?.verdict?.clean ?? 0;
+  const rounds: RoundRecord[] = prev?.rounds ? [...prev.rounds] : [];
+  let lastHoles: Hole[] = [];
+  let done = false;
+  let reason = "";
+
+  console.log(
+    `train ${app} ${goal}（${config.goalName}）：每轮 ${runsPerRound} 局（并行 ${Math.min(parallel, runsPerRound)}），` +
+      `练到连续 ${okRuns} 局成功且 0 次 AI；这次跑 ${roundsThisRun} 轮，花费上限 $${maxCost}${llm ? `，模型 ${llm.backend}/${llm.model}` : "，只分析（--no-fix）"}`,
+  );
+  console.log(`会话：${relative(ROOT_DIR, trainRoot)}/（${prev ? `接着已有 ${prev.rounds.length} 轮，连续 ${streak} 局干净` : "新开"}）`);
+
+  let stop = false;
+  process.on("SIGINT", () => {
+    if (stop) process.exit(1);
+    stop = true;
+    console.log("\n收到 Ctrl+C：这一轮收尾后停下（再按一次立即退出）");
+  });
+
+  for (let k = 0; k < roundsThisRun && !done && !stop; k++, roundNo++) {
+    // ── ① 跑局 ──
+    let dirs: string[];
+    let roundDir: string;
+    if (fromDir && k === 0) {
+      dirs = await fromRuns(fromDir);
+      roundDir = basename(fromDir).endsWith("-run") ? dirname(fromDir) : fromDir;
+      if (!dirs.length) throw new Error(`${fromDir} 里没有局（*-run）`);
+      console.log(`\n━━ 第 ${roundNo} 轮：分析已有的局 ${relative(ROOT_DIR, fromDir)}（${dirs.length} 局）━━`);
+    } else {
+      roundDir = join(trainRoot, `round-${roundNo}`);
+      await mkdir(roundDir, { recursive: true });
+      console.log(`\n━━ 第 ${roundNo} 轮：跑 ${runsPerRound} 局 ━━`);
+      await playRuns(app, goal, roundDir, runsPerRound, "practice", values["no-guides"] ? ["--no-guides"] : [], parallel, () => stop);
+      dirs = (await runDirsIn(roundDir)).map((d) => join(roundDir, d));
+      if (!dirs.length) {
+        reason = "没跑出任何一局";
+        break;
+      }
+      await writeVerifyReport(roundDir, runsPerRound, "practice");
+    }
+
+    // ── ② 找漏洞 ──
+    const { runs, holes } = await detectHoles(app, goal, dirs);
+    lastHoles = holes;
+    const trailing = trailingClean(runs);
+    streak += trailing;
+    totalRuns += runs.length;
+    totalClean += runs.filter((r) => r.clean).length;
+    // --from 分析的是以前跑过的局：花费早就花过了，不算进这次调用（不然接着看几遍就重复算）
+    const ran = !(fromDir && k === 0);
+    const runCost = ran ? roundCost(runs) : 0;
+    sessionCost += runCost;
+    invocationCost += runCost;
+    const summaryRuns = runs.map((r) => `${r.name}：${r.ok ? "成功" : "没成功"}、${r.llmCalls} 次 AI${r.clean ? "（干净）" : ""}`);
+    console.log(`\n本局结果：${summaryRuns.join("；")}`);
+    console.log(`连续 ${streak}/${okRuns} 局干净；漏洞 ${holes.length} 个，这一轮花费 $${invocationCost.toFixed(2)}（本会话 $${sessionCost.toFixed(2)}）`);
+    if (holes.length) console.log(`\n${formatHoles(holes)}`);
+
+    const record: RoundRecord = {
+      n: roundNo,
+      dir: relative(ROOT_DIR, roundDir),
+      at: new Date().toISOString(),
+      runs,
+      clean: trailing,
+      streak,
+      holes: holes.map((h) => ({ kind: h.kind, title: h.title, count: h.count })),
+      fixes: [],
+      costUsd: runCost,
+    };
+    rounds.push(record);
+
+    if (streak >= okRuns) {
+      done = true;
+      reason = `连续 ${streak} 局成功、没有调用 AI`;
+      break;
+    }
+    if (stop) {
+      reason = "手动停止";
+      break;
+    }
+    if (!holes.length) {
+      reason = `有局没成功，但从记录里没找到可修的漏洞（看 round-${roundNo}/report.html）`;
+      break;
+    }
+    if (values["no-fix"] || !llm) {
+      reason = "只分析（--no-fix），没有修";
+      break;
+    }
+    if (invocationCost >= maxCost) {
+      reason = `这次调用到了花费上限 $${maxCost}`;
+      break;
+    }
+
+    // ── ③ 修：每个漏洞一次新对话；④ 验收在 fixHole 里 ──
+    const picked = holes.slice(0, maxFixes);
+    console.log(`\n━━ 第 ${roundNo} 轮：修 ${picked.length} 个漏洞（共 ${holes.length} 个）━━`);
+    let broke = false;
+    for (const [i, hole] of picked.entries()) {
+      const budget = Math.min(maxFixCost, maxCost - invocationCost);
+      if (budget < 0.05) {
+        reason = `这次调用到了花费上限 $${maxCost}`;
+        broke = true;
+        break;
+      }
+      const fixDir = join(trainRoot, "fixes");
+      await mkdir(fixDir, { recursive: true });
+      const transcript = join(fixDir, `${roundNo}-${i + 1}-${slug(hole.title)}.json`);
+      console.log(`\n【漏洞 ${i + 1}/${picked.length}】${hole.title}（${hole.count} 次），最多 $${budget.toFixed(2)}`);
+      try {
+        const out = await fixHole({ ctx: await ctxOf(app, goal, dirs), hole, llm, config, transcript, maxTurns, maxCostUsd: budget });
+        sessionCost += out.result.usage.costUsd;
+        invocationCost += out.result.usage.costUsd;
+        const ok = !out.restored;
+        record.fixes.push({
+          hole: { kind: hole.kind, title: hole.title, count: hole.count },
+          ok,
+          restored: out.restored,
+          reason: out.result.reason,
+          turns: out.result.turns,
+          costUsd: out.result.usage.costUsd,
+        });
+        console.log(
+          out.restored
+            ? `✗ 验收没通过，已还原：${out.result.reason}（${out.result.turns} 轮，$${out.result.usage.costUsd.toFixed(2)}）`
+            : `✓ 修改留下：${out.result.ok ? "" : "模型没说完，但"}验收通过（${out.result.turns} 轮，$${out.result.usage.costUsd.toFixed(2)}）`,
+        );
+        if (out.restored) {
+          reason = `模型改坏了（验收退步），已整份还原：${hole.title}`;
+          broke = true;
+          break;
+        }
+      } catch (err) {
+        record.fixes.push({ hole: { kind: hole.kind, title: hole.title, count: hole.count }, ok: false, restored: true, reason: (err as Error).message, turns: 0, costUsd: 0 });
+        reason = `修漏洞时出错，已还原：${(err as Error).message}`;
+        broke = true;
+        break;
+      }
+      if (invocationCost >= maxCost) {
+        reason = `这次调用到了花费上限 $${maxCost}`;
+        broke = true;
+        break;
+      }
+    }
+    if (record.fixes.some((f) => !f.restored)) streak = 0; // 脚本变了，之前的干净局不再算
+    if (broke) break;
+    if (stop) break;
+    if (k + 1 < roundsThisRun) console.log(`\n第 ${roundNo} 轮结束，脚本已更新，接着跑第 ${roundNo + 1} 轮`);
+  }
+
+  if (!done && !reason) reason = stop ? "手动停止" : `这次调用的 ${roundsThisRun} 轮跑完了`;
+  const totalCost = Math.round(sessionCost * 10000) / 10000;
+  const summary: TrainSummary = {
+    appId: app,
+    goalId: goal,
+    goalName: config.goalName,
+    startedAt,
+    updatedAt: new Date().toISOString(),
+    options: { runs: runsPerRound, ok: okRuns, rounds: roundsThisRun, parallel, maxCost, maxFixCost, maxFixes, maxTurns, noGuides: values["no-guides"], from: fromDir ? relative(ROOT_DIR, fromDir) : null },
+    backend: llm ? `${llm.backend}/${llm.model}` : null,
+    verdict: { done, reason, cleanStreak: streak, runs: totalRuns, clean: totalClean, rounds: rounds.length },
+    costUsd: totalCost,
+    rounds,
+  };
+  await writeFile(join(trainRoot, "summary.json"), JSON.stringify(summary, null, 2) + "\n");
+  await writeFile(join(trainRoot, "holes.md"), holesMarkdown(summary, lastHoles));
+
+  console.log(`\n━━ 训练结果：${done ? "练好了" : "还没练好"} ━━`);
+  console.log(`${reason}；连续 ${streak}/${okRuns} 局干净，共 ${rounds.length} 轮，累计 $${totalCost.toFixed(2)}`);
+  console.log(`汇总：${relative(ROOT_DIR, join(trainRoot, "summary.json"))}；漏洞：${relative(ROOT_DIR, join(trainRoot, "holes.md"))}`);
+  if (done) console.log(`下一步：npm run g -- play ${app} ${goal} --runs 3 --publish`);
+  else console.log(`看过报告要接着练：npm run g -- train ${app} ${goal} --continue${sessionDir ? "" : `（会话 ${relative(ROOT_DIR, trainRoot)}）`}`);
+  process.exit(done ? 0 : 1);
+}
+
+/** 修漏洞用的上下文：这一轮的局、演示、plan */
+async function ctxOf(app: string, goal: string, runDirs: string[]): Promise<TrainCtx> {
+  const planFile = join(goalScriptDir(app, goal), "plan.json");
+  return { app, goal, runDirs, demos: await demosFor(app, goal, (await exists(planFile)) ? planFile : null), planFile: (await exists(planFile)) ? planFile : null };
+}
+
+function holesMarkdown(s: TrainSummary, holes: Hole[]): string {
+  const lines = [
+    `# train ${s.appId} / ${s.goalId}：${s.verdict.done ? "练好了" : "还没练好"}`,
+    "",
+    `${s.verdict.reason}。连续 ${s.verdict.cleanStreak} 局干净，共 ${s.verdict.rounds} 轮、${s.verdict.runs} 局，累计 $${s.costUsd}。`,
+    "",
+    `更新于 ${s.updatedAt}。模型：${s.backend ?? "（没有修）"}。`,
+    "",
+    "## 最近一轮检测到的漏洞",
+    "",
+    holes.length ? holes.map((h, i) => formatHoleMarkdown(h, i)).join("\n\n") : "没有。",
+    "",
+    "## 每一轮",
+    "",
+    "| 轮 | 局 | 干净 | 连续干净 | 修了几条 | 花费 |",
+    "|---|---|---|---|---|---|",
+    ...s.rounds.map((r) => `| ${r.n} | ${r.runs.length} | ${r.clean} | ${r.streak} | ${r.fixes.filter((f) => !f.restored).length}/${r.fixes.length} | $${r.costUsd} |`),
+    "",
+  ];
+  return lines.join("\n");
+}
+
+function formatHoleMarkdown(h: Hole, i: number): string {
+  const frames = h.frames.length ? `\n\n帧：${h.frames.map((f) => `\`${f.ref}\``).join("、")}` : "";
+  return `### ${i + 1}. ${h.title}（${h.count} 次）\n\n${h.detail}${frames}`;
+}
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.message : String(err));
+  process.exit(1);
+});

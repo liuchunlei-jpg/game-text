@@ -4,7 +4,7 @@
  * 每一步一个子命令（npm run g -- <命令>，见 cli.ts），产出管理页面总览里的几列：
  * 总览的表头按步骤分组，每组下面是这一步产出的列。命令、表头、文档都以这张表为准。
  * 主流程：new → demo → author（写自动脚本）→ train（修脚本）→ play（上线前 --publish 留证据，上线后反复跑就是线上回归）。
- * author、train 还没实现：现在在 Claude Code 里让 Claude 读演示写脚本、看 play 的报告改脚本。
+ * author 已写好（还没真跑过）；train 默认手动：一次跑一轮、修完停下，人看过再用 --continue 接着练。
  */
 
 /** 谁来产出：ai AI 自动；prog 程序自动（不调用 AI）；mix AI 提建议、人审核；human 要人做 */
@@ -69,9 +69,11 @@ export const STEPS: Step[] = [
   {
     doc: 4,
     name: "训练",
-    command: { name: "train", usage: "<app> <goal>", run: null },
-    note: "待实现：跑几局，程序找出脚本没接住、交给 AI 的帧，模型只修那几条规则，练到连续几局不用 AI。现在用 play 跑、在 Claude Code 里改",
-    columns: [],
+    command: { name: "train", usage: "<app> <goal> [--runs 3] [--ok 3] [--rounds 1] [--continue] [--no-fix] [--max-cost 5]", run: ["src/train/control.ts"] },
+    note:
+      "程序用当前脚本并行跑几局新号，找出交给 AI 的帧、点了没反应的规则、脚本提前结束的地方，模型只修那几条（补模板、加规则、调阈值），" +
+      "程序检查在演示上没有退步才留下。默认手动：跑一轮、修完就停，人看过报告再 --continue 接着练；连续 --ok 局成功且 0 次 AI 就算练好",
+    columns: [{ key: "train", name: "训练", who: "ai", src: "runs/<app>/<goal>/train/<时间>/summary.json" }],
   },
   {
     doc: 5,

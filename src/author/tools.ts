@@ -196,7 +196,7 @@ const scanExpectTool = (c: AuthorCtx) =>
 // ───────────── 第 3 段：写规则 ─────────────
 
 /** 能读的文件：这款游戏的自动脚本、脚本引擎的写法说明 */
-const READABLE = ["src/script/rules.ts", "src/script/game.ts", "src/script/templates.ts", "src/guide.ts"];
+export const READABLE = ["src/script/rules.ts", "src/script/game.ts", "src/script/templates.ts", "src/guide.ts"];
 
 const readFileTool = (c: AuthorCtx) =>
   tool({
