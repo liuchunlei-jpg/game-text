@@ -16,7 +16,7 @@ import { basename, join, resolve } from "node:path";
 /* eslint-disable @typescript-eslint/no-explicit-any -- 存档 JSON 跨版本格式不完全一致，按可选字段读 */
 type Json = any;
 
-type Kind = "ai" | "human" | "error" | "replay" | "replay-wait" | "loading" | "recover" | "blocked";
+type Kind = "ai" | "human" | "error" | "replay" | "replay-wait" | "script" | "loading" | "recover" | "blocked";
 
 const KIND_LABEL: Record<Kind, string> = {
   ai: "AI",
@@ -25,6 +25,7 @@ const KIND_LABEL: Record<Kind, string> = {
   blocked: "被拦截",
   replay: "回放脚本",
   "replay-wait": "回放等待",
+  script: "游戏脚本",
   loading: "加载跳过",
   recover: "自救",
 };
@@ -32,6 +33,7 @@ const KIND_LABEL: Record<Kind, string> = {
 function kindOf(s: Json): Kind {
   if (s.auto === "loading") return "loading";
   if (s.auto === "recover") return "recover";
+  if (s.auto === "script") return "script";
   if (s.auto === "replay") return s.replay?.index !== undefined || s.replay?.rule || s.replay?.guide ? "replay" : "replay-wait";
   if (s.source === "human") return "human";
   if (s.error || !s.decision) return "error";
@@ -93,6 +95,10 @@ function stepBody(s: Json, kind: Kind): string {
     out.push(row("界面", esc(r.screen) + (r.screenType && r.screenType !== "unknown" ? ` <span class="tag">${esc(r.screenType)}</span>` : "")));
     if (s.match) out.push(row("识别", `${esc(s.match.name)} <span class="dim">指纹差 ${esc(s.match.dist)}</span>`));
     if (kind === "replay") out.push(row("脚本", `${esc(r.note)} <span class="dim">${s.replay.guide ? "像素差" : "指纹差"} ${esc(s.replay.dist)}</span>`));
+    if (kind === "script" && s.script) {
+      const by = s.script.template ? `模板「${esc(s.script.template)}」` : s.script.guide ? `引导标识「${esc(s.script.guide)}」` : "坐标";
+      out.push(row("脚本", `${esc(s.script.label)} <span class="dim">${by}${s.script.diff !== undefined ? ` 像素差 ${esc(s.script.diff)}` : ""}</span>`));
+    }
     out.push(row("动作", `<b>${esc(r.action)}</b>`, "act"));
     if (kind === "human" && s.idleMs >= 1000) out.push(row("之前停了", `${(s.idleMs / 1000).toFixed(1)} 秒`));
   }
@@ -101,7 +107,7 @@ function stepBody(s: Json, kind: Kind): string {
   if (s.verdict && s.verdict.ok === false) out.push(row("守卫", `拦截：${esc(s.verdict.reason)}`, "bad"));
   out.push(row("结果", esc(r.result ?? s.result)));
   if (kind === "recover") out.push(row("原因", esc(s.sign?.detail)));
-  else if (r.note && kind !== "replay") out.push(row("备注", esc(r.note)));
+  else if (r.note && kind !== "replay" && kind !== "script") out.push(row("备注", esc(r.note)));
   if (s.stuck) out.push(row("卡住", `${esc(s.stuck.detail)} <span class="dim">（${esc(s.stuck.kind)}，自救 ${esc(s.stuck.level)} 级）</span>`, "bad"));
   if (r.events?.length) {
     const ev = r.events.map((e: string) => `<span class="ev${/levelup/.test(e) ? " up" : ""}">${esc(e)}</span>`).join(" ");
@@ -218,7 +224,7 @@ export async function writeReport(dir: string): Promise<string> {
   const summary = [
     ["结果", `<b class="${ok ? "ok" : "bad"}">${esc(run.stopReason || "（未写总结，可能中途退出）")}</b>`],
     ["等级", esc(run.level ?? "?")],
-    ["步数", `${esc(run.steps ?? steps.length)}（AI ${esc(run.llmCalls ?? "?")} 次，自动 ${esc(run.autoSteps ?? "?")} 步${run.replaySteps ? `，回放 ${esc(run.replaySteps)} 步` : ""}）`],
+    ["步数", `${esc(run.steps ?? steps.length)}（AI ${esc(run.llmCalls ?? "?")} 次，自动 ${esc(run.autoSteps ?? "?")} 步${run.replaySteps ? `，回放 ${esc(run.replaySteps)} 步` : ""}${run.scriptSteps ? `，游戏脚本 ${esc(run.scriptSteps)} 步` : ""}）`],
     ["耗时", run.minutes !== undefined ? `${esc(run.minutes)} 分钟` : ""],
     ["花费", run.costUsd !== undefined ? `$${esc(run.costUsd)}` : ""],
     ["开始", esc(localTime(run.startedAt))],
@@ -238,7 +244,7 @@ export async function writeReport(dir: string): Promise<string> {
 <title>回放 ${esc(name)} ${esc(basename(dir))}</title>
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--fg:#1d2129;--dim:#86909c;--line:#e5e6eb;--ok:#16a34a;--bad:#dc2626;--sel:#2563eb;
---ai:#2563eb;--human:#0891b2;--error:#dc2626;--blocked:#ea580c;--replay:#16a34a;--replay-wait:#86efac;--loading:#c9cdd4;--recover:#a855f7}
+--ai:#2563eb;--human:#0891b2;--error:#dc2626;--blocked:#ea580c;--replay:#16a34a;--script:#059669;--replay-wait:#86efac;--loading:#c9cdd4;--recover:#a855f7}
 @media (prefers-color-scheme:dark){:root{--bg:#17181a;--card:#222326;--fg:#e5e6eb;--dim:#8a8f98;--line:#33353a;--loading:#4b4f57;--replay-wait:#2f6f45}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans",sans-serif}

@@ -8,7 +8,9 @@
  *
  * knowledge/<appId>/         程序生成的，提交（小，可以从局重新生成）
  *   manifest.json  screens.json  transitions.json  facts.json
+ *   templates/               画面模板（游戏脚本用，src/script/templates.ts）
  *   <goalId>/replay.json  status.json  verify.json
+ *   <goalId>/script.ts       游戏脚本：Claude 读局写的（src/script/game.ts）
  *   <goalId>/route.json      通关路线：人维护（让 Claude 读局整理），程序不生成也不删
  *
  * runs/<appId>/new/<时间>/   自动配置（new）的过程记录，不提交：打开游戏的截图、查到的资料

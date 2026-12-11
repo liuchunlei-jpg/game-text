@@ -90,8 +90,9 @@ npm run g -- learn foo levelup              # 3. 从演示学习：补标注、�
 npm run g -- train foo levelup              # 4. 训练一轮：练习（开着回放）→ 提炼，给出调用 AI 的变化和下一步建议（练几轮由人决定）
 npm run g -- play foo levelup               # 5. 拿知识跑一局，人看着验证；上线后反复跑就是线上回归
 npm run g -- play foo levelup --runs 3 --publish   # 上线验证：结果写进 knowledge/…/verify.json
-npm run g -- play foo levelup --runs 4 --parallel 2 --no-guides   # 对比：同时跑 2 局，不认引导手指
+npm run g -- play foo levelup --runs 4 --no-guides   # 对比：不认引导手指（默认按 CPU 核数并行，--parallel N 改）
 npm run g -- knowledge foo                  # 不跑局，重新生成知识（不属于某一步）
+npm run g -- template scan foo <局的目录>    # 画面模板：在录像上标定阈值（写游戏脚本时用，见下面「游戏脚本」）
 npm run g -- check                          # 检查所有游戏的配置（不属于某一步）
 ```
 
@@ -107,6 +108,26 @@ npx tsx src/train/verify.ts --report <目录>      # 只重新生成 play / 验�
 - 跨局知识：`knowledge/<appId>/` 下是游戏本身的知识（界面库、跳转图、经验、引导标识），所有目标共用；
   `knowledge/<appId>/<goalId>/` 下是这个目标自己的：通关路线 `route.json`、回放脚本 `replay.json`、步骤标签 `status.json`、最近一次验证 `verify.json`
 - 原始局：`runs/<appId>/<goalId>/` 下分 `demos/`（人类演示）、`train/<时间>/`（每次训练的控制、练习局、验证）、`play/<时间>/`（每次 play）、`sessions/`（`play --publish` 的验证，以及以前单独跑的局）、`regress/<时间>/`（以前的线上回归）
+
+### 游戏脚本（knowledge/<appId>/<goalId>/script.ts）
+
+回放脚本（replay.json）是程序从多局对齐出来的"第几步、哪个画面、点哪里"，表达不了循环、条件、等待（"∨ 一直点到对话框消失"、
+"等字打完再点"、"盲盒先关对话再翻 5 个"）。**游戏脚本**是一段 TypeScript，由 Claude 读人类演示和训练的局写出来，每个游戏每个目标一份。
+有游戏脚本的步骤按它走，不用回放脚本；脚本认不出的画面交给 AI 做一步，再回到脚本；脚本走完了成功条件还没满足，剩下的交给 AI。探索局不用。
+
+- 脚本只拿到一个 `Game`（`src/script/game.ts`）：`look()` 看一眼画面，`find / findAll / has` 找画面模板，`guide()` 找引导标识，
+  `tap()` 点击，`waitFor()` 等某个模板出现，`unknown()` 认不出时等画面（静止 6 秒交给 AI），`ai()` 交给 AI，`level` 上报的等级。
+  拿不到 page，所以和回放一样只靠截图和鼠标。成功条件满足、手动停止、到上限时任何操作都会抛出 `ScriptStop`，脚本不用自己判断
+- 画面模板在 `knowledge/<appId>/templates/`（所有目标共用）：从录像截图里截下的一小块（按钮、对话的 ∨、盲盒……），
+  OpenCV 模板匹配，像素差不超过阈值算找到（和引导标识同一个度量）。`templates.json` 记阈值、搜索范围、点击位置、来源
+- 写脚本的工具（`src/script/tool.ts`）：
+  ```bash
+  npm run g -- template crop foo go <截图.png> 300 1040 150 95 --note "GO 按钮"   # 截模板（截图像素）
+  npm run g -- template scan foo <局的目录>...                                    # 每帧每个模板的像素差，汇总：认出的最大差、没认出的最小差 → 挑阈值
+  npm run g -- template find foo <截图.png>                                       # 一张图上每个模板的所有位置
+  npm run g -- template dry foo levelup <局的目录>                                # 空跑：把录像的帧按顺序喂给脚本，打印每一步打算点哪里
+  ```
+- 不想用脚本做对比时，`main.ts` 加 `--no-script`
 
 ### 每一局怎么跑（src/main.ts）
 
@@ -138,7 +159,7 @@ npx tsx src/train/verify.ts --report <目录>      # 只重新生成 play / 验�
 所以正常情况下 AI 调用是 0 次，一旦调用了 AI，就说明这一局和以前的成功局不一样了。
 
 参数：`--max-steps N`、`--max-cost USD` 覆盖配置里的上限；`--no-knowledge` 不用跨局知识（做对比用）；`--no-replay` 不回放，每步都问 AI；`--no-guides` 不认引导标识；
-`--profile <目录>` 继续同一个账号；`--keep` 结束后不关浏览器。按 Ctrl+C 会在当前这一步做完后停止，并照常写总结。
+`--no-script` 不按游戏脚本走；`--profile <目录>` 继续同一个账号；`--keep` 结束后不关浏览器。按 Ctrl+C 会在当前这一步做完后停止，并照常写总结。
 
 每局的产物：
 
@@ -246,9 +267,11 @@ knowledge/<appId>/     程序生成的（提交），跑局时只读
   facts.json           经验（所有目标共用）
   guides/              引导标识（所有目标共用）：guides.json（阈值、点击偏移、截图宽度、来源）+ 透明背景的图标 png
                        （auto-*.png 是程序自动生成的，每次生成知识时重新生成；其他是人工放的，一直保留）
+  templates/           画面模板（所有目标共用，游戏脚本用）：templates.json（阈值、搜索范围、点击位置、来源）+ 截下来的 png
   <goalId>/
     route.json         这个目标的通关路线（人维护：让 Claude 读局整理；程序不生成也不删）
     replay.json        回放脚本（按 step 分段：固定步骤 + 画面规则）
+    script.ts          游戏脚本（Claude 读局写的 TypeScript；有它的步骤不用回放脚本）
     status.json        步骤标签：每一步可回放 / 需要 AI / 未掌握（训练生成）
     verify.json        最近一次验证的汇总（上线证据）
 runs/<appId>/<goalId>/ 原始局（截图大，不提交）
@@ -280,6 +303,10 @@ src/
   paths.ts             所有存储路径
   build-knowledge.ts   生成跨局知识（收集局、提炼；本地运行）
   replay.ts            回放脚本：生成（按 step 对齐成功局、找画面规则）、按脚本执行
+  script/game.ts       游戏脚本能用的操作（Game）、跑局时由 main.ts 提供的能力（Host）
+  script/templates.ts  画面模板：读取、在截图上找
+  script/load.ts       读游戏脚本
+  script/tool.ts       画面模板的工具：截、标定、空跑脚本
   train/control.ts     训练：轮数、预算、步骤状态、最终验证、训练报告
   train/iterate.ts     训练的一轮：练习（开着回放，衡量调用 AI）→ 提炼
   train/verify.ts      play 和练习：跑 N 局，汇总成报告；按练习判定每一步

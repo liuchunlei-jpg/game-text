@@ -2,14 +2,14 @@
  * 训练（npm run g -- train）：默认只训练一轮（练习 → 提炼，见 iterate.ts），结束时给出下一步建议，什么时候再练由人决定。设计见 docs/pretrain-verify.md §3。
  *
  * 用法：
- *   npx tsx src/train/control.ts <appId> <goalId> [--rounds 1] [--practice 2] [--explore 0] [--verify 0] [--parallel 1] [--budget 30] [--fresh]
+ *   npx tsx src/train/control.ts <appId> <goalId> [--rounds 1] [--practice 2] [--explore 0] [--verify 0] [--parallel CPU 核数] [--budget 30] [--fresh]
  *   npx tsx src/train/control.ts --report <训练目录>      只重新生成训练报告
  *
  *   --rounds    这次连着训练几轮（每轮：练习 --practice 局 → 提炼）
  *   --practice  每轮练习几局：开着回放跑，对不上才问 AI
  *   --explore   每轮先探索几局（默认 0）：不回放、每步都问 AI。回放脚本走歪了、想要全新的样本时用
  *   --verify    训练结束后验证几局（默认 0：验证用 npm run g -- play --runs 3 --publish）
- *   --parallel  最多几局同时跑（默认 1）：练习、探索、验证都按它并行，每局一个浏览器窗口，从左到右并排摆开。
+ *   --parallel  最多几局同时跑（默认 CPU 核数，不会超过要跑的局数）：练习、探索、验证都按它并行，每局一个浏览器窗口，从左到右并排摆开。
  *               并行时花费要等局跑完才知道，超预算最多多跑 parallel - 1 局
  *   --budget    这次训练的花费上限（等价美元），超了就不再跑新的局
  *   --fresh     不沿用上次训练的结果，所有步骤从头学、轮数从头算（默认上次已掌握的步骤直接回放）
@@ -35,6 +35,7 @@
  */
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { availableParallelism } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { loadConfig } from "../config.js";
@@ -342,7 +343,7 @@ async function main() {
       practice: { type: "string", default: "2" },
       explore: { type: "string", default: "0" },
       verify: { type: "string", default: "0" },
-      parallel: { type: "string", default: "1" },
+      parallel: { type: "string", default: String(availableParallelism()) },
       budget: { type: "string", default: "30" },
       fresh: { type: "boolean", default: false },
       report: { type: "string" },
@@ -359,7 +360,7 @@ async function main() {
   const [appId, goalId] = positionals;
   if (!appId || !goalId) {
     console.error(
-      "用法：npx tsx src/train/control.ts <appId> <goalId> [--rounds 1] [--practice 2] [--explore 0] [--verify 0] [--parallel 1] [--budget 30] [--fresh]\n" +
+      "用法：npx tsx src/train/control.ts <appId> <goalId> [--rounds 1] [--practice 2] [--explore 0] [--verify 0] [--parallel CPU 核数] [--budget 30] [--fresh]\n" +
         "      npx tsx src/train/control.ts --report <训练目录>",
     );
     process.exit(1);

@@ -1,0 +1,260 @@
+{
+ "screenWidth": 750,
+ "templates": [
+  {
+   "name": "next",
+   "file": "next.png",
+   "threshold": 21,
+   "note": "对话气泡右下的灰色 ∨：一句话打完了才出现，点它推进",
+   "source": {
+    "png": "runs/shinchan/levelup/train/20261211-105019/round-1/practice/20261211-105019-1-run/0025.png",
+    "box": [
+     648,
+     836,
+     44,
+     30
+    ]
+   }
+  },
+  {
+   "name": "next-story",
+   "file": "next-story.png",
+   "threshold": 30,
+   "note": "ものがたり笔记页右下蓝色云里的黄色 ∨",
+   "source": {
+    "png": "runs/shinchan/levelup/train/20261211-105019/round-1/practice/20261211-105019-1-run/0016.png",
+    "box": [
+     655,
+     955,
+     50,
+     38
+    ]
+   }
+  },
+  {
+   "name": "next-cloud",
+   "file": "next-cloud.png",
+   "threshold": 36,
+   "note": "云朵对话框右下的绿色 ∨",
+   "source": {
+    "png": "runs/shinchan/levelup/train/20261211-105019/round-1/practice/20261211-105019-1-run/0038.png",
+    "box": [
+     657,
+     621,
+     40,
+     28
+    ]
+   }
+  },
+  {
+   "name": "start",
+   "file": "start.png",
+   "threshold": 20,
+   "note": "ものがたり读完后的橙色「スタート」",
+   "source": {
+    "png": "runs/shinchan/levelup/train/20261211-105019/round-1/practice/20261211-105019-1-run/0016.png",
+    "box": [
+     290,
+     1195,
+     170,
+     50
+    ]
+   }
+  },
+  {
+   "name": "receive",
+   "file": "receive.png",
+   "threshold": 20,
+   "note": "结果弹窗的蓝色「受取」（恶作剧、盲盒），位置不固定",
+   "source": {
+    "png": "runs/shinchan/levelup/train/20261211-105019/round-1/practice/20261211-105019-1-run/0046.png",
+    "box": [
+     296,
+     1222,
+     128,
+     50
+    ]
+   }
+  },
+  {
+   "name": "go",
+   "file": "go.png",
+   "threshold": 33,
+   "note": "棋盘下方红色 GO（掷骰子）；被对话、遮罩盖住变暗时认不出",
+   "source": {
+    "png": "runs/shinchan/levelup/train/20261211-105019/round-1/practice/20261211-105019-1-run/0054.png",
+    "box": [
+     300,
+     1040,
+     150,
+     95
+    ]
+   }
+  },
+  {
+   "name": "close",
+   "file": "close.png",
+   "threshold": 15,
+   "note": "建造面板底部的红色 ✕",
+   "source": {
+    "png": "runs/shinchan/levelup/train/20261211-105019/round-1/practice/20261211-105019-1-run/0025.png",
+    "box": [
+     348,
+     1266,
+     56,
+     50
+    ]
+   }
+  },
+  {
+   "name": "build-panel",
+   "file": "build-panel.png",
+   "threshold": 20,
+   "note": "建造面板标题「カスカベへようこそ」",
+   "source": {
+    "png": "runs/shinchan/levelup/train/20261211-105019/round-1/practice/20261211-105019-1-run/0025.png",
+    "box": [
+     36,
+     1000,
+     270,
+     40
+    ]
+   }
+  },
+  {
+   "name": "flip-card",
+   "file": "flip-card.png",
+   "threshold": 50,
+   "note": "翻牌：蓝色问号卡，点它翻开",
+   "source": {
+    "png": "runs/shinchan/levelup/train/20261211-105019/round-1/practice/20261211-105019-1-run/0060.png",
+    "box": [
+     270,
+     350,
+     300,
+     340
+    ]
+   }
+  },
+  {
+   "name": "bonus",
+   "file": "bonus.png",
+   "threshold": 20,
+   "note": "「GET!!」奖励卡（补充骰子），点一下关掉",
+   "source": {
+    "png": "runs/shinchan/levelup/train/20261211-105019/round-1/practice/20261211-105019-1-run/0061.png",
+    "box": [
+     90,
+     160,
+     240,
+     90
+    ]
+   }
+  },
+  {
+   "name": "blindbox",
+   "file": "blindbox.png",
+   "threshold": 20,
+   "note": "BLIND BOX 事件的标题「3つ揃えると獲得」",
+   "source": {
+    "png": "runs/shinchan/levelup/train/20261211-105019/round-1/practice/20261211-105019-1-run/0077.png",
+    "box": [
+     240,
+     234,
+     260,
+     38
+    ]
+   }
+  },
+  {
+   "name": "box",
+   "file": "box.png",
+   "threshold": 20,
+   "note": "没翻开的 BLIND BOX 盒子顶上的字",
+   "source": {
+    "png": "runs/shinchan/levelup/train/20261211-105019/round-1/practice/20261211-105019-1-run/0077.png",
+    "box": [
+     40,
+     652,
+     150,
+     44
+    ]
+   }
+  },
+  {
+   "name": "uba",
+   "file": "uba.png",
+   "threshold": 20,
+   "note": "「うばう」过场：点一下继续",
+   "source": {
+    "png": "runs/shinchan/levelup/train/20261211-105019/round-1/practice/20261211-105019-1-run/0076.png",
+    "box": [
+     270,
+     600,
+     210,
+     90
+    ]
+   }
+  },
+  {
+   "name": "ring",
+   "file": "ring.png",
+   "threshold": 35,
+   "note": "恶作剧事件里发光的黄色圆环（标出能点的建筑），点圆环中心；透明部分不比。圆环有呼吸动画，ring-b.png 是另一个相位",
+   "source": {
+    "png": "runs/shinchan/levelup/train/20261211-105019/round-1/practice/20261211-105019-1-run/0042.png",
+    "box": [
+     98,
+     353,
+     146,
+     146
+    ],
+    "by": "人工：按颜色抠图（只留黄色光环）"
+   },
+   "scales": [
+    0.8,
+    0.85,
+    0.9,
+    0.95,
+    1.05,
+    1.1
+   ],
+   "alts": [
+    "ring-b.png"
+   ],
+   "altSources": [
+    {
+     "png": "runs/shinchan/levelup/play/20261211-112553/20261211-112558-2-run/0015.png",
+     "box": [
+      98,
+      353,
+      146,
+      146
+     ],
+     "by": "人工：按颜色抠图（只留黄色光环）"
+    }
+   ]
+  },
+  {
+   "name": "nav-build",
+   "file": "nav-build.png",
+   "threshold": 20,
+   "region": [
+    100,
+    1150,
+    220,
+    184
+   ],
+   "note": "底部导航栏「建築」（房子图标下半 + 字），点它打开建造面板",
+   "source": {
+    "png": "runs/shinchan/levelup/train/20261211-105019/round-1/practice/20261211-105019-1-run/0087.png",
+    "box": [
+     170,
+     1210,
+     70,
+     85
+    ]
+   }
+  }
+ ]
+}

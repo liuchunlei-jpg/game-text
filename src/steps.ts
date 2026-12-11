@@ -66,7 +66,7 @@ export const STEPS: Step[] = [
   {
     doc: 4,
     name: "训练一轮",
-    command: { name: "train", usage: "<app> <goal> [--parallel 1] [--fresh]", run: ["src/train/control.ts"] },
+    command: { name: "train", usage: "<app> <goal> [--parallel N] [--fresh]", run: ["src/train/control.ts"] },
     note: "练习（开着回放，对不上才问 AI，看调用 AI 降了多少）→ 提炼知识（不调用 AI），跑一轮就停，给出下一步建议；什么时候再练由人决定。之后在 Claude Code 里让 Claude 读练习局整理经验、路线和提示。知识在 knowledge/<app>/，提交",
     columns: [
       { key: "train", name: "训练", who: "ai", src: "runs/<app>/<goal>/train/<时间>/control.json" },
@@ -79,7 +79,7 @@ export const STEPS: Step[] = [
   {
     doc: 5,
     name: "拿知识跑",
-    command: { name: "play", usage: "<app> <goal> [--runs 1] [--parallel 1] [--publish] [--no-guides]", run: ["src/train/verify.ts"] },
+    command: { name: "play", usage: "<app> <goal> [--runs 1] [--parallel N] [--publish] [--no-guides]", run: ["src/train/verify.ts"] },
     note:
       "用现有知识跑 N 局（有回放脚本就回放，对不上才问 AI），出汇总报告，人看着验证。上线前 --runs 3 --publish：结果写进 knowledge/…/verify.json 作为上线证据；" +
       "上线后反复 play 就是线上回归（只留记录）",
@@ -94,9 +94,11 @@ export const STEPS: Step[] = [
 export const TOOLS: Command[] = [
   { name: "check", usage: "", run: ["src/check-games.ts"] },
   { name: "knowledge", usage: "<app> [--replay-only]", run: ["src/build-knowledge.ts"] },
+  { name: "template", usage: "crop|scan|find|dry <app> …", run: ["src/script/tool.ts"] },
 ];
 
 export const TOOL_TEXT: Record<string, string> = {
   check: "检查所有游戏的配置（改了 yaml、hints.md 之后）",
   knowledge: "不跑局，用现有的局重新生成知识",
+  template: "画面模板：从截图截模板、在录像上标定阈值（写游戏脚本时用）",
 };

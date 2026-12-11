@@ -10,6 +10,7 @@
  * 每个目标自己的知识，在 knowledge/<appId>/<goalId>/：
  * - route.json        通关路线：人维护（让 Claude 读局整理），生成知识时原样保留
  * - replay.json       回放脚本（replay.ts）；status.json 步骤标签；verify.json 最近一次验证的摘要（verify.ts）
+ * - script.ts         游戏脚本：Claude 读局写的 TypeScript（src/script/game.ts），用 templates/ 里的画面模板
  *
  * 生成知识用的局不在这里，在 runs/<appId>/<goalId>/demos/ 和 train/（不提交，见 paths.ts）。
  *

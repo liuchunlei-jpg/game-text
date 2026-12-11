@@ -24,6 +24,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { availableParallelism } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { loadConfig, type Config } from "../config.js";
@@ -68,6 +69,9 @@ export interface StepRun {
   llmCalls: number;
   replaySteps: number;
   hasReplay: boolean;
+  /** 按游戏脚本执行的步、这一步有没有游戏脚本（以前的局没有） */
+  scriptSteps: number;
+  hasScript: boolean;
   /** 调用了 AI 的帧；why：回放为什么没接住（早期的局没有） */
   aiFrames: { frame: number; screen: string; why?: string }[];
   events: string[];
@@ -274,6 +278,8 @@ function summarizeRun(dir: string, run: Json | null, steps: StepDef[]): RunSumma
         llmCalls: fb?.llmCalls ?? s?.llmCalls ?? 0,
         replaySteps: fb?.replaySteps ?? s?.replaySteps ?? 0,
         hasReplay: fb?.hasReplay ?? !!s?.hasReplay,
+        scriptSteps: s?.scriptSteps ?? 0,
+        hasScript: !!s?.hasScript,
         aiFrames: s?.aiFrames ?? [],
         events: fb?.events ?? s?.events ?? [],
       };
@@ -287,7 +293,7 @@ function findAlerts(runs: RunSummary[], steps: StepDef[]): Alert[] {
   for (const r of runs) {
     for (const [i, s] of r.goalSteps.entries()) {
       const d = steps[i];
-      if (!s.reached || !d.act || !s.hasReplay || d.label !== "replayable" || s.llmCalls === 0) continue;
+      if (!s.reached || !d.act || !(s.hasReplay || s.hasScript) || d.label !== "replayable" || s.llmCalls === 0) continue;
       alerts.push({
         run: r.dir,
         stepId: d.id,
@@ -363,7 +369,7 @@ function eventList(evs: string[]): string {
 
 function cell(s: StepRun, d: StepDef): string {
   if (!s.reached) return '<td class="na">没走到</td>';
-  const how = !d.act ? "只等上报" : s.llmCalls ? `AI ${s.llmCalls} 次` : s.hasReplay ? "回放" : "";
+  const how = !d.act ? "只等上报" : s.llmCalls ? `AI ${s.llmCalls} 次` : s.hasScript ? "游戏脚本" : s.hasReplay ? "回放" : "";
   return `<td class="${s.ok ? "ok" : "bad"}" title="${esc(s.reason)}">${s.ok ? "✓" : "✗"} <span class="dim">${esc(how)}</span></td>`;
 }
 
@@ -375,7 +381,7 @@ export function renderReport(v: VerifySummary): string {
   const notes: string[] = [];
   if (v.planned !== null && total < v.planned) notes.push(`计划跑 ${v.planned} 局，实际跑了 ${total} 局（中途停止）。`);
   if (!v.hasStatus) notes.push("这个目标还没有训练出的步骤标签（status.json），所有步骤都按\"可回放\"处理。");
-  const noReplay = v.steps.filter((d, i) => d.act && v.runs.some((r) => r.goalSteps[i].reached && !r.goalSteps[i].hasReplay));
+  const noReplay = v.steps.filter((d, i) => d.act && v.runs.some((r) => r.goalSteps[i].reached && !r.goalSteps[i].hasReplay && !r.goalSteps[i].hasScript));
   if (noReplay.length) notes.push(`这些步骤没有回放脚本，用 AI 完成，调用 AI 不算异常：${noReplay.map((d) => `「${d.name}」`).join("、")}。`);
 
   const alerts = v.alerts.length
@@ -417,7 +423,11 @@ export function renderReport(v: VerifySummary): string {
         .map((s, i) => {
           const d = v.steps[i];
           if (!s.reached) return `<tr class="na"><td>${i + 1}. ${esc(d.name)}</td><td colspan="5">没走到</td></tr>`;
-          const how = !d.act ? "只等上报" : `回放 ${s.replaySteps} 步 · AI ${s.llmCalls} 次${s.hasReplay ? "" : "（无回放脚本）"}`;
+          const how = !d.act
+            ? "只等上报"
+            : s.hasScript
+              ? `游戏脚本 ${s.scriptSteps} 步 · AI ${s.llmCalls} 次`
+              : `回放 ${s.replaySteps} 步 · AI ${s.llmCalls} 次${s.hasReplay ? "" : "（无回放脚本）"}`;
           // 调用了 AI 的帧：回放接不住的地方，点进这一局的回放看
           const ai = s.aiFrames.length
             ? `<div class="aiframes">` +
@@ -566,7 +576,8 @@ async function main() {
       "max-cost": { type: "string" },
       // 对比用：不认引导标识（手指图标），原样传给每一局
       "no-guides": { type: "boolean", default: false },
-      parallel: { type: "string", default: "1" },
+      // 默认 CPU 核数；实际同时跑的局数不超过 --runs
+      parallel: { type: "string", default: String(availableParallelism()) },
       report: { type: "string" },
     },
   });
@@ -582,7 +593,7 @@ async function main() {
   const parallel = Number(values.parallel);
   if (!appId || !goalId || !Number.isInteger(n) || n < 1 || !Number.isInteger(parallel) || parallel < 1) {
     console.error(
-      "用法：npm run g -- play <appId> <goalId> [--runs 1] [--parallel 1] [--publish] [--max-steps N] [--max-cost USD] [--no-guides]\n      npx tsx src/train/verify.ts --report <目录>",
+      "用法：npm run g -- play <appId> <goalId> [--runs 1] [--parallel CPU 核数] [--publish] [--max-steps N] [--max-cost USD] [--no-guides]\n      npx tsx src/train/verify.ts --report <目录>",
     );
     process.exit(1);
   }
