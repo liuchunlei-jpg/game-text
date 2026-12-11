@@ -3,21 +3,21 @@
  *
  * 人在本地的录制页面上玩，不直接点游戏窗口：录制页实时显示游戏画面（Chrome 的画面推流，CDP screencast），
  * 人在上面点、拖、长按、按键，程序用 page.mouse / page.keyboard 转发给游戏，同时录下来。
- * 不碰游戏页面（框架无关）；录下的动作和 AI、回放用的是同一套（browser.ts 的 Action），回放一定能执行。
+ * 不碰游戏页面（框架无关）；录下的动作和 AI、自动脚本用的是同一套（browser.ts 的 Action）。
  *
- * 每个动作存一帧，格式和 AI 跑的局一样，build-knowledge.ts、replay.ts、report.ts 直接能读：
+ * 每个动作存一帧，格式和 AI 跑的局一样，report.ts、template scan/dry 直接能读：
  *   NNNN.png       人按下去那一刻看到的画面（推流的最新一帧，转成 PNG）
  *   NNNN.mark.png  标出动作位置
  *   NNNN.json      goalStep、source: "human"、hash、action（视口坐标）、idleMs（按下前停了多久）、diff、record（截图坐标）
  *   run.json       purpose: "demo"、goalSteps（每一步成功没有）、reports
  *   report.html
  * 手势：抬起时离按下的位置超过 DRAG_MIN 算拖动，按住超过 PRESS_MIN 算长按，其余算点击。
- * 同一位置连点（至少 REPEAT_MIN 次、每次间隔不超过 REPEAT_GAP）存成 repeat，和 AI 的连点宏一样：回放时点到画面大变化为止。
+ * 同一位置连点（至少 REPEAT_MIN 次、每次间隔不超过 REPEAT_GAP）存成 repeat，和 AI 的连点宏一样。
  *
  * 成功条件和分步目标与跑局一样（只看平台上报）：一步达成就进入下一步，下一步要刷新、换新号的由系统来做；全部达成后自动结束。
- * 没达成也可以点「结束录制」或按 Ctrl+C；已经达成的步骤照样能用来生成回放脚本。
- * 存在 runs/<appId>/<goalId>/demos/<时间>-run/，程序从不删除。录完用 npm run g -- learn <appId> <goalId> 从演示学习
- * （learn-demo.ts：补标注、核对补充提示、生成知识）；加 --learn 录完直接接着学。
+ * 没达成也可以点「结束录制」或按 Ctrl+C；已经达成的步骤照样能用来写自动脚本。
+ * 存在 runs/<appId>/<goalId>/demos/<时间>-run/，程序从不删除。录完照着它写自动脚本（docs/auto-onboarding.md）。
+ * 要全程靠 AI 跑的目标，可以用 npm run g -- learn <appId> <goalId> 从演示提炼提示（learn-demo.ts）；加 --learn 录完直接接着学。
  */
 import { spawn } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -45,7 +45,7 @@ try {
 const DRAG_MIN = 10;
 /** 按住超过它（ms）算长按 */
 const PRESS_MIN = 500;
-/** 同一位置（视口 CSS 像素，和 replay.ts 一样）连点至少这么多次、每次间隔不超过 REPEAT_GAP，存成 repeat */
+/** 同一位置（视口 CSS 像素）连点至少这么多次、每次间隔不超过 REPEAT_GAP，存成 repeat */
 const SAME_POS = 24;
 const REPEAT_MIN = 3;
 const REPEAT_GAP = 3000;
@@ -252,8 +252,8 @@ async function main() {
       minutes: Math.round(((Date.now() - stepStartedAt) / 60000) * 10) / 10,
       costUsd: 0,
       llmCalls: 0,
-      replaySteps: 0,
-      hasReplay: false,
+      scriptSteps: 0,
+      hasScript: false,
       aiFrames: [],
       events: signals.reports.slice(stepReportStart).map((r) => r.type),
     });
@@ -408,7 +408,7 @@ async function main() {
     return null;
   };
 
-  /** 同一位置的连点改成 repeat（回放时和 AI 的连点宏一样，点到画面大变化为止） */
+  /** 同一位置的连点改成 repeat（和 AI 的连点宏一样，点到画面大变化为止） */
   const markRepeats = async () => {
     const near = (a: Action, b: Action) =>
       a.type === "click" && b.type === "click" && Math.abs(a.x - b.x) <= SAME_POS && Math.abs(a.y - b.y) <= SAME_POS;
@@ -588,12 +588,10 @@ async function main() {
     steps: step,
     llmCalls: 0,
     autoSteps: 0,
-    replaySteps: 0,
+    scriptSteps: 0,
     costUsd: 0,
     level: signals.level,
     stopReason,
-    knowledge: null,
-    replay: null,
     goalSteps: stepResults,
     reports: signals.reports,
   };
@@ -615,9 +613,9 @@ async function main() {
   await game.close().catch(() => {});
 
   if (!okSteps) {
-    console.log("这局一步都没达成，学不到东西（生成知识时只用来提配置建议，不进回放脚本）");
+    console.log("这局一步都没达成，不能用来写自动脚本");
   } else if (!values.learn) {
-    console.log(`\n下一步：从演示学习 npm run g -- learn ${config.appId} ${config.goalId}`);
+    console.log(`\n下一步：照着这局写自动脚本（docs/auto-onboarding.md）`);
   } else {
     // 录制时的 Ctrl+C 是"结束录制"；录完了换成直接退出（标过的帧每帧都已写盘，之后 learn 接着标）
     process.removeAllListeners("SIGINT");

@@ -1,5 +1,5 @@
 /**
- * hotd 升到 2 级的游戏脚本（规则表，写法见 src/script/rules.ts），模板在 knowledge/hotd/templates/。
+ * hotd 升到 2 级的游戏脚本（规则表，写法见 src/script/rules.ts），模板在 autoscripts/hotd/templates/。
  *
  * 依据：人类演示 demos/20261211-140412-run、play/20261211-141018 两局（Claude 看截图整理，2026-12-11）。
  *

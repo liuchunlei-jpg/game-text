@@ -15,7 +15,7 @@ export { GAMES_DIR };
 // 校验报错用中文
 z.config(z.locales.zhCN());
 
-/** goalId、步骤 id：小写字母、数字，用 - 连接；知识和局都按 goalId 分目录 */
+/** goalId、步骤 id：小写字母、数字，用 - 连接；自动脚本和局都按 goalId 分目录 */
 const ID = z
   .string()
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "只能用小写字母、数字，用 - 连接，比如 switch-server")
@@ -107,7 +107,7 @@ const SafetySchema = z.strictObject({
 
 export const GameSchema = z
   .strictObject({
-    appId: z.string().min(1).describe("G123 的游戏 ID，必须和文件名一致；知识和局都按它分目录"),
+    appId: z.string().min(1).describe("G123 的游戏 ID，必须和文件名一致；自动脚本和局都按它分目录"),
     url: z.url().describe("游戏地址"),
     model: ModelSchema.prefault({}).describe("AI 模型；只写和默认值不同的项"),
     browser: BrowserSchema.prefault({}).describe("浏览器；只写和默认值不同的项"),
@@ -115,7 +115,7 @@ export const GameSchema = z
     goals: z
       .record(ID, GoalSchema)
       .refine((g) => Object.keys(g).length > 0, "至少要有一个目标")
-      .describe("目标：key 是 goalId（知识、局都按它分目录）"),
+      .describe("目标：key 是 goalId（自动脚本、局都按它分目录）"),
   })
   .describe("一款游戏的配置：games/<appId>.yaml");
 

@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import sharp from "sharp";
 
 /** 指纹边长：16×16 = 256 位 */
@@ -30,14 +29,6 @@ export async function dhash(png: Buffer): Promise<string> {
     }
   }
   return hex;
-}
-
-/**
- * 存档里某一步截图的指纹。生成知识时用它重新算，不用存档 json 里记的 hash：
- * 指纹算法改了以后，用旧的局重新生成一次就行，不用改存档。
- */
-export async function dhashFile(png: string): Promise<string> {
-  return dhash(await readFile(png));
 }
 
 const POP = [0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4];

@@ -8,5 +8,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["src", "knowledge/**/*.ts"]
+  "include": ["src", "autoscripts/**/*.ts"]
 }

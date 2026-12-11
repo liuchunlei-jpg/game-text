@@ -8,9 +8,9 @@ export type ExpectMet = "yes" | "no" | "unknown";
 
 export interface StepRecord {
   step: number;
-  /** 系统自己做的步（跳过已知加载画面、卡住自救、按回放脚本执行或等待），没有调用 AI */
-  auto?: "loading" | "recover" | "replay" | "script";
-  /** 界面规范名 */
+  /** 系统自己做的步（卡住自救、照引导标识点、按自动脚本执行），没有调用 AI */
+  auto?: "recover" | "guide" | "script";
+  /** 界面名（AI 起的；脚本的步是规则名） */
   screen: string;
   screenType: string;
   /** 动作类型和截图坐标（自救的动作也记，坐标为 null） */
@@ -114,27 +114,21 @@ export class RunMemory {
     return lines;
   }
 
-  /** 最近 n 步，每步一行；连续的系统自动等待合成一行 */
+  /** 最近 n 步，每步一行 */
   recentLines(n = 10): string[] {
     const lines: string[] = [];
     let i = this.records.length - 1;
     while (i >= 0 && lines.length < n) {
       const r = this.records[i];
-      if (r.auto === "loading") {
-        let j = i;
-        while (j > 0 && this.records[j - 1].auto === "loading" && this.records[j - 1].screen === r.screen) j--;
-        const span = j === i ? `#${r.step}` : `#${this.records[j].step}～#${r.step}`;
-        lines.push(`${span} 已知的加载画面「${r.screen}」，系统自动等待（${i - j + 1} 次）| 结果：${r.result}`);
-        i = j - 1;
-        continue;
-      }
       const met = r.expectMet === "yes" ? "｜你判断：预期达成" : r.expectMet === "no" ? "｜你判断：预期没达成" : "";
       const ev = r.events.length ? `｜上报：${r.events.join("、")}` : "";
       lines.push(
         r.auto === "recover"
           ? `#${r.step} 系统自救：${r.action} | 结果：${r.result}`
-          : r.auto === "replay" || r.auto === "script"
-            ? `#${r.step} ${r.screen} | 系统按以前成功的流程：${r.action} | 结果：${r.result}${ev}`
+          : r.auto === "script"
+            ? `#${r.step} ${r.screen} | 系统按自动脚本：${r.action} | 结果：${r.result}${ev}`
+            : r.auto === "guide"
+              ? `#${r.step} 系统照着引导标识点：${r.action} | 结果：${r.result}${ev}`
             : `#${r.step} ${r.screen} | ${r.action} | 预期：${r.expect} | 结果：${r.result}${met}${ev}`,
       );
       i--;

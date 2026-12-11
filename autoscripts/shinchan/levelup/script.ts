@@ -1,5 +1,5 @@
 /**
- * shinchan 升级到 2 级的游戏脚本。写法见 src/script/game.ts，模板在 knowledge/shinchan/templates/。
+ * shinchan 升级到 2 级的游戏脚本。写法见 src/script/game.ts，模板在 autoscripts/shinchan/templates/。
  *
  * 依据：人类演示 demos/20261210-130944-run，训练 train/20261211-105019 的两局练习、train/20261211-092702、play/20261211-102154
  * （Claude 看截图整理，2026-12-11）。

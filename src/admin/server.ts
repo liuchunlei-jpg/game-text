@@ -4,8 +4,8 @@
  * 用法：npm run admin [-- --port 4123]，然后打开 http://127.0.0.1:4123
  *
  * 只展示现状，不做任何写的动作（不启动任务、不改文件）：
- * - 每款游戏走到哪个阶段、已经有哪些东西（每次请求现读 games/、knowledge/、runs/）
- * - 打开 runs/、knowledge/ 下的报告和截图
+ * - 每款游戏走到哪个阶段、已经有哪些东西（每次请求现读 games/、autoscripts/、runs/）
+ * - 打开 runs/、autoscripts/ 下的报告和截图
  */
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -35,9 +35,9 @@ function send(res: ServerResponse, code: number, body: unknown) {
 }
 
 async function serveFile(res: ServerResponse, rel: string) {
-  // 只开放 runs/ 和 knowledge/ 下的文件
+  // 只开放 runs/ 和 autoscripts/ 下的文件
   const path = normalize(join(ROOT_DIR, rel));
-  const ok = ["runs", "knowledge"].some((d) => path.startsWith(join(ROOT_DIR, d) + sep));
+  const ok = ["runs", "autoscripts"].some((d) => path.startsWith(join(ROOT_DIR, d) + sep));
   if (!ok || !existsSync(path)) return send(res, 404, { error: "没有这个文件" });
   res.writeHead(200, { "Content-Type": TYPES[extname(path)] ?? "application/octet-stream", "Cache-Control": "no-store" });
   res.end(await readFile(path));

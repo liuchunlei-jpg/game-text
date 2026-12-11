@@ -1,11 +1,11 @@
 /**
  * 给人类演示补标注（由 learn-demo.ts 调用）：AI 逐帧看人的操作，补上和 AI 跑局一样的决策（decision.step），
- * 之后生成知识、引导图标、回放脚本的画面规则、配置建议都把演示当成一局普通的成功局来用，不用再特殊处理。
+ * 之后提炼提示时把演示当成一局普通的成功局来读。
  *
  * 每帧一次 AI 调用（用游戏配置里的模型），各帧互不依赖，CONCURRENCY 帧同时标：
  *   给 AI：左图 = 人按下那一刻的画面（NNNN.mark.png，红色十字是人点的位置）；右图 = 人下一次操作前看到的画面（缩小一半）；
- *          人做了什么动作、按之前停了多久、画面变了多少、期间的平台上报；知识库里已有的界面名
- *   AI 给：只给生成知识用得上的——界面名和类型、引导标识的框、点的是什么、为什么、预期、看右图判断起作用没有、经验。
+ *          人做了什么动作、按之前停了多久、画面变了多少、期间的平台上报
+ *   AI 给：只给提炼提示用得上的——界面名和类型、引导标识的框、点的是什么、为什么、预期、看右图判断起作用没有、经验。
  *          可交互元素、画面数值、整帧描述这些跑局时才要的不让 AI 写（输出少一大半，快得多），存档里填空值
  * 动作本身用人做的，不让 AI 改。
  * 全部标完后：
@@ -52,7 +52,7 @@ type Annotation = z.infer<typeof AnnotateSchema>;
 
 function system(config: Config, W: number, H: number): string {
   return `你在给一局人类演示做标注。一个会玩的人玩了一款日文手机网页游戏，程序录下了他每一次操作；以后有一个 AI 要学着自己玩这款游戏，
-你的标注会变成它的知识：界面叫什么、在这里该做什么、做了之后会怎样、新手引导标识长什么样。
+你的标注会帮它学会这款游戏：界面叫什么、在这里该做什么、做了之后会怎样、新手引导标识长什么样。
 
 ## 每次你会收到
 - 一张图：左边是人按下那一刻看到的画面（${W}×${H} 像素），上面红色十字是人点的位置；右边（缩小一半）是人下一次操作前看到的画面，也就是这次操作之后的结果。最后一个动作没有右图。
@@ -179,7 +179,7 @@ async function unifyNames(dir: string, files: string[], config: Config, backend:
 /** 已经标过的帧 */
 export const isAnnotated = (j: Json) => !!j.decision?.annotated;
 
-/** 给一局演示补标注；knownScreens 是知识库里已有的界面名（让 AI 沿用） */
+/** 给一局演示补标注；knownScreens 是已有的界面名（让 AI 沿用） */
 export async function annotateRun(dir: string, config: Config, opts: { force?: boolean; knownScreens?: string[]; backend?: Backend } = {}): Promise<AnnotateResult> {
   const started = Date.now();
   const run: Json = JSON.parse(await readFile(join(dir, "run.json"), "utf8"));

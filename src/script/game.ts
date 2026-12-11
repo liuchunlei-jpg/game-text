@@ -1,9 +1,9 @@
 /**
- * 游戏脚本：每个游戏每个目标一份 TypeScript，存在 knowledge/<appId>/<goalId>/script.ts，
- * 由 Claude 读人类演示和训练的局写出来（游戏差异都在脚本和模板里，这里的代码所有游戏通用）。
+ * 游戏脚本（自动脚本的规则部分）：每个游戏每个目标一份 TypeScript，存在 autoscripts/<appId>/<goalId>/script.ts，
+ * 由模型读人类演示和跑过的局写出来（游戏差异都在脚本和模板里，这里的代码所有游戏通用）。
  *
  * 脚本拿到一个 Game，只能通过它看画面（截图、模板、引导标识、上报的等级）和操作（点击、拖动、等待），
- * 拿不到 page，所以和回放一样只靠截图和鼠标，不依赖游戏框架。认不出的画面交给 AI（g.ai），AI 做完一步再回到脚本。
+ * 拿不到 page，只靠截图和鼠标，不依赖游戏框架。认不出的画面交给 AI（g.ai），AI 做完一步再回到脚本。
  *
  * 脚本的写法（推荐写成规则表，见 rules.ts；规则表也是一个这样的函数）：
  *   import type { Game } from "../../../src/script/game.js";
@@ -11,12 +11,11 @@
  *   export const steps = { stepId: async (g: Game) => { ... } };    // 分步目标：每一步一个函数
  *
  * 成功条件满足（上报）、收到停止、到上限时，g 的任何操作都会抛出 ScriptStop，脚本不用自己判断；
- * 脚本函数返回（或抛出别的错误）时，这一步剩下的部分交给 AI（不再回放）。
+ * 脚本函数返回（或抛出别的错误）时，这一步剩下的部分交给 AI。
  */
 import type { Action } from "../browser.js";
 import type { Frame } from "../frames.js";
 import type { GuideHit, Guides } from "../guide.js";
-import type { Knowledge } from "../memory/knowledge.js";
 import { dhash, hamming } from "../hash.js";
 import type { Hit, Img, Templates } from "./templates.js";
 
@@ -51,7 +50,6 @@ export interface Host {
   log(text: string): void;
   templates: Templates;
   guides: Guides | null;
-  knowledge: Knowledge | null;
 }
 
 /** 同一个目标连续点了几次画面都没反应，就交给 AI 看一眼 */
@@ -76,7 +74,6 @@ export class View {
     readonly frame: Frame,
     private readonly templates: Templates,
     private readonly guides: Guides | null,
-    private readonly knowledge: Knowledge | null,
   ) {}
 
   private async image(): Promise<Img> {
@@ -110,7 +107,7 @@ export class View {
     return r;
   }
 
-  /** 引导标识（手指等，knowledge/<appId>/guides/），没有返回 null */
+  /** 引导标识（手指等，autoscripts/<appId>/guides/），没有返回 null */
   async guide(): Promise<GuideHit | null> {
     if (this.guideHit === undefined) this.guideHit = this.guides?.active ? await this.guides.find(this.frame.png) : null;
     return this.guideHit;
@@ -119,16 +116,6 @@ export class View {
   async hash(): Promise<string> {
     this.hashValue ??= await dhash(this.frame.png);
     return this.hashValue;
-  }
-
-  /** 已知的加载画面（界面库） */
-  async loading(): Promise<boolean> {
-    return !!this.knowledge?.isKnownLoading(await this.hash());
-  }
-
-  /** 界面库里最像的界面名（给日志看） */
-  async screenName(): Promise<string | null> {
-    return this.knowledge?.identify(await this.hash())?.entry.name ?? null;
   }
 
   dispose(): void {
@@ -180,7 +167,7 @@ export class Game {
 
   private setView(f: Frame): View {
     this.view?.dispose();
-    this.view = new View(f, this.host.templates, this.host.guides, this.host.knowledge);
+    this.view = new View(f, this.host.templates, this.host.guides);
     return this.view;
   }
 
@@ -258,7 +245,7 @@ export class Game {
   }
 
   /**
-   * 脚本认不出当前画面时调用：已知加载画面、画面还在动就等一会儿；
+   * 脚本认不出当前画面时调用：画面还在动就等一会儿（加载画面要等，就在脚本里写一条认加载模板的规则）；
    * 画面静止 UNKNOWN_STILL_MS（游戏在等操作）或者一直认不出超过 UNKNOWN_MAX_MS，就交给 AI 做一步。
    */
   async unknown(v: View, why = "脚本认不出这个画面"): Promise<void> {
@@ -272,9 +259,8 @@ export class Game {
       this.stillHash = h;
       this.stillSince = now;
     }
-    const loading = await v.loading();
     if (now - this.unknownSince >= UNKNOWN_MAX_MS) return this.ai(`${why}（等了 ${UNKNOWN_MAX_MS / 1000} 秒）`);
-    if (!loading && now - this.stillSince >= UNKNOWN_STILL_MS) return this.ai(`${why}（画面 ${UNKNOWN_STILL_MS / 1000} 秒没动）`);
+    if (now - this.stillSince >= UNKNOWN_STILL_MS) return this.ai(`${why}（画面 ${UNKNOWN_STILL_MS / 1000} 秒没动）`);
     await this.sleep(1000);
   }
 

@@ -76,7 +76,7 @@ export function tap<S>(see: See, opts: TapOpts<S> = {}): Rule<S> {
   };
 }
 
-/** 引导标识（手指、✓，knowledge/<appId>/guides/）：照着点 */
+/** 引导标识（手指、✓，autoscripts/<appId>/guides/）：照着点 */
 export function tapGuide<S>(opts: Omit<TapOpts<S>, "at"> = {}): Rule<S> {
   return tap<S>((v) => v.guide(), {
     name: "引导",

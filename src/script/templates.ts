@@ -1,6 +1,6 @@
 /**
  * 画面模板：从录像截图里截下来的一小块（按钮、对话框的继续箭头、盲盒……），脚本用它认画面、找点击位置。
- * 每款游戏一套，存在 knowledge/<appId>/templates/：
+ * 每款游戏一套，存在 autoscripts/<appId>/templates/：
  *
  * - templates.json   每个模板的文件、阈值、搜索范围、点击位置、来源
  * - <name>.png       截下来的图（带透明通道时，透明的像素匹配时不比）
@@ -80,8 +80,8 @@ const COARSE_SLACK = 1.6;
 /** 细搜时在粗搜位置周围放出多少像素 */
 const FINE_PAD = 6;
 
-export const templatesDir = (knowledgeAppDir: string) =>
-  join(knowledgeAppDir, "templates");
+export const templatesDir = (appScriptDir: string) =>
+  join(appScriptDir, "templates");
 
 export async function readTemplatesFile(
   dir: string,
@@ -164,7 +164,7 @@ export class Templates {
     const t = this.items.get(name);
     if (!t)
       throw new Error(
-        `没有模板「${name}」（knowledge/<appId>/templates/templates.json）`,
+        `没有模板「${name}」（autoscripts/<appId>/templates/templates.json）`,
       );
     return t[0].def;
   }
@@ -197,7 +197,7 @@ export class Templates {
     const list = this.items.get(name);
     if (!list)
       throw new Error(
-        `没有模板「${name}」（knowledge/<appId>/templates/templates.json）`,
+        `没有模板「${name}」（autoscripts/<appId>/templates/templates.json）`,
       );
     const max = opts.all ? (opts.max ?? 30) : 1;
     // 各个尺寸都找，同一处留最像的

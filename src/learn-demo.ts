@@ -1,16 +1,16 @@
 /**
- * 从演示学习（npm run g -- learn <appId> <goalId>；demo --learn 录完直接跑）：从人类演示里学到提示和初版知识。
+ * 从演示学习（npm run g -- learn <appId> <goalId>；demo --learn 录完直接跑）：从人类演示里学到提示。
+ * 不在正常的接入流程里（见 docs/auto-onboarding.md）：给还没写自动脚本、要全程靠 AI 跑的目标补提示时用。
  *
  *   1. 补标注（annotate.ts，每帧一次 AI 调用，几帧同时标）：演示帧补上界面名、理由、预期、引导标识、经验，变得和 AI 跑的局一样
  *   2. 提炼提示（一次 AI 调用，只发文字）：看补完标注的时间线，
  *      - 核对 hints.md 里标「（未验证）」的提示（自动配置从攻略查来的）：演示证实了就去掉标记，明显不符的停用（改成注释）
  *      - 提出新提示：目标靠什么达成、关键入口、成功是什么样、要等的地方……
  *      直接改 games/<appId>.hints.md，每处都带「人类演示」的来源注释，人在验收时看 git diff
- *   3. 生成知识（build-knowledge.ts 的 distill，不出配置建议）：界面库、跳转图、经验、路线、引导图标、回放脚本
  *
  * 每局演示学过就在 run.json 里记 learned，不重复学（--force 重来）。只学这个目标下的演示（runs/<appId>/<goalId>/demos/）。
  *
- * 用法：npm run g -- learn <appId> <goalId> [--force] [--no-knowledge]
+ * 用法：npm run g -- learn <appId> <goalId> [--force]
  */
 import { existsSync } from "node:fs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
@@ -19,10 +19,8 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import { annotateRun } from "./annotate.js";
 import { makeBackend } from "./brain.js";
-import { distill } from "./build-knowledge.js";
 import { HINTS_GAME_SECTION, loadGame, goalConfig, parseGame, type Config, type Game } from "./config.js";
-import { Knowledge } from "./memory/knowledge.js";
-import { gameHintsPath, knowledgeDir, ROOT_DIR, runsDir } from "./paths.js";
+import { gameHintsPath, ROOT_DIR, runsDir } from "./paths.js";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- 存档 JSON 按可选字段读 */
 type Json = any;
@@ -250,15 +248,13 @@ function today(d = new Date()): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-export async function learnDemos(appId: string, goalId: string, opts: { force?: boolean; knowledge?: boolean } = {}): Promise<void> {
+export async function learnDemos(appId: string, goalId: string, opts: { force?: boolean } = {}): Promise<void> {
   const game = await loadGame(appId);
   const config = goalConfig(game, goalId);
   const root = runsDir(appId, goalId, "demos");
   const dirs = (await readdir(root).catch(() => [] as string[])).filter((x) => x.endsWith("-run")).sort().map((x) => join(root, x));
   if (!dirs.length) throw new Error(`${root} 下没有演示：先录 npm run g -- demo ${appId} ${goalId}`);
 
-  const shot = { width: config.browser.viewport.width * config.browser.scale, height: config.browser.viewport.height * config.browser.scale };
-  const k = await Knowledge.load(knowledgeDir(appId), shot);
   let cost = 0;
   let learned = 0;
   for (const dir of dirs) {
@@ -280,7 +276,7 @@ export async function learnDemos(appId: string, goalId: string, opts: { force?: 
     console.log(`\n━━ ${label}：${run.steps} 个动作，${run.minutes} 分钟，${run.stopReason}`);
 
     console.log(`\n1. 补标注（${config.model.backend} ${config.model.name}，每帧一次，几帧同时标）`);
-    const a = await annotateRun(dir, config, { force: opts.force, knownScreens: k.screens.map((s) => s.name) });
+    const a = await annotateRun(dir, config, { force: opts.force });
     cost += a.costUsd;
     console.log(`  标了 ${a.annotated} 帧${a.skipped ? `，之前标过 ${a.skipped} 帧` : ""}${a.failed ? `，失败 ${a.failed} 帧` : ""}，${a.seconds} 秒，等价 $${a.costUsd.toFixed(3)}`);
 
@@ -302,28 +298,23 @@ export async function learnDemos(appId: string, goalId: string, opts: { force?: 
     learned += 1;
   }
 
-  if (learned && opts.knowledge !== false) {
-    console.log(`\n3. 生成知识 → knowledge/${appId}/`);
-    await distill(appId);
-  }
   console.log(`\n从演示学习结束：学了 ${learned} 局演示，等价 $${cost.toFixed(3)}`);
   if (learned) {
-    console.log(`看改动：git diff games/${appId}.hints.md knowledge/${appId}/`);
-    console.log(`下一步：训练一轮 npm run g -- train ${appId} ${goalId}`);
+    console.log(`看改动：git diff games/${appId}.hints.md`);
   }
 }
 
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { force: { type: "boolean", default: false }, "no-knowledge": { type: "boolean", default: false } },
+    options: { force: { type: "boolean", default: false } },
   });
   const [appId, goalId] = positionals;
   if (!appId || !goalId) {
-    console.error("用法：npm run g -- learn <appId> <goalId> [--force] [--no-knowledge]");
+    console.error("用法：npm run g -- learn <appId> <goalId> [--force]");
     process.exit(1);
   }
-  await learnDemos(appId, goalId, { force: values.force, knowledge: !values["no-knowledge"] });
+  await learnDemos(appId, goalId, { force: values.force });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {

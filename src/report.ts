@@ -5,7 +5,7 @@
  *   npx tsx src/report.ts <运行目录> [<运行目录> ...]
  *   例：npm run report -- runs/arifure/levelup/sessions/*-run
  *
- * 正式运行和生成知识的局结束时由 main.ts 自动生成；这个命令用来给旧的局补生成。
+ * 每一局结束时由 main.ts 自动生成；这个命令用来给旧的局补生成。
  * 图片用相对路径引用（NNNN.png / NNNN.mark.png），report.html 要和运行目录放在一起打开。
  * 只读存档、只写 report.html，不改其他文件。
  */
@@ -16,25 +16,22 @@ import { basename, join, resolve } from "node:path";
 /* eslint-disable @typescript-eslint/no-explicit-any -- 存档 JSON 跨版本格式不完全一致，按可选字段读 */
 type Json = any;
 
-type Kind = "ai" | "human" | "error" | "replay" | "replay-wait" | "script" | "loading" | "recover" | "blocked";
+type Kind = "ai" | "human" | "error" | "guide" | "script" | "recover" | "blocked";
 
 const KIND_LABEL: Record<Kind, string> = {
   ai: "AI",
   human: "人类演示",
   error: "AI 失败",
   blocked: "被拦截",
-  replay: "回放脚本",
-  "replay-wait": "回放等待",
+  guide: "引导标识",
   script: "游戏脚本",
-  loading: "加载跳过",
   recover: "自救",
 };
 
 function kindOf(s: Json): Kind {
-  if (s.auto === "loading") return "loading";
   if (s.auto === "recover") return "recover";
   if (s.auto === "script") return "script";
-  if (s.auto === "replay") return s.replay?.index !== undefined || s.replay?.rule || s.replay?.guide ? "replay" : "replay-wait";
+  if (s.auto === "guide") return "guide";
   if (s.source === "human") return "human";
   if (s.error || !s.decision) return "error";
   if (s.verdict && s.verdict.ok === false) return "blocked";
@@ -44,7 +41,6 @@ function kindOf(s: Json): Kind {
 /** run.json 的 purpose */
 const PURPOSE: Record<string, string> = {
   online: "正式运行",
-  knowledge: "生成知识（早期预训练）",
   explore: "训练 · 探索",
   practice: "训练 · 练习",
   selftest: "训练 · 自测",
@@ -93,8 +89,7 @@ function stepBody(s: Json, kind: Kind): string {
     if (s.why) out.push(row("为什么问 AI", esc(s.why)));
   } else {
     out.push(row("界面", esc(r.screen) + (r.screenType && r.screenType !== "unknown" ? ` <span class="tag">${esc(r.screenType)}</span>` : "")));
-    if (s.match) out.push(row("识别", `${esc(s.match.name)} <span class="dim">指纹差 ${esc(s.match.dist)}</span>`));
-    if (kind === "replay") out.push(row("脚本", `${esc(r.note)} <span class="dim">${s.replay.guide ? "像素差" : "指纹差"} ${esc(s.replay.dist)}</span>`));
+    if (kind === "guide") out.push(row("引导", `${esc(r.note)} <span class="dim">像素差 ${esc(s.guide?.dist)}</span>`));
     if (kind === "script" && s.script) {
       const by = s.script.template ? `模板「${esc(s.script.template)}」` : s.script.guide ? `引导标识「${esc(s.script.guide)}」` : "坐标";
       const rule = s.script.rule && s.script.rule !== s.script.label ? `规则「${esc(s.script.rule)}」 ` : "";
@@ -108,7 +103,7 @@ function stepBody(s: Json, kind: Kind): string {
   if (s.verdict && s.verdict.ok === false) out.push(row("守卫", `拦截：${esc(s.verdict.reason)}`, "bad"));
   out.push(row("结果", esc(r.result ?? s.result)));
   if (kind === "recover") out.push(row("原因", esc(s.sign?.detail)));
-  else if (r.note && kind !== "replay" && kind !== "script") out.push(row("备注", esc(r.note)));
+  else if (r.note && kind !== "guide" && kind !== "script") out.push(row("备注", esc(r.note)));
   if (s.stuck) out.push(row("卡住", `${esc(s.stuck.detail)} <span class="dim">（${esc(s.stuck.kind)}，自救 ${esc(s.stuck.level)} 级）</span>`, "bad"));
   if (r.events?.length) {
     const ev = r.events.map((e: string) => `<span class="ev${/levelup/.test(e) ? " up" : ""}">${esc(e)}</span>`).join(" ");
@@ -129,10 +124,8 @@ function stepBody(s: Json, kind: Kind): string {
       lines?.length ? `<div class="sit"><div class="dim">${esc(title)}</div><pre>${esc(lines.join("\n"))}</pre></div>` : "";
     const body = [
       block("系统提醒", sit.notes),
-      block("界面提示", sit.screenHint),
       block("状态", sit.state),
       block("最近几步", sit.recent),
-      block("相关事实", sit.facts),
     ].join("");
     if (body) more.push(`<details><summary>AI 收到的记忆</summary>${body}</details>`);
   }
@@ -141,7 +134,7 @@ function stepBody(s: Json, kind: Kind): string {
   return out.join("") + `<div class="more">${more.join("")}</div>`;
 }
 
-/** 没有标注图的步（回放、自救）：在原图上用 CSS 画出点击位置 */
+/** 没有标注图的步（脚本、引导、自救）：在原图上用 CSS 画出点击位置 */
 function overlay(s: Json, shot: Json): string {
   const r = s.record ?? {};
   if (!shot?.width || r.x === null || r.x === undefined || r.y === null || r.y === undefined) return "";
@@ -150,7 +143,6 @@ function overlay(s: Json, shot: Json): string {
   return `<i class="tap" style="left:${left.toFixed(2)}%;top:${top.toFixed(2)}%"></i>`;
 }
 
-/** run.json 的回放信息：按 step 分段；早期的局是整个目标一段 */
 /** 规则表脚本每条规则用了几次（run.json 的 script.steps[].rules） */
 function scriptRulesText(sc: any): string {
   const steps: any[] = (sc?.steps ?? []).filter((s: any) => s.rules);
@@ -159,20 +151,6 @@ function scriptRulesText(sc: any): string {
       const hits = (Object.entries(s.rules) as [string, number][]).sort((a, b) => b[1] - a[1]);
       return `${steps.length > 1 ? `${esc(s.goalStep)}：` : ""}${hits.map(([n, c]) => `${esc(n)} ×${c}`).join("、")}`;
     })
-    .join("；");
-}
-
-function replayText(r: any): string {
-  if (!r) return "";
-  if (!r.segments) return `脚本 ${esc(r.steps)} 步，走到第 ${esc(r.reached)} 步`;
-  const segs: any[] = r.segments;
-  if (!segs.length) return "这局进入的步骤都没有回放脚本";
-  return segs
-    .map(
-      (s) =>
-        `${segs.length > 1 ? `${esc(s.goalStep)}：` : ""}脚本 ${esc(s.steps)} 步，走到第 ${esc(s.reached)} 步` +
-        (s.rules ? `；画面规则 ${esc(s.rules)} 条，执行 ${esc(s.ruleExecs)} 次${s.rulesOff ? "（中途停用）" : ""}` : ""),
-    )
     .join("；");
 }
 
@@ -236,14 +214,12 @@ export async function writeReport(dir: string): Promise<string> {
   const summary = [
     ["结果", `<b class="${ok ? "ok" : "bad"}">${esc(run.stopReason || "（未写总结，可能中途退出）")}</b>`],
     ["等级", esc(run.level ?? "?")],
-    ["步数", `${esc(run.steps ?? steps.length)}（AI ${esc(run.llmCalls ?? "?")} 次，自动 ${esc(run.autoSteps ?? "?")} 步${run.replaySteps ? `，回放 ${esc(run.replaySteps)} 步` : ""}${run.scriptSteps ? `，游戏脚本 ${esc(run.scriptSteps)} 步` : ""}）`],
+    ["步数", `${esc(run.steps ?? steps.length)}（AI ${esc(run.llmCalls ?? "?")} 次，自动 ${esc(run.autoSteps ?? "?")} 步${run.scriptSteps ? `，游戏脚本 ${esc(run.scriptSteps)} 步` : ""}）`],
     ["耗时", run.minutes !== undefined ? `${esc(run.minutes)} 分钟` : ""],
     ["花费", run.costUsd !== undefined ? `$${esc(run.costUsd)}` : ""],
     ["开始", esc(localTime(run.startedAt))],
     ["用途", esc(PURPOSE[run.purpose] ?? run.purpose)],
     ["模型", esc([run.model, run.backend].filter(Boolean).join(" · "))],
-    ["知识", esc(run.knowledge?.version ?? (run.knowledge === null ? "未使用" : ""))],
-    ["回放", replayText(run.replay)],
     ["脚本规则", scriptRulesText(run.script)],
   ]
     .map(([k, v]) => row(k!, v!))
@@ -257,8 +233,8 @@ export async function writeReport(dir: string): Promise<string> {
 <title>回放 ${esc(name)} ${esc(basename(dir))}</title>
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--fg:#1d2129;--dim:#86909c;--line:#e5e6eb;--ok:#16a34a;--bad:#dc2626;--sel:#2563eb;
---ai:#2563eb;--human:#0891b2;--error:#dc2626;--blocked:#ea580c;--replay:#16a34a;--script:#059669;--replay-wait:#86efac;--loading:#c9cdd4;--recover:#a855f7}
-@media (prefers-color-scheme:dark){:root{--bg:#17181a;--card:#222326;--fg:#e5e6eb;--dim:#8a8f98;--line:#33353a;--loading:#4b4f57;--replay-wait:#2f6f45}}
+--ai:#2563eb;--human:#0891b2;--error:#dc2626;--blocked:#ea580c;--guide:#16a34a;--script:#059669;--recover:#a855f7}
+@media (prefers-color-scheme:dark){:root{--bg:#17181a;--card:#222326;--fg:#e5e6eb;--dim:#8a8f98;--line:#33353a}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans",sans-serif}
 .top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 20px}
@@ -282,7 +258,6 @@ main{padding:16px 20px 60vh;max-width:1200px}
 header{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:6px}
 .no{font-family:Menlo,monospace;color:var(--dim)}
 .badge{font-size:12px;color:#fff;background:var(--c);border-radius:3px;padding:0 6px}
-.badge.k-loading,.badge.k-replay-wait{color:var(--fg)}
 .title{font-weight:600}.meta{margin-left:auto;font-size:12px;color:var(--dim)}
 .kv{display:flex;gap:10px;padding:2px 0}.kv .k{flex:0 0 64px;color:var(--dim)}.kv .v{flex:1;min-width:0;overflow-wrap:anywhere}
 .kv.act .v{font-family:Menlo,monospace;font-size:13px}.kv.bad .v{color:var(--bad)}

@@ -1,20 +1,18 @@
 /**
- * 管理页面用的状态扫描：每次请求都现读 games/、knowledge/、runs/，不缓存。路径见 paths.ts。
+ * 管理页面用的状态扫描：每次请求都现读 games/、autoscripts/、runs/，不缓存。路径见 paths.ts。
  *
- * 一款游戏上线要有的东西（见 docs/add-game.md），按目标逐项检查：
- * 按 steps.ts 的步骤顺序：人类演示 → 提示 → 训练（界面库/跳转图/经验、路线、回放、步骤标签）→ 验证；线上回归另外列。
- * 训练读 runs/<appId>/<goalId>/train/<时间>/control.json（进程还在不在也看）。
- * 验证以提交的 knowledge/<appId>/<goalId>/verify.json 为准；runs/ 只在本机，有就列出来。
+ * 一款游戏上线要有的东西（见 docs/auto-onboarding.md），按目标逐项检查：
+ * 按 steps.ts 的步骤顺序：人类演示 → 提示 → 自动脚本 → 验证；线上回归另外列。
+ * 验证以提交的 autoscripts/<appId>/<goalId>/verify.json 为准；runs/ 只在本机，有就列出来。
  * 线上回归 = 上线（发布了 verify.json）之后的 play：读 runs/<appId>/<goalId>/play/<时间>/summary.json（以前的 regress/<时间>/ 也读），
- * 只留记录和报告，不写 knowledge/。上线前的 play 只算普通的局。
+ * 只留记录和报告，不写 autoscripts/。上线前的 play 只算普通的局。
  * 只读文件，不改任何东西。
  */
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { GAMES_DIR, goalConfig, parseGame, type Game } from "../config.js";
-import { gameHintsPath, gameYamlPath, goalKnowledgeDir, knowledgeDir, KNOWLEDGE_DIR, ROOT_DIR, ROUND_PARTS, RUNS_DIR, runsDir } from "../paths.js";
-import type { TrainControl } from "../train/control.js";
+import { autoScriptDir, AUTOSCRIPTS_DIR, gameHintsPath, gameYamlPath, goalScriptDir, ROOT_DIR, RUNS_DIR, runsDir } from "../paths.js";
 
 export { ROOT_DIR };
 
@@ -50,7 +48,7 @@ export interface RunInfo {
 }
 
 export interface VerifyInfo {
-  /** 显示用：sessions/<时间>-verify 或 train/<时间>/verify */
+  /** 显示用：sessions/<时间>-verify（以前还有 train/<时间>/verify） */
   dir: string;
   path: string;
   at: string;
@@ -60,7 +58,6 @@ export interface VerifyInfo {
   passed: number;
   total: number;
   alerts: number;
-  knowledge: string | null;
   steps: Record<string, { ok: number; total: number }>;
 }
 
@@ -74,32 +71,9 @@ export interface RegressInfo {
   passed: number;
   total: number;
   alerts: number;
-  knowledge: string | null;
   minutes: number;
   llmCalls: number;
   costUsd: number;
-}
-
-/** 一次训练（control.json） */
-export interface TrainInfo {
-  dir: string;
-  path: string;
-  at: string;
-  /** crashed：control.json 说在跑，但进程没了 */
-  state: TrainControl["state"] | "crashed";
-  reason: string | null;
-  /** 跑到第几轮 / 最多几轮 */
-  round: number;
-  rounds: number;
-  spentUsd: number;
-  budget: number;
-  /** 每一步最新的状态（最终状态或最近一轮练习的判定） */
-  steps: Record<string, string>;
-  verify: { passed: number; total: number; done: boolean; alerts: number } | null;
-  legacy: boolean;
-  hasReport: boolean;
-  /** 所有练习局、探索局（以前的训练还有自测局） */
-  runs: RunInfo[];
 }
 
 export interface StepInfo {
@@ -109,9 +83,6 @@ export interface StepInfo {
   hints: number;
   /** 有成功过的局（任意来源） */
   everOk: boolean;
-  /** 回放脚本里这一步的固定步数、画面规则数；null 表示没有这一段 */
-  replay: { steps: number; rules: number } | null;
-  label: string | null;
   verify: { ok: number; total: number } | null;
 }
 
@@ -121,15 +92,12 @@ export interface GoalStatus {
   hints: number;
   steps: StepInfo[];
   demos: RunInfo[];
-  /** 训练，新的在前 */
-  trains: TrainInfo[];
+  /** 有没有 autoscripts/<appId>/<goalId>/script.ts */
+  hasScript: boolean;
   sessions: RunInfo[];
   verifies: VerifyInfo[];
   /** 线上回归，新的在前 */
   regresses: RegressInfo[];
-  route: string[] | null;
-  replayBuiltAt: string | null;
-  hasStatus: boolean;
   checklist: CheckItem[];
   stage: { order: number; text: string };
 }
@@ -142,7 +110,7 @@ export interface HintSection {
 
 export interface GameStatus {
   appId: string;
-  /** 没有 yaml，只有知识或局 */
+  /** 没有 yaml，只有自动脚本或局 */
   orphan: boolean;
   errors: string[];
   url: string | null;
@@ -154,18 +122,11 @@ export interface GameStatus {
   hintLines: number;
   /** 写着待确认、待验证之类的提示行 */
   unverifiedHints: string[];
-  knowledge: {
-    version: string;
-    builtAt: string;
-    counts: Record<string, number>;
-    goals: string[];
-  } | null;
+  /** autoscripts/<appId>/ 里的画面模板、引导标识各几张 */
+  autoScript: { templates: number; guides: number };
   goals: GoalStatus[];
   stage: { order: number; text: string };
 }
-
-/** status.json 的步骤状态（和 train/verify.ts 的 LABEL_TEXT 一致） */
-const STEP_LABEL: Record<string, string> = { replayable: "可回放", "needs-ai": "需要 AI", unlearned: "未掌握", learning: "学习中" };
 
 const UNVERIFIED =/待确认|待验证|待实测|待补|还没验证|还没实测|未确认|未验证/;
 
@@ -229,7 +190,7 @@ async function readRuns(dir: string): Promise<RunInfo[]> {
 }
 
 function verifyInfo(s: Json, path: string): VerifyInfo {
-  // sessions/<时间>-verify 或 train/<时间>/verify
+  // sessions/<时间>-verify，以前还有 train/<时间>/verify
   const parts = path.split("/");
   const inTrain = parts.at(-1) === "verify";
   const d = inTrain ? `train/${parts.at(-2)}/verify` : `sessions/${parts.at(-1)}`;
@@ -247,20 +208,15 @@ function verifyInfo(s: Json, path: string): VerifyInfo {
     passed: s.verdict?.passed ?? 0,
     total: s.verdict?.total ?? 0,
     alerts: (s.alerts ?? []).length,
-    knowledge: s.knowledge ?? null,
     steps,
   };
 }
 
-/** 本机的验证（sessions/*-verify、train/<时间>/verify），加上提交的 verify.json 里那次（本机没有时也列出来）；新的在前 */
+/** 本机的验证（sessions/*-verify），加上提交的 verify.json 里那次（本机没有时也列出来）；新的在前 */
 async function readVerifies(appId: string, goalId: string, published: Json | null): Promise<VerifyInfo[]> {
   const out: VerifyInfo[] = [];
   const sessionsDir = runsDir(appId, goalId, "sessions");
-  const trainRoot = runsDir(appId, goalId, "train");
-  const dirs = [
-    ...(await listDirs(sessionsDir)).filter((x) => x.endsWith("-verify")).map((d) => join(sessionsDir, d)),
-    ...(await listDirs(trainRoot)).map((d) => join(trainRoot, d, "verify")),
-  ];
+  const dirs = (await listDirs(sessionsDir)).filter((x) => x.endsWith("-verify")).map((d) => join(sessionsDir, d));
   for (const d of dirs) {
     const s = await readJson(join(d, "summary.json"));
     if (s) out.push(verifyInfo(s, relative(ROOT_DIR, d)));
@@ -286,7 +242,6 @@ async function readRegresses(appId: string, goalId: string): Promise<RegressInfo
         passed: s.verdict?.passed ?? 0,
         total: s.verdict?.total ?? 0,
         alerts: (s.alerts ?? []).length,
-        knowledge: s.knowledge ?? null,
         minutes: sum("minutes"),
         llmCalls: sum("llmCalls"),
         costUsd: sum("costUsd"),
@@ -296,61 +251,17 @@ async function readRegresses(appId: string, goalId: string): Promise<RegressInfo
   return out.sort((a, b) => (a.at < b.at ? 1 : -1));
 }
 
-function pidAlive(pid: number): boolean {
-  if (!pid) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
-/** runs/<appId>/<goalId>/train/ 下的训练，新的在前 */
-async function readTrains(appId: string, goalId: string): Promise<TrainInfo[]> {
-  const root = runsDir(appId, goalId, "train");
-  const out: TrainInfo[] = [];
-  for (const name of await listDirs(root)) {
-    const dir = join(root, name);
-    const c: TrainControl | null = await readJson(join(dir, "control.json"));
-    const runs: RunInfo[] = [];
-    for (const r of (await listDirs(dir)).filter((x) => /^round-\d+$/.test(x))) {
-      for (const part of ROUND_PARTS) runs.push(...(await readRuns(join(dir, r, part))));
-    }
-    const lastJudged = [...(c?.rounds ?? [])].reverse().find((r) => r.steps)?.steps ?? [];
-    const steps = Object.fromEntries((c?.final ?? lastJudged).map((j) => [j.id, STEP_LABEL[j.state] ?? j.state]));
-    out.push({
-      dir: name,
-      path: relative(ROOT_DIR, dir),
-      at: dirTime(name),
-      state: !c ? "failed" : c.state === "running" && !pidAlive(c.pid) ? "crashed" : c.state,
-      reason: c ? (c.reason ?? null) : "没有 control.json",
-      round: c?.rounds.length ?? 0,
-      rounds: c?.params.rounds ?? 0,
-      spentUsd: c?.spentUsd ?? 0,
-      budget: c?.params.budget ?? 0,
-      steps,
-      verify: c?.verify ?? null,
-      legacy: !!c?.legacy,
-      hasReport: existsSync(join(dir, "report.html")),
-      runs,
-    });
-  }
-  return out;
-}
-
 function item(key: string, name: string, state: State, text: string): CheckItem {
   return { key, name, state, text };
 }
 
-async function goalStatus(appId: string, game: Game, goalId: string, manifest: Json | null, gameHintLines: number, unverified: number): Promise<GoalStatus> {
+async function goalStatus(appId: string, game: Game, goalId: string, gameHintLines: number, unverified: number): Promise<GoalStatus> {
   const config = goalConfig(game, goalId);
   const g = game.goals[goalId];
-  const kDir = goalKnowledgeDir(appId, goalId);
-  const published = await readJson(join(kDir, "verify.json"));
-  const [demos, trains, sessions, verifies, regresses] = await Promise.all([
+  const sDir = goalScriptDir(appId, goalId);
+  const published = await readJson(join(sDir, "verify.json"));
+  const [demos, sessions, verifies, regresses] = await Promise.all([
     readRuns(runsDir(appId, goalId, "demos")),
-    readTrains(appId, goalId),
     readRuns(runsDir(appId, goalId, "sessions")),
     readVerifies(appId, goalId, published),
     readRegresses(appId, goalId),
@@ -358,39 +269,24 @@ async function goalStatus(appId: string, game: Game, goalId: string, manifest: J
   // play 的局（上线前的也算）参与"有没有成功过"
   const playRoot = runsDir(appId, goalId, "play");
   for (const name of await listDirs(playRoot)) sessions.push(...(await readRuns(join(playRoot, name))));
-  const trainRuns = trains.flatMap((t) => t.runs);
-  const route = await readJson(join(kDir, "route.json"));
-  const replay = await readJson(join(kDir, "replay.json"));
-  const status = await readJson(join(kDir, "status.json"));
+  const hasScript = existsSync(join(sDir, "script.ts"));
   /** 验证列以提交的 verify.json 为准（换一台机器也一样）；没有时用本机最新的 */
   const latestVerify = published?.dir ? verifyInfo(published, published.dir) : (verifies[0] ?? null);
   /** 线上回归：以前的 regress，和发布 verify.json（上线）之后的 play */
   const online = regresses.filter((r) => r.dir.startsWith("regress/") || (published?.dir && latestVerify && r.at > latestVerify.at));
   const multi = config.steps.length > 1;
 
-  const allRuns = [...demos, ...trainRuns, ...sessions];
-  const steps: StepInfo[] = config.steps.map((st) => {
-    const seg = (replay?.segments ?? []).find((s: Json) => s.goalStep === st.id);
-    const everOk = allRuns.some((r) => (multi ? r.goalSteps[st.id] : r.ok));
-    const state: string | undefined = status?.steps?.[st.id]?.state;
-    const label = state ? (STEP_LABEL[state] ?? state) : null;
-    return {
-      id: st.id,
-      name: st.name,
-      act: st.act,
-      hints: lines(st.hints).length,
-      everOk,
-      replay: seg ? { steps: (seg.steps ?? []).length, rules: (seg.rules ?? []).length } : null,
-      label,
-      verify: latestVerify?.steps[st.id] ?? null,
-    };
-  });
+  const allRuns = [...demos, ...sessions];
+  const steps: StepInfo[] = config.steps.map((st) => ({
+    id: st.id,
+    name: st.name,
+    act: st.act,
+    hints: lines(st.hints).length,
+    everOk: allRuns.some((r) => (multi ? r.goalSteps[st.id] : r.ok)),
+    verify: latestVerify?.steps[st.id] ?? null,
+  }));
 
   const okCount = (rs: RunInfo[]) => rs.filter((r) => r.ok).length;
-  const actSteps = steps.filter((s) => s.act);
-  const missingReplay = actSteps.filter((s) => !s.replay);
-  const manifestVersion: string | null = manifest?.version ?? null;
-  const inManifest = !!manifest?.goals?.[goalId];
 
   const checklist: CheckItem[] = [];
   const goalHints = lines(g.hints).length + steps.reduce((n, s) => n + s.hints, 0);
@@ -408,58 +304,21 @@ async function goalStatus(appId: string, game: Game, goalId: string, manifest: J
           ? item("hints", "提示", "warn", `只有游戏通用提示 ${gameHintLines} 条，本目标还没有`)
           : item("hints", "提示", "ok", `游戏 ${gameHintLines} 条，目标/步骤 ${goalHints} 条`),
   );
-  const train = trains[0];
-  const stepCounts = (st: Record<string, string>) => {
-    const n = new Map<string, number>();
-    for (const v of Object.values(st)) n.set(v, (n.get(v) ?? 0) + 1);
-    return [...n].map(([k, c]) => `${k} ${c}`).join("、");
-  };
-  const trainItem = (): CheckItem => {
-    if (!train) return item("train", "训练", "todo", "还没训练");
-    if (train.state === "running") return item("train", "训练", "warn", `训练中：第 ${train.round}/${train.rounds} 轮，花费 $${train.spentUsd.toFixed(2)}`);
-    if (train.state === "crashed") return item("train", "训练", "warn", `${train.at} 的训练异常退出（第 ${train.round} 轮）`);
-    if (train.legacy) return item("train", "训练", "warn", `只有旧的预训练局 ${train.runs.length} 局（成功 ${okCount(train.runs)}），还没正式训练`);
-    if (train.state !== "done") return item("train", "训练", "warn", `${train.at} ${train.state === "stopped" ? "已停止" : "出错"}：${train.reason ?? ""}`);
-    const settled = Object.values(train.steps).every((v) => v === STEP_LABEL.replayable || v === STEP_LABEL["needs-ai"]);
-    return item("train", "训练", settled ? "ok" : "warn", `${train.at}，${train.round} 轮，$${train.spentUsd.toFixed(2)}：${stepCounts(train.steps)}`);
-  };
-  checklist.push(trainItem());
   checklist.push(
-    inManifest
-      ? item("memory", "界面库/跳转图/经验", "ok", `版本 ${manifestVersion}`)
-      : manifest
-        ? item("memory", "界面库/跳转图/经验", "warn", "游戏有知识，但这个目标没有参与生成")
-        : item("memory", "界面库/跳转图/经验", "todo", "还没生成"),
-  );
-  checklist.push(route ? item("route", "通关路线", "ok", `${(route.steps ?? []).length} 段`) : item("route", "通关路线", "todo", "没有 route.json（训练后让 Claude 读练习局整理）"));
-  checklist.push(
-    !replay
-      ? item("replay", "回放脚本", "todo", "没有 replay.json")
-      : missingReplay.length
-        ? item("replay", "回放脚本", "warn", `缺 ${missingReplay.length} 步：${missingReplay.map((s) => s.name).join("、")}`)
-        : item("replay", "回放脚本", "ok", `${steps.reduce((n, s) => n + (s.replay?.steps ?? 0), 0)} 步，${steps.reduce((n, s) => n + (s.replay?.rules ?? 0), 0)} 条画面规则`),
-  );
-  const labels = Object.fromEntries(Object.entries<Json>(status?.steps ?? {}).map(([id, v]) => [id, STEP_LABEL[v?.state] ?? String(v?.state)]));
-  checklist.push(
-    !status
-      ? item("status", "步骤标签", "todo", "没有（训练生成）")
-      : !status.final
-        ? item("status", "步骤标签", "warn", `训练中（第 ${status.round ?? "?"} 轮）：${stepCounts(labels)}`)
-        : item("status", "步骤标签", Object.values(labels).includes(STEP_LABEL.unlearned) ? "warn" : "ok", stepCounts(labels)),
+    hasScript
+      ? item("script", "自动脚本", "ok", `autoscripts/${appId}/${goalId}/script.ts`)
+      : item("script", "自动脚本", "todo", "还没写（没有的步骤全程问 AI）"),
   );
   if (!latestVerify) checklist.push(item("verify", "验证", "todo", "还没验证"));
   else {
-    const stale = manifestVersion && latestVerify.knowledge && latestVerify.knowledge !== manifestVersion;
     const where = published?.dir ? "" : "（只在本机，verify.json 还没生成）";
     const base = `${latestVerify.at}${where}：${latestVerify.passed}/${latestVerify.total} 局通过${latestVerify.alerts ? `，${latestVerify.alerts} 条异常` : ""}`;
     checklist.push(
       !latestVerify.done
         ? item("verify", "验证", "warn", `${base}，未通过`)
-        : stale
-          ? item("verify", "验证", "warn", `${base}，但知识已更新，需要重新验证`)
-          : latestVerify.total < 3 || latestVerify.alerts
-            ? item("verify", "验证", "warn", `${base}，上线要求 3/3 且无异常`)
-            : item("verify", "验证", "ok", base),
+        : latestVerify.total < 3 || latestVerify.alerts
+          ? item("verify", "验证", "warn", `${base}，上线要求 3/3 且无异常`)
+          : item("verify", "验证", "ok", base),
     );
   }
 
@@ -467,9 +326,7 @@ async function goalStatus(appId: string, game: Game, goalId: string, manifest: J
   // 跑过线上回归就算已上线，状态看最近一次回归；回归异常排在最前，提醒处理
   const reg = online[0];
   const stage =
-    train?.state === "running"
-      ? { order: 4, text: "训练中" }
-      : reg
+    reg
         ? reg.done && !reg.alerts
           ? { order: 8, text: "线上正常" }
           : { order: 9, text: reg.done ? "线上有异常" : "线上回归失败" }
@@ -477,11 +334,11 @@ async function goalStatus(appId: string, game: Game, goalId: string, manifest: J
         ? { order: 7, text: "可上线" }
         : latestVerify
           ? { order: 6, text: latestVerify.done ? "待复验" : "验证未通过" }
-          : replay
+          : hasScript
             ? { order: 5, text: "待验证" }
-            : trains.length
-              ? { order: 3, text: "训练未完成" }
-              : { order: 1, text: "待训练" };
+            : demos.length
+              ? { order: 3, text: "待写脚本" }
+              : { order: 1, text: "待演示" };
 
   return {
     id: goalId,
@@ -489,13 +346,10 @@ async function goalStatus(appId: string, game: Game, goalId: string, manifest: J
     hints: goalHints,
     steps,
     demos,
-    trains,
+    hasScript,
     sessions,
     verifies,
     regresses: online,
-    route: route?.steps ?? null,
-    replayBuiltAt: replay?.builtAt ?? null,
-    hasStatus: !!status,
     checklist,
     stage,
   };
@@ -504,16 +358,8 @@ async function goalStatus(appId: string, game: Game, goalId: string, manifest: J
 export async function gameStatus(appId: string): Promise<GameStatus> {
   const file = gameYamlPath(appId);
   const hintsFile = gameHintsPath(appId);
-  const kDir = knowledgeDir(appId);
-  const manifest = await readJson(join(kDir, "manifest.json"));
-  const knowledge = manifest
-    ? {
-        version: manifest.version,
-        builtAt: manifest.builtAt,
-        counts: manifest.counts ?? {},
-        goals: Object.keys(manifest.goals ?? {}),
-      }
-    : null;
+  const pngs = async (dir: string) => (await readdir(join(autoScriptDir(appId), dir)).catch(() => [] as string[])).filter((f) => f.endsWith(".png")).length;
+  const autoScript = { templates: await pngs("templates"), guides: await pngs("guides") };
 
   const base: GameStatus = {
     appId,
@@ -526,7 +372,7 @@ export async function gameStatus(appId: string): Promise<GameStatus> {
     hints: [],
     hintLines: 0,
     unverifiedHints: [],
-    knowledge,
+    autoScript,
     goals: [],
     stage: { order: 0, text: "没有配置" },
   };
@@ -544,9 +390,9 @@ export async function gameStatus(appId: string): Promise<GameStatus> {
   }
   const unverifiedHints = sections.flatMap((x) => x.lines).filter((l) => UNVERIFIED.test(l));
   const hintLines = lines(game.hints).length;
-  const goals = await Promise.all(Object.keys(game.goals).map((id) => goalStatus(appId, game, id, manifest, hintLines, unverifiedHints.length)));
+  const goals = await Promise.all(Object.keys(game.goals).map((id) => goalStatus(appId, game, id, hintLines, unverifiedHints.length)));
   // 游戏的状态：取走得最远的目标
-  const stage = goals.reduce((best, g) => (g.stage.order > best.order ? g.stage : best), { order: 1, text: "待训练" });
+  const stage = goals.reduce((best, g) => (g.stage.order > best.order ? g.stage : best), { order: 1, text: "待演示" });
 
   return {
     ...base,
@@ -561,11 +407,11 @@ export async function gameStatus(appId: string): Promise<GameStatus> {
   };
 }
 
-/** 所有游戏：有 yaml 的，加上只有知识或局、没有 yaml 的 */
+/** 所有游戏：有 yaml 的，加上只有自动脚本或局、没有 yaml 的 */
 export async function listGameIds(): Promise<string[]> {
   const ids = new Set<string>();
   for (const f of await readdir(GAMES_DIR)) if (f.endsWith(".yaml") && !f.startsWith("_")) ids.add(f.slice(0, -5)); // _template.yaml 不是游戏
-  for (const d of [...(await listDirs(KNOWLEDGE_DIR)), ...(await listDirs(RUNS_DIR))]) ids.add(d);
+  for (const d of [...(await listDirs(AUTOSCRIPTS_DIR)), ...(await listDirs(RUNS_DIR))]) ids.add(d);
   return [...ids].sort();
 }
 

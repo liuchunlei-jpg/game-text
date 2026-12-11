@@ -1,5 +1,5 @@
 /**
- * 读游戏脚本 knowledge/<appId>/<goalId>/script.ts（写法见 game.ts）。
+ * 读游戏脚本 autoscripts/<appId>/<goalId>/script.ts（写法见 game.ts）。
  */
 import { access } from "node:fs/promises";
 import { join } from "node:path";

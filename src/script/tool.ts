@@ -1,9 +1,9 @@
 /**
- * 画面模板的工具：从录像截图里截模板、在录像上标定阈值。写游戏脚本（knowledge/<appId>/<goalId>/script.ts）时用。
+ * 画面模板的工具：从录像截图里截模板、在录像上标定阈值。写游戏脚本（autoscripts/<appId>/<goalId>/script.ts）时用。
  *
  * 用法：
  *   npm run g -- template crop <app> <name> <截图.png> <x> <y> <w> <h> [--threshold 20] [--region x,y,w,h] [--click x,y] [--note 说明]
- *       截一块存成 knowledge/<app>/templates/<name>.png，写进 templates.json（同名覆盖）。坐标是截图像素
+ *       截一块存成 autoscripts/<app>/templates/<name>.png，写进 templates.json（同名覆盖）。坐标是截图像素
  *   npm run g -- template scan <app> <局的目录或截图>... [--names a,b]
  *       每一帧每个模板最像的一处的像素差（✓ 表示不超过阈值），最后按模板汇总：在哪些帧认出来、认出来的最大差、没认出来的最小差。
  *       挑阈值：在该认出的帧都认出、不该认出的帧都认不出
@@ -20,8 +20,7 @@ import sharp from "sharp";
 import { loadConfig } from "../config.js";
 import type { Frame } from "../frames.js";
 import { Guides } from "../guide.js";
-import { Knowledge } from "../memory/knowledge.js";
-import { goalKnowledgeDir, knowledgeDir, ROOT_DIR } from "../paths.js";
+import { autoScriptDir, goalScriptDir, ROOT_DIR } from "../paths.js";
 import { Game, ScriptStop, type Host } from "./game.js";
 import { loadScript } from "./load.js";
 import { formatRuleHits } from "./rules.js";
@@ -38,7 +37,7 @@ async function crop(args: string[], opts: Record<string, string | undefined>) {
   const [app, name, png, ...box] = args;
   const [x, y, w, h] = box.map(Number);
   if (!app || !name || !png || [x, y, w, h].some((v) => !Number.isFinite(v))) throw new Error("用法：template crop <app> <name> <截图.png> <x> <y> <w> <h>");
-  const dir = templatesDir(knowledgeDir(app));
+  const dir = templatesDir(autoScriptDir(app));
   await mkdir(dir, { recursive: true });
   const meta = await sharp(png).metadata();
   const file: TemplatesFile = (await readTemplatesFile(dir)) ?? { screenWidth: meta.width ?? 750, templates: [] };
@@ -76,7 +75,7 @@ async function framesOf(paths: string[]): Promise<string[]> {
 async function scan(args: string[], opts: Record<string, string | undefined>) {
   const [app, ...paths] = args;
   if (!app || !paths.length) throw new Error("用法：template scan <app> <局的目录或截图>...");
-  const t = await Templates.load(templatesDir(knowledgeDir(app)));
+  const t = await Templates.load(templatesDir(autoScriptDir(app)));
   const names = opts.names ? opts.names.split(",") : t.names;
   const frames = await framesOf(paths);
   const sum = new Map<string, { hit: string[]; maxHit: number; minMiss: number; minMissAt: string }>();
@@ -118,7 +117,7 @@ async function scan(args: string[], opts: Record<string, string | undefined>) {
 async function find(args: string[], opts: Record<string, string | undefined>) {
   const [app, png] = args;
   if (!app || !png) throw new Error("用法：template find <app> <截图.png>");
-  const t = await Templates.load(templatesDir(knowledgeDir(app)));
+  const t = await Templates.load(templatesDir(autoScriptDir(app)));
   const img = await t.image(await sharp(png).png().toBuffer());
   for (const n of opts.names ? opts.names.split(",") : t.names) {
     const hits = t.search(img, n, { all: true });
@@ -132,7 +131,7 @@ async function dry(args: string[], opts: Record<string, string | undefined>) {
   if (!app || !goal || !dir) throw new Error("用法：template dry <app> <goal> <局的目录> [--step 步骤id]");
   const config = await loadConfig(app, goal);
   const scale = config.browser.scale;
-  const scripts = await loadScript(goalKnowledgeDir(app, goal), goal);
+  const scripts = await loadScript(goalScriptDir(app, goal), goal);
   const fn = scripts?.get(opts.step ?? config.steps[0].id);
   if (!fn) throw new Error(`没有 ${opts.step ?? config.steps[0].id} 这一步的游戏脚本`);
   const frames = await framesOf([dir]);
@@ -161,9 +160,8 @@ async function dry(args: string[], opts: Record<string, string | undefined>) {
     level: () => null,
     wait: async () => {},
     log: (t) => console.log(`${at()}  ${t}`),
-    templates: await Templates.load(templatesDir(knowledgeDir(app))),
-    guides: await Guides.load(join(knowledgeDir(app), "guides")),
-    knowledge: await Knowledge.load(knowledgeDir(app), shot),
+    templates: await Templates.load(templatesDir(autoScriptDir(app))),
+    guides: await Guides.load(join(autoScriptDir(app), "guides")),
   };
   const g = new Game(host);
   try {

@@ -52,7 +52,6 @@ tr.sel td{background:var(--hl)}
 details{margin-top:8px}
 summary{cursor:pointer;font-weight:600;font-size:13px;padding:2px 0}
 .small{font-size:12px}
-ol.route{font-size:13px;margin:4px 0;padding-left:22px}
 .errors{color:var(--bad);font-size:13px;white-space:pre-wrap}
 .legend{font-size:12px;color:var(--dim);display:flex;gap:14px;margin-top:6px}
 </style>
@@ -137,7 +136,8 @@ function renderOverview() {
   const last = S.steps.length - 1;
   const groupTh = (st) => `<th colspan="${st.columns.length}" class="c group" title="${esc(st.note)}">${stepTh(st)}</th>`;
   const statusTh = `<th rowspan="2" class="c">${th("状态", "prog", "由各列推出")}</th>`;
-  const top = S.steps.map((st, i) => (i === last ? statusTh : "") + groupTh(st)).join("");
+  // 还没有产出列的步骤（待实现的 train）不占表头
+  const top = S.steps.filter((st) => st.columns.length).map((st) => (st === S.steps[last] ? statusTh : "") + groupTh(st)).join("");
   const sub = S.steps.flatMap((st) => st.columns.map((c) => `<th class="${ROW_KEYS.includes(c.key) ? "" : "c"}">${th(c.name, c.who, c.src)}</th>`)).join("");
   const head = `<thead><tr>${top}</tr><tr>${sub}</tr></thead>`;
   const tailKeys = S.steps[last].columns.map((c) => c.key);
@@ -149,7 +149,7 @@ function renderOverview() {
   const rows = S.games.map((g) => {
     const cls = g.appId === S.sel ? "sel" : "";
     if (!g.goals.length) {
-      const why = g.orphan ? "没有 games/" + g.appId + ".yaml，只有知识或 runs/ 下的局" : g.errors.join("\n");
+      const why = g.orphan ? "没有 games/" + g.appId + ".yaml，只有自动脚本或 runs/ 下的局" : g.errors.join("\n");
       return `<tr class="${cls}" onclick="select('${esc(g.appId)}')"><td><b>${esc(g.appId)}</b></td><td class="dim">—</td>` +
         `<td colspan="${cols.length}" class="dim small">${esc(why)}</td><td class="c">${badge(g.stage)}</td>${tail.map(() => "<td></td>").join("")}</tr>`;
     }
@@ -177,56 +177,36 @@ function runRows(runs, limit) {
     `</table>${runs.length > limit ? `<div class="dim small">只显示最近 ${limit} 局，共 ${runs.length} 局</div>` : ""}`;
 }
 
-const TRAIN_STATE = { running: "训练中", done: "已结束", stopped: "已停止", failed: "出错", crashed: "异常退出" };
-const TRAIN_CLASS = { running: "warn", done: "ok", stopped: "dim", failed: "bad", crashed: "bad" };
-function trainRows(ts) {
-  if (!ts.length) return '<div class="dim small">没有</div>';
-  return `<table class="small"><tr><th>时间</th><th>状态</th><th>轮</th><th>步骤</th><th>花费</th><th>验证</th><th></th></tr>` +
-    ts.slice(0, 10).map((t) => {
-      const steps = Object.entries(t.steps).map(([id, st]) => `${esc(id)}：${esc(st)}`).join("<br>") || '<span class="dim">—</span>';
-      const v = t.verify ? `<span class="${t.verify.done ? "ok" : "bad"}">${t.verify.passed}/${t.verify.total}</span>${t.verify.alerts ? ` <span class="warn">${t.verify.alerts} 异常</span>` : ""}` : '<span class="dim">—</span>';
-      return `<tr><td>${esc(t.at)}</td><td class="${TRAIN_CLASS[t.state]}" title="${esc(t.reason || "")}">${t.legacy ? "旧预训练局" : TRAIN_STATE[t.state]}` +
-        `${t.reason && !t.legacy ? `<div class="dim">${esc(t.reason)}</div>` : ""}</td>` +
-        `<td>${t.round}/${t.rounds}</td><td>${steps}</td><td>$${t.spentUsd.toFixed(2)}${t.budget ? ` / $${t.budget}` : ""}</td><td>${v}</td>` +
-        `<td>${t.hasReport ? `<a href="${file(t.path + "/report.html")}" target="_blank">报告</a>` : ""}</td></tr>`;
-    }).join("") + `</table>`;
-}
-
 function verifyRows(vs) {
   if (!vs.length) return '<div class="dim small">没有</div>';
-  return `<table class="small"><tr><th>时间</th><th>结论</th><th>异常</th><th>知识版本</th><th></th></tr>` +
+  return `<table class="small"><tr><th>时间</th><th>结论</th><th>异常</th><th></th></tr>` +
     vs.slice(0, 10).map((v) => `<tr><td>${esc(v.at)}</td><td class="${v.done ? "ok" : "bad"}">${v.done ? "完成" : "未完成"}（${v.passed}/${v.total}）</td>` +
-      `<td class="${v.alerts ? "warn" : "dim"}">${v.alerts || "无"}</td><td class="dim">${esc(v.knowledge || "—")}</td>` +
+      `<td class="${v.alerts ? "warn" : "dim"}">${v.alerts || "无"}</td>` +
       `<td>${v.local ? `<a href="${file(v.path + "/report.html")}" target="_blank">报告</a>` : '<span class="dim" title="原始局不提交，只在跑验证的那台机器上">本机没有</span>'}</td></tr>`).join("") + `</table>`;
 }
 
 function regressRows(rs) {
   if (!rs.length) return '<div class="dim small">还没有。上线（play --publish 通过并提交）后反复 npm run g -- play 就是线上回归</div>';
-  return `<table class="small"><tr><th>时间</th><th>结论</th><th>异常</th><th>AI 次数</th><th>分钟</th><th>花费</th><th>知识版本</th><th></th></tr>` +
+  return `<table class="small"><tr><th>时间</th><th>结论</th><th>异常</th><th>AI 次数</th><th>分钟</th><th>花费</th><th></th></tr>` +
     rs.slice(0, 20).map((r) => `<tr><td>${esc(r.at)}</td><td class="${r.done ? "ok" : "bad"}">${r.done ? "完成" : "未完成"}（${r.passed}/${r.total}）</td>` +
-      `<td class="${r.alerts ? "warn" : "dim"}">${r.alerts || "无"}</td><td>${r.llmCalls}</td><td>${r.minutes}</td><td>$${r.costUsd}</td><td class="dim">${esc(r.knowledge || "—")}</td>` +
+      `<td class="${r.alerts ? "warn" : "dim"}">${r.alerts || "无"}</td><td>${r.llmCalls}</td><td>${r.minutes}</td><td>$${r.costUsd}</td>` +
       `<td><a href="${file(r.path + "/report.html")}" target="_blank">报告</a></td></tr>`).join("") +
     `</table>${rs.length > 20 ? `<div class="dim small">只显示最近 20 次，共 ${rs.length} 次</div>` : ""}`;
 }
 
 function goalCard(g, goal) {
   const multi = goal.steps.length > 1;
-  const steps = `<table class="small"><tr><th>步骤</th><th>提示</th><th>走通过</th><th>回放</th><th>标签</th><th>最近验证</th></tr>` +
+  const steps = `<table class="small"><tr><th>步骤</th><th>提示</th><th>走通过</th><th>最近验证</th></tr>` +
     goal.steps.map((s, i) => `<tr><td>${multi ? i + 1 + ". " : ""}${esc(s.name)} <span class="dim">${esc(s.id)}</span>${s.act ? "" : ' <span class="dim">（只等上报）</span>'}</td>` +
       `<td>${s.hints || '<span class="dim">—</span>'}</td>` +
       `<td>${s.everOk ? '<span class="ok">✓</span>' : '<span class="dim">还没有</span>'}</td>` +
-      `<td>${!s.act ? '<span class="dim">不需要</span>' : s.replay ? `${s.replay.steps} 步${s.replay.rules ? ` + ${s.replay.rules} 规则` : ""}` : '<span class="dim">没有</span>'}</td>` +
-      `<td>${esc(s.label || "—")}</td>` +
       `<td>${s.verify ? `<span class="${s.verify.ok === s.verify.total ? "ok" : "bad"}">${s.verify.ok}/${s.verify.total}</span>` : '<span class="dim">—</span>'}</td></tr>`).join("") + `</table>`;
   const checklist = `<div class="checklist">` + goal.checklist.map((c) => `${icon(c.state, "")}<span>${esc(c.name)}</span><span class="dim">${esc(c.text)}</span>`).join("") + `</div>`;
-  const route = goal.route ? `<details><summary>通关路线（${goal.route.length} 段）</summary><ol class="route">${goal.route.map((r) => `<li>${esc(typeof r === "string" ? r : JSON.stringify(r))}</li>`).join("")}</ol></details>` : "";
   return `<div class="card goal">
     <h3>${esc(goal.name)} <span class="dim small">${esc(goal.id)}</span> ${badge(goal.stage)}</h3>
     <div class="grid" style="margin-top:10px"><div>${checklist}</div><div>${steps}</div></div>
-    ${route}
     <details ${goal.regresses.length ? "open" : ""}><summary>线上回归（${goal.regresses.length}）</summary>${regressRows(goal.regresses)}</details>
     <details ${goal.verifies.length ? "open" : ""}><summary>验证（${goal.verifies.length}）</summary>${verifyRows(goal.verifies)}</details>
-    <details ${goal.trains.some((t) => t.state === "running") ? "open" : ""}><summary>训练（${goal.trains.length}）</summary>${trainRows(goal.trains)}</details>
     <details><summary>正式局（${goal.sessions.length}）</summary>${runRows(goal.sessions, 10)}</details>
     <details><summary>人类演示（${goal.demos.length}）</summary>${runRows(goal.demos, 10)}</details>
   </div>`;
@@ -237,18 +217,18 @@ function renderDetail() {
   const g = S.games.find((x) => x.appId === S.sel);
   if (!g) { el.innerHTML = ""; return; }
   const openDetails = [...el.querySelectorAll("details")].map((d) => d.open);
-  const k = g.knowledge;
+  const a = g.autoScript;
   const unv = new Set(g.unverifiedHints);
   const hints = g.hints.length
     ? g.hints.map((sec) => `<div class="small dim" style="margin-top:6px">## ${esc(sec.name)}</div><ul class="hints">${sec.lines.map((l) => `<li class="${unv.has(l) ? "unv" : ""}" ${unv.has(l) ? 'title="待确认"' : ""}>${esc(l)}</li>`).join("")}</ul>`).join("")
-    : `<div class="dim small">还没写${g.hasHintsFile ? "" : `（没有 games/${esc(g.appId)}.hints.md）`}。人示范一局后补（docs/add-game.md 第 5 步）</div>`;
+    : `<div class="dim small">还没写${g.hasHintsFile ? "" : `（没有 games/${esc(g.appId)}.hints.md）`}。人演示一局后补</div>`;
   const nHints = g.hints.reduce((n, sec) => n + sec.lines.length, 0);
   const info = g.orphan
-    ? `<div class="dim">没有 games/${esc(g.appId)}.yaml。这里只显示已有的知识和 runs/ 下的局。</div>`
+    ? `<div class="dim">没有 games/${esc(g.appId)}.yaml。这里只显示已有的自动脚本和 runs/ 下的局。</div>`
     : g.errors.length
       ? `<div class="errors">${esc(g.errors.join("\n"))}</div>`
       : `<div class="kv"><b>网址</b><a href="${esc(g.url)}" target="_blank">${esc(g.url)}</a><b>模型</b><span>${esc(g.model)}</span><b>屏幕</b><span>${esc(g.orientation)}</span>` +
-        `<b>知识</b><span>${k ? `版本 ${esc(k.version)}：界面 ${k.counts.screens ?? 0}、跳转 ${k.counts.transitions ?? 0}、经验 ${k.counts.facts ?? 0}` : '<span class="dim">还没生成</span>'}</span>` +
+        `<b>自动脚本</b><span>autoscripts/${esc(g.appId)}/：画面模板 ${a.templates} 张、引导标识 ${a.guides} 张</span>` +
         `</div>`;
   el.innerHTML = `<h2>${esc(g.appId)} ${badge(g.stage)}</h2>
     <div class="grid">
