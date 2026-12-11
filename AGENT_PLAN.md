@@ -1,5 +1,7 @@
 # AI 自动玩游戏 Agent 方案（TypeScript）
 
+> 2026-12-11 起改成脚本优先：去掉了回放脚本和跨局知识，`knowledge/` 改名 `autoscripts/`（自动脚本：每个目标一份规则表 + 画面模板 + 引导标识），按轮训练也去掉了。方案见 [docs/auto-onboarding.md](docs/auto-onboarding.md)，现行用法以 README 为准；下文涉及回放、知识、训练的部分都是历史记录。
+
 > 2026-12-10 起存储结构改了：提示移到 `games/<appId>.hints.md`，原始局移到 `runs/<appId>/<goalId>/{demos,pretrain,sessions}/`（不提交），最近一次验证存 `knowledge/<appId>/<goalId>/verify.json`。下文是当时的记录，路径以 README 和 `src/paths.ts` 为准。
 
 > 状态：**MVP 目标已达成**（第 4 步的循环就让新账号自动升到了 2 级，16 步 / 3 分钟 / 等价 $0.53）。见第 14 节

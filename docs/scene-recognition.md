@@ -2,6 +2,8 @@
 
 2026-12-11　状态：暂不做，留作以后的优化方向
 
+> 同日 `knowledge/` 改名 `autoscripts/`（自动脚本），`screens.json` 等知识文件已删除；下文的路径是当时的，以后做时场面库放 `autoscripts/<appId>/`。
+
 ## 背景
 
 现在的游戏脚本（如 `knowledge/shinchan/levelup/script.ts`）每一圈按固定顺序检查一串模板：「スタート」在不在？引导手指在不在？对话 ∨ 在不在？「受取」在不在？……先命中哪个就点哪个。"现在是什么场面"没有直接认出来，而是靠两样东西拼出来：模板检查的先后顺序，加上 `inBlindbox`、`blindboxDone`、`buildPhase` 这类状态变量。
