@@ -1,5 +1,5 @@
 /**
- * 录制人类演示：npm run g -- demo <appId> <goalId> [--port 8130] [--no-open]
+ * 录制人类演示：npm run g -- demo <appId> <goalId> [--port 8130] [--no-open] [--learn] [--grace 5]
  *
  * 人在本地的录制页面上玩，不直接点游戏窗口：录制页实时显示游戏画面（Chrome 的画面推流，CDP screencast），
  * 人在上面点、拖、长按、按键，程序用 page.mouse / page.keyboard 转发给游戏，同时录下来。
@@ -14,7 +14,8 @@
  * 手势：抬起时离按下的位置超过 DRAG_MIN 算拖动，按住超过 PRESS_MIN 算长按，其余算点击。
  * 同一位置连点（至少 REPEAT_MIN 次、每次间隔不超过 REPEAT_GAP）存成 repeat，和 AI 的连点宏一样。
  *
- * 成功条件和分步目标与跑局一样（只看平台上报）：一步达成就进入下一步，下一步要刷新、换新号的由系统来做；全部达成后自动结束。
+ * 成功条件和分步目标与跑局一样（只看平台上报）：一步达成就进入下一步，下一步要刷新、换新号的由系统来做；
+ * 全部达成后再录 --grace 秒（默认 5），这几秒的点击也照常录进去，然后结束。
  * 没达成也可以点「结束录制」或按 Ctrl+C；已经达成的步骤照样能用来写自动脚本。
  * 存在 runs/<appId>/<goalId>/demos/<时间>-run/，程序从不删除。录完照着它写自动脚本（docs/auto-onboarding.md）。
  * 要全程靠 AI 跑的目标，可以用 npm run g -- learn <appId> <goalId> 从演示提炼提示（learn-demo.ts）；加 --learn 录完直接接着学。
@@ -151,13 +152,21 @@ async function main() {
       port: { type: "string", default: "8130" },
       "no-open": { type: "boolean", default: false },
       learn: { type: "boolean", default: false },
+      // 目标达成后再录几秒：人可以把升级、奖励等弹窗点掉，动作照样写进演示
+      grace: { type: "string", default: "5" },
     },
   });
   const [appId, goalId] = positionals;
   if (!appId || !goalId) {
-    console.error("用法：npm run g -- demo <appId> <goalId> [--port 8130] [--no-open] [--learn]");
+    console.error("用法：npm run g -- demo <appId> <goalId> [--port 8130] [--no-open] [--learn] [--grace 5]");
     process.exit(1);
   }
+  const graceSec = Number(values.grace);
+  if (!Number.isFinite(graceSec) || graceSec < 0) {
+    console.error(`--grace 要是 0 或正数（秒）：${values.grace}`);
+    process.exit(1);
+  }
+  const graceMs = Math.round(graceSec * 1000);
   let config = await loadConfig(appId, goalId);
   const scale = config.browser.scale;
   const view = config.browser.viewport;
@@ -446,6 +455,8 @@ async function main() {
 
   // ── 结束 ──
   let stopReason = "";
+  /** 目标达成后补录到这个时刻（ms）；0 表示不在补录 */
+  let graceUntil = 0;
   let resolveDone: () => void;
   const done = new Promise<void>((r) => (resolveDone = r));
   const finish = (reason: string) =>
@@ -465,6 +476,14 @@ async function main() {
   const check = () =>
     serial(async () => {
       if (finished || switching) return;
+      if (graceUntil) {
+        // 目标已经达成，还在补录：继续收动作，时间到了才结束（不再拉回游戏页面，升级/结算页也可以录）
+        if (Date.now() >= graceUntil) {
+          console.log("\n补录结束");
+          void finish(stopReason);
+        }
+        return;
+      }
       const outcome = judgeStep();
       if (outcome?.ok && config.stepIndex + 1 < config.steps.length) {
         finishStep(true, outcome.reason);
@@ -475,6 +494,11 @@ async function main() {
         finishStep(outcome.ok, outcome.reason);
         stopReason = !multi ? outcome.reason : outcome.ok ? `成功：${config.steps.length} 步全部完成` : `${stepTag()}${outcome.reason}`;
         console.log(`\n${outcome.ok ? "目标达成" : "目标失败"}：${stopReason}`);
+        if (outcome.ok && graceMs > 0) {
+          graceUntil = Date.now() + graceMs;
+          console.log(`再录 ${graceSec} 秒（可以继续点掉升级、奖励等弹窗，动作会写进演示）`);
+          return;
+        }
         void finish(stopReason);
         return;
       }
@@ -519,6 +543,8 @@ async function main() {
     switching,
     finished,
     stopReason,
+    /** 目标达成后还要补录几毫秒（>0 时录制页显示倒计时） */
+    graceMsLeft: graceUntil ? Math.max(0, graceUntil - Date.now()) : 0,
     seconds: Math.round((Date.now() - startedAt) / 1000),
   });
   const server = createServer(async (req, res) => {

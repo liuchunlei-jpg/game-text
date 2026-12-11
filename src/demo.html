@@ -176,7 +176,11 @@
           showCover(`录制已结束：${s.stopReason}\n可以关掉这个页面，结果看终端。`);
           return;
         }
-        showCover(s.switching ? "系统正在刷新页面或换新号，稍等…" : seq ? "" : "连接游戏画面…");
+        if (s.graceMsLeft > 0) {
+          showCover(`目标达成，再录 ${Math.ceil(s.graceMsLeft / 1000)} 秒…可以点掉升级、奖励等弹窗`);
+        } else {
+          showCover(s.switching ? "系统正在刷新页面或换新号，稍等…" : seq ? "" : "连接游戏画面…");
+        }
       } catch {
         if (ended) return;
         showCover("连不上录制程序，是不是已经结束了？");

@@ -53,8 +53,8 @@ export const STEPS: Step[] = [
   {
     doc: 2,
     name: "演示",
-    command: { name: "demo", usage: "<app> <goal> [--port 8130] [--learn]", run: ["src/demo.ts"] },
-    note: "起一个演示：人用新账号在录制页上玩一遍，系统转发并录下每个动作。写脚本照着它写",
+    command: { name: "demo", usage: "<app> <goal> [--port 8130] [--learn] [--grace 5]", run: ["src/demo.ts"] },
+    note: "起一个演示：人用新账号在录制页上玩一遍，系统转发并录下每个动作。写脚本照着它写。目标达成后默认再录 5 秒（--grace 0 关掉），可以继续点掉升级、奖励弹窗",
     columns: [{ key: "demo", name: "人类演示", who: "human", src: "runs/<app>/<goal>/demos/" }],
   },
   {
