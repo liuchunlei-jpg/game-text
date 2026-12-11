@@ -13,6 +13,7 @@
  */
 import { access, readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { dhash, hamming } from "../hash.js";
 import { goalScriptDir } from "../paths.js";
 import { loadScript } from "../script/load.js";
 import { UNKNOWN_RULE } from "../script/rules.js";
@@ -40,6 +41,8 @@ export interface Hole {
   key: string;
   title: string;
   detail: string;
+  /** 涉及哪条规则（交给 AI 的 why 里也会写）；同一条规则的洞合并 */
+  rule?: string;
   frames: HoleFrame[];
   /** 出现了几次（几帧、几局、几条规则） */
   count: number;
@@ -78,6 +81,13 @@ export const KIND_TEXT: Record<HoleKind, string> = {
   ended: "脚本提前结束",
   unused: "没用上的规则",
 };
+
+/** 选洞时的权重：按影响，不按类型一刀切 */
+const KIND_WEIGHT: Record<HoleKind, number> = { ai: 3, fail: 5, "no-change": 1, ended: 2, unused: 0.5 };
+export const holeScore = (h: Hole) => h.count * KIND_WEIGHT[h.kind];
+
+/** 同一个画面在不同局里的描述名可能不同（建筑面板叫了三种名字）：用首帧指纹合并，差 ≤ 40 位算同一画面 */
+const MERGE_HASH_DIST = 40;
 
 async function readJson(path: string): Promise<Json | null> {
   try {
@@ -120,6 +130,77 @@ const pct = (d: number) => `${(d * 100).toFixed(1)}%`;
 interface Group {
   hole: Hole;
   frames: HoleFrame[];
+}
+
+/** 同类画面合并：AI 洞按首帧指纹归组，避免同一块面板在不同局里被描述成几个画面、占掉修复名额 */
+async function mergeByScreen(holes: Hole[]): Promise<Hole[]> {
+  const out: Hole[] = [];
+  const clusters: { hash: string; hole: Hole }[] = [];
+  for (const h of holes) {
+    if (h.kind !== "ai" || !h.frames.length) {
+      out.push(h);
+      continue;
+    }
+    let hash: string | null = null;
+    try {
+      hash = await dhash(await readFile(h.frames[0].png));
+    } catch {
+      // 截图读不了：不合并
+    }
+    if (!hash) {
+      out.push(h);
+      continue;
+    }
+    const same = clusters.find((c) => hamming(c.hash, hash!) <= MERGE_HASH_DIST);
+    if (!same) {
+      clusters.push({ hash, hole: h });
+      out.push(h);
+      continue;
+    }
+    same.hole.count += h.count;
+    for (const f of h.frames) {
+      if (same.hole.frames.length >= MAX_FRAMES) break;
+      if (!same.hole.frames.some((x) => x.ref === f.ref)) same.hole.frames.push(f);
+    }
+    if (!same.hole.detail.includes(h.title)) same.hole.detail += `\n同类画面（自动合并）：${h.title}`;
+  }
+  return out;
+}
+
+/** 同一条规则、画面也相同才合并：点不动和交给 AI 往往是同一个根因；通用规则（吹气框）在不同画面上不能混 */
+async function mergeByRule(holes: Hole[]): Promise<Hole[]> {
+  const out: Hole[] = [];
+  const clusters: { rule: string; hash: string; hole: Hole }[] = [];
+  for (const h of holes) {
+    if (!h.rule || !h.frames.length) {
+      out.push(h);
+      continue;
+    }
+    let hash: string | null = null;
+    try {
+      hash = await dhash(await readFile(h.frames[0].png));
+    } catch {
+      // 截图读不了：不合并
+    }
+    if (!hash) {
+      out.push(h);
+      continue;
+    }
+    const same = clusters.find((c) => c.rule === h.rule && hamming(c.hash, hash!) <= MERGE_HASH_DIST);
+    if (!same) {
+      clusters.push({ rule: h.rule, hash, hole: h });
+      out.push(h);
+      continue;
+    }
+    same.hole.count += h.count;
+    for (const f of h.frames) {
+      if (same.hole.frames.length >= MAX_FRAMES) break;
+      if (!same.hole.frames.some((x) => x.ref === f.ref)) same.hole.frames.push(f);
+    }
+    if (!same.hole.detail.includes(h.title)) same.hole.detail += `\n同类问题（自动合并）：${h.title}`;
+    same.hole.title = `规则「${h.rule}」的问题`;
+  }
+  return out;
 }
 
 export async function detectHoles(app: string, goal: string, runDirs: string[]): Promise<Detection> {
@@ -186,31 +267,44 @@ export async function detectHoles(app: string, goal: string, runDirs: string[]):
         const j = frames.get(f.frame);
         const why = f.why || "脚本没接住";
         const ai = aiActionText(j);
+        const rule = /按规则「(.+?)」/.exec(why)?.[1];
         add(
           {
             kind: "ai",
             key: `ai|${f.screen}|${why}`,
             title: `交给 AI：${f.screen}`,
             detail: `为什么交给 AI：${why}\nAI 当时做了什么：${ai}`,
+            ...(rule ? { rule } : {}),
           },
           { ...(await refOf(f.frame)), why, ai },
         );
       }
     }
 
-    // ── 命中了规则但画面没变 ──
+    // ── 命中了规则但画面没变：同一条规则至少 3 次不动才算，单次抖动不算 ──
+    const noChange = new Map<string, number[]>();
     for (const [n, j] of frames) {
       if (j?.auto !== "script" || typeof j.diff !== "number" || j.diff >= NO_CHANGE) continue;
       const rule = j.script?.rule ?? j.script?.label ?? "（脚本）";
-      add(
-        {
-          kind: "no-change",
-          key: `no-change|${rule}`,
-          title: `规则「${rule}」点了没反应`,
-          detail: `脚本按规则「${rule}」点了 ${j.record?.action ?? j.action?.type ?? "一下"}，画面只变化 ${pct(j.diff)}。可能点歪了、模板阈值太松，或者这个画面该换一条规则。`,
-        },
-        await refOf(n),
-      );
+      const list = noChange.get(rule) ?? [];
+      list.push(n);
+      noChange.set(rule, list);
+    }
+    for (const [rule, nums] of noChange) {
+      if (nums.length < 3) continue;
+      for (const n of nums) {
+        const j = frames.get(n)!;
+        add(
+          {
+            kind: "no-change",
+            key: `no-change|${rule}`,
+            title: `规则「${rule}」点了没反应`,
+            detail: `脚本按规则「${rule}」点了 ${j.record?.action ?? j.action?.type ?? "一下"}，画面只变化 ${pct(j.diff)}。可能点歪了、模板阈值太松，或者这个画面该换一条规则。`,
+            rule,
+          },
+          await refOf(n),
+        );
+      }
     }
 
     // ── 脚本怎么结束的 ──
@@ -271,9 +365,8 @@ export async function detectHoles(app: string, goal: string, runDirs: string[]):
     });
   }
 
-  const holes = [...groups.values()]
-    .map((g) => ({ ...g.hole, frames: g.frames }))
-    .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || b.count - a.count);
+  const merged = await mergeByRule(await mergeByScreen([...groups.values()].map((g) => ({ ...g.hole, frames: g.frames }))));
+  const holes = merged.sort((a, b) => holeScore(b) - holeScore(a) || b.count - a.count || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
   return { runs, holes };
 }
 

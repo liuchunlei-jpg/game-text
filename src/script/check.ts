@@ -12,6 +12,7 @@ import type { Frame } from "../frames.js";
 import { Guides } from "../guide.js";
 import { autoScriptDir, goalScriptDir, ROOT_DIR } from "../paths.js";
 import { Game, ScriptStop, type Host } from "./game.js";
+import type { Case } from "../train/cases.js";
 import { loadScript } from "./load.js";
 import { Templates, templatesDir } from "./templates.js";
 
@@ -513,4 +514,43 @@ export function formatScanExpect(r: ScanExpectResult): string {
   if (cov) lines.push(cov);
   lines.push(bad ? `${bad} 个模板有漏认或错认` : "模板都认得对");
   return lines.join("\n");
+}
+
+// ───────────── train 的用例检查：一帧交给脚本，看它做什么 ─────────────
+
+export interface CaseCheck {
+  ok: boolean;
+  detail: string;
+  move: ScriptMove;
+}
+
+const moveText = (m: ScriptMove): string =>
+  m.kind === "act" ? `点了 ${actText(m.action)}` : m.kind === "ai" ? `交给 AI：${m.why}` : m.kind === "wait" ? "没动手（等待）" : "脚本已结束";
+
+/**
+ * 把用例的一帧交给脚本，看它做什么，和期望比：
+ * - tap：脚本要主动点，且点在期望区域里
+ * - wait：脚本不能点（等着）
+ */
+export async function checkCase(app: string, goal: string, c: Case, opts: { fresh?: boolean } = {}): Promise<CaseCheck> {
+  const png = resolve(goalScriptDir(app, goal), c.image);
+  const r = await dry(app, goal, [png], { plan: null, step: c.goalStep, fresh: opts.fresh });
+  const step = r.steps.find((s) => s.step === c.goalStep) ?? r.steps[0];
+  const f = step?.frames[0];
+  if (!f) return { ok: false, detail: "没有跑出这一帧", move: { kind: "ended" } };
+  const m = f.script;
+  if (c.expect.kind === "wait") {
+    const ok = m.kind === "wait";
+    return { ok, detail: ok ? "按预期等着" : `没等着：${moveText(m)}`, move: m };
+  }
+  if (m.kind !== "act" || !isTap(m.action)) return { ok: false, detail: `没点：${moveText(m)}`, move: m };
+  if (c.expect.loose) return { ok: true, detail: `动手了（等价选项，不限位置）：${moveText(m)}`, move: m };
+  const [x, y, w, h] = c.expect.box;
+  const p = m.action as { x: number; y: number };
+  const ok = p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h;
+  return {
+    ok,
+    detail: ok ? `点在期望区域（${p.x}, ${p.y}）` : `点歪了（${p.x}, ${p.y}），期望区域 [${x}, ${y}, ${w}, ${h}]`,
+    move: m,
+  };
 }

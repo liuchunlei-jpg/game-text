@@ -2,14 +2,26 @@
  * train 修漏洞的系统提示词。和 author 一样，游戏差异只来自 yaml、hints 和现有的脚本、模板。
  * 每个漏洞一次新的对话，脚本、模板、这一帧的截图放在第一条消息里（见 fix.ts）。
  */
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { Config } from "../config.js";
-import { gameContext } from "../author/prompts.js";
+import { GAME_API, gameContext } from "../author/prompts.js";
+import { ROOT_DIR } from "../paths.js";
 
 export async function fixPrompt(config: Config): Promise<string> {
   const single = config.steps.length === 1;
+  // 修漏洞时模型常常要自己去翻引擎源码，先把规则表写法和 Game API 给全，省掉这些轮次
+  const rules = (await readFile(join(ROOT_DIR, "src", "script", "rules.ts"), "utf8").catch(() => "")) ?? "";
   return `你在修一个已经能自动跑的目标的脚本。
 
 ${await gameContext(config)}
+
+## 规则表的写法（src/script/rules.ts）
+\`\`\`ts
+${rules}
+\`\`\`
+
+${GAME_API}
 
 ## 现在的情况
 脚本已经在真实的新号上跑过几局。大部分时候能按脚本走完，只有个别画面脚本没接住，交给了 AI，
@@ -21,7 +33,7 @@ ${await gameContext(config)}
 - 有 plan.json 时按它检查模板，漏认、错认不能变多
 
 ## 要做的
-1. 先看给的那几帧截图（交给 AI 的帧附了 AI 当时的动作和理由），弄清这是什么画面、脚本为什么没接住
+1. 先看第一条消息里的「帧的脚本判断」：模板差多少、哪条规则为什么没接住、前后两帧发生了什么
 2. 改 autoscripts/${config.appId}/${config.goalId}/script.ts（write_script 整份覆盖），必要时补画面模板：
    - 演示里没有的弹窗、公告、加载画面：截一块固定的 UI 当模板，加一条规则
    - 加载时间不同、画面在动：加一条认出加载/过场的规则，g.sleep() 等一会儿，别交给 AI

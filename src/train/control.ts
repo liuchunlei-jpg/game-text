@@ -25,8 +25,10 @@ import { llmFromEnv, type Llm } from "../llm/client.js";
 import { goalScriptDir, ROOT_DIR, runsDir } from "../paths.js";
 import { scriptPath } from "../script/load.js";
 import { fixHole, demosFor, type TrainCtx } from "./fix.js";
+import { collectCases, readCases } from "./cases.js";
 import { detectHoles, formatHoles, trailingClean, type Hole, type TrainRun } from "./holes.js";
-import { playRuns, runDirsIn, writeVerifyReport } from "./verify.js";
+import { checkCase } from "../script/check.js";
+import { playRuns, playOne, runDirsIn, writeVerifyReport } from "./verify.js";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- summary.json 按可选字段读 */
 type Json = any;
@@ -44,9 +46,13 @@ function timestamp(d = new Date()): string {
 
 interface FixRecord {
   hole: { kind: string; title: string; count: number };
+  /** 洞的 key（跨轮统计失败次数用） */
+  key: string;
   /** 修改留下了（验收通过） */
   ok: boolean;
   restored: boolean;
+  /** 修复前用例就已经通过，跳过了 */
+  skipped?: boolean;
   reason: string;
   turns: number;
   costUsd: number;
@@ -117,8 +123,8 @@ async function main() {
       parallel: { type: "string", default: String(availableParallelism()) },
       "max-cost": { type: "string", default: "5" },
       "max-fix-cost": { type: "string", default: "2" },
-      "max-fixes": { type: "string", default: "3" },
-      "max-turns": { type: "string", default: "40" },
+      "max-fixes": { type: "string", default: "5" },
+      "max-turns": { type: "string", default: "20" },
       "no-guides": { type: "boolean", default: false },
       "no-fix": { type: "boolean", default: false },
       from: { type: "string" },
@@ -144,7 +150,7 @@ async function main() {
     !(maxFixCost > 0)
   ) {
     console.error(
-      "用法：npm run g -- train <app> <goal> [--runs 3] [--ok 3] [--rounds 1] [--parallel CPU 核数] [--max-cost 5] [--max-fix-cost 2] [--max-fixes 3] [--max-turns 40] [--no-guides] [--no-fix]\n" +
+      "用法：npm run g -- train <app> <goal> [--runs 3] [--ok 3] [--rounds 1] [--parallel CPU 核数] [--max-cost 5] [--max-fix-cost 2] [--max-fixes 5] [--max-turns 20] [--no-guides] [--no-fix]\n" +
         "      npm run g -- train <app> <goal> --continue [--session <训练的目录>]\n" +
         "      npm run g -- train <app> <goal> --from <含局的目录> [--no-fix]",
     );
@@ -208,10 +214,34 @@ async function main() {
       roundDir = join(trainRoot, `round-${roundNo}`);
       await mkdir(roundDir, { recursive: true });
       console.log(`\n━━ 第 ${roundNo} 轮：跑 ${runsPerRound} 局 ━━`);
-      await playRuns(app, goal, roundDir, runsPerRound, "practice", values["no-guides"] ? ["--no-guides"] : [], parallel, () => stop);
+      const extra = values["no-guides"] ? ["--no-guides"] : [];
+      await playRuns(app, goal, roundDir, runsPerRound, "practice", extra, parallel, () => stop);
       dirs = (await runDirsIn(roundDir)).map((d) => join(roundDir, d));
       if (!dirs.length) {
         reason = "没跑出任何一局";
+        break;
+      }
+      // 没跑起来（没有 run.json / 0 步）的局重跑一次，不算漏洞
+      const valid: string[] = [];
+      for (const d of dirs) {
+        const r = await readJson(join(d, "run.json"));
+        if (r && (r.steps ?? 0) > 0) {
+          valid.push(d);
+          continue;
+        }
+        if (stop) {
+          valid.push(d);
+          continue;
+        }
+        console.log(`一局没跑起来（${basename(d)}），重跑一局`);
+        const retry = await playOne(app, goal, roundDir, "practice", extra);
+        const rr = await readJson(join(retry.runDir, "run.json"));
+        if (rr && (rr.steps ?? 0) > 0) valid.push(retry.runDir);
+        else console.log("重跑还是没起来，这一局忽略");
+      }
+      dirs = valid;
+      if (!dirs.length) {
+        reason = "几局都没跑起来（没有 run.json / 0 步）";
         break;
       }
       await writeVerifyReport(roundDir, runsPerRound, "practice");
@@ -220,6 +250,13 @@ async function main() {
     // ── ② 找漏洞 ──
     const { runs, holes } = await detectHoles(app, goal, dirs);
     lastHoles = holes;
+    if (!values["no-fix"]) {
+      const added = await collectCases(app, goal, dirs).catch((err) => {
+        console.log(`收集用例失败：${(err as Error).message}`);
+        return 0;
+      });
+      if (added) console.log(`用例：新增 ${added} 条（autoscripts/${app}/${goal}/cases.json）`);
+    }
     const trailing = trailingClean(runs);
     streak += trailing;
     totalRuns += runs.length;
@@ -270,10 +307,66 @@ async function main() {
     }
 
     // ── ③ 修：每个漏洞一次新对话；④ 验收在 fixHole 里 ──
-    const picked = holes.slice(0, maxFixes);
-    console.log(`\n━━ 第 ${roundNo} 轮：修 ${picked.length} 个漏洞（共 ${holes.length} 个）━━`);
+    const fixable = holes.filter((h) => h.kind !== "unused");
+    if (!fixable.length) {
+      reason = "只剩没用上的规则（只报告，不修）";
+      break;
+    }
+    const picked = fixable.slice(0, maxFixes);
+    console.log(`\n━━ 第 ${roundNo} 轮：修 ${picked.length} 个漏洞（共 ${fixable.length} 个可修）━━`);
     let broke = false;
+    let changed = false;
+    // 跨轮统计同一个洞失败了几次，连续 2 次没修好就交给人
+    const failures = new Map<string, number>();
+    for (const r of rounds) for (const f of r.fixes ?? []) if (!f.ok) failures.set(f.key || f.hole?.title || "", (failures.get(f.key || f.hole?.title || "") ?? 0) + 1);
     for (const [i, hole] of picked.entries()) {
+      if ((failures.get(hole.key) ?? 0) >= 2) {
+        record.fixes.push({
+          hole: { kind: hole.kind, title: hole.title, count: hole.count },
+          key: hole.key,
+          ok: false,
+          restored: false,
+          skipped: true,
+          reason: "已经失败 2 次，交给人工",
+          turns: 0,
+          costUsd: 0,
+        });
+        console.log(`\n【跳过】${hole.title}：已经失败 2 次，交给人工`);
+        continue;
+      }
+
+      // 修之前先看用例：脚本已经接得住就不修了（图像指纹合并的洞也可以靠这个跳过）
+      const cases = await readCases(app, goal).catch(() => []);
+      const req = cases.filter((c) => hole.frames.some((f) => f.ref === c.source) || (hole.rule && c.rule === hole.rule));
+      if (req.length) {
+        let passed = true;
+        for (const c of req) {
+          try {
+            if (!(await checkCase(app, goal, c, { fresh: true })).ok) {
+              passed = false;
+              break;
+            }
+          } catch {
+            passed = false;
+            break;
+          }
+        }
+        if (passed) {
+          record.fixes.push({
+            hole: { kind: hole.kind, title: hole.title, count: hole.count },
+            key: hole.key,
+            ok: true,
+            restored: false,
+            skipped: true,
+            reason: "用例已通过，脚本已经接得住",
+            turns: 0,
+            costUsd: 0,
+          });
+          console.log(`\n【跳过】${hole.title}：用例已通过，脚本已经接得住`);
+          continue;
+        }
+      }
+
       const budget = Math.min(maxFixCost, maxCost - invocationCost);
       if (budget < 0.05) {
         reason = `这次调用到了花费上限 $${maxCost}`;
@@ -289,29 +382,43 @@ async function main() {
         sessionCost += out.result.usage.costUsd;
         invocationCost += out.result.usage.costUsd;
         const ok = !out.restored;
+        const skipped = ok && !out.changed;
         record.fixes.push({
           hole: { kind: hole.kind, title: hole.title, count: hole.count },
+          key: hole.key,
           ok,
           restored: out.restored,
-          reason: out.result.reason,
+          skipped,
+          reason: skipped ? "没有改动" : out.result.reason,
           turns: out.result.turns,
           costUsd: out.result.usage.costUsd,
         });
         console.log(
           out.restored
             ? `✗ 验收没通过，已还原：${out.result.reason}（${out.result.turns} 轮，$${out.result.usage.costUsd.toFixed(2)}）`
-            : `✓ 修改留下：${out.result.ok ? "" : "模型没说完，但"}验收通过（${out.result.turns} 轮，$${out.result.usage.costUsd.toFixed(2)}）`,
+            : skipped
+              ? `【跳过】模型没有改动（${out.result.turns} 轮，$${out.result.usage.costUsd.toFixed(2)}）`
+              : `✓ 修改留下：${out.result.ok ? "" : "模型没说完，但"}验收通过（${out.result.turns} 轮，$${out.result.usage.costUsd.toFixed(2)}）`,
         );
         if (out.restored) {
-          reason = `模型改坏了（验收退步），已整份还原：${hole.title}`;
-          broke = true;
-          break;
+          failures.set(hole.key, (failures.get(hole.key) ?? 0) + 1);
+          continue;
         }
+        if (!out.changed) continue;
+        changed = true;
       } catch (err) {
-        record.fixes.push({ hole: { kind: hole.kind, title: hole.title, count: hole.count }, ok: false, restored: true, reason: (err as Error).message, turns: 0, costUsd: 0 });
-        reason = `修漏洞时出错，已还原：${(err as Error).message}`;
-        broke = true;
-        break;
+        record.fixes.push({
+          hole: { kind: hole.kind, title: hole.title, count: hole.count },
+          key: hole.key,
+          ok: false,
+          restored: true,
+          reason: (err as Error).message,
+          turns: 0,
+          costUsd: 0,
+        });
+        failures.set(hole.key, (failures.get(hole.key) ?? 0) + 1);
+        console.log(`✗ 修这个洞时出错，已还原：${(err as Error).message}`);
+        continue;
       }
       if (invocationCost >= maxCost) {
         reason = `这次调用到了花费上限 $${maxCost}`;
@@ -319,7 +426,8 @@ async function main() {
         break;
       }
     }
-    if (record.fixes.some((f) => !f.restored)) streak = 0; // 脚本变了，之前的干净局不再算
+    if (changed) streak = 0; // 脚本变了，之前的干净局不再算
+    if (record.fixes.some((f) => !f.ok && !f.skipped) && !changed) reason = "这轮没有修好任何漏洞";
     if (broke) break;
     if (stop) break;
     if (k + 1 < roundsThisRun) console.log(`\n第 ${roundNo} 轮结束，脚本已更新，接着跑第 ${roundNo + 1} 轮`);

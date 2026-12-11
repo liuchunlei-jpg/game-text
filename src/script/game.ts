@@ -175,7 +175,8 @@ export class Game {
 
   /**
    * 点一下。target：模板命中、引导标识、截图像素坐标 {x, y}，或模板名（在当前画面上找，找不到抛错）。
-   * 同一个 label 连续点了 MAX_NO_CHANGE 次画面都没反应，交给 AI 看一眼。返回画面变化。
+   * 同一条规则连续点了 MAX_NO_CHANGE 次画面都没反应，交给 AI 看一眼。返回画面变化。
+   * 计数按规则名（没有规则表时按 label）：脚本里的 label 常带计数（"吹气框 推进 12"），按 label 会永远数不到头。
    */
   async tap(target: Target | string, label: string): Promise<number> {
     this.check();
@@ -189,11 +190,12 @@ export class Game {
     const { x, y, info } = pointOf(t);
     const s = this.host.scale;
     const action: Action = { type: "click", x: Math.round(x / s), y: Math.round(y / s) };
+    const key = this.rule ?? label;
     const { diff } = await this.host.act(action, label, this.withRule(info));
-    this.afterAction(label, diff);
-    if ((this.noChange.get(label) ?? 0) >= MAX_NO_CHANGE) {
-      this.noChange.set(label, 0);
-      await this.ai(`脚本连续 ${MAX_NO_CHANGE} 次点「${label}」画面都没反应`);
+    this.afterAction(key, diff);
+    if ((this.noChange.get(key) ?? 0) >= MAX_NO_CHANGE) {
+      this.noChange.set(key, 0);
+      await this.ai(`脚本连续 ${MAX_NO_CHANGE} 次按规则「${key}」点「${label}」画面都没反应`);
     }
     return diff;
   }
@@ -204,12 +206,12 @@ export class Game {
     const s = this.host.scale;
     const r = (v: number) => Math.round(v / s);
     const { diff } = await this.host.act({ type: "drag", x: r(from.x), y: r(from.y), toX: r(to.x), toY: r(to.y) }, label, this.withRule({ from, to }));
-    this.afterAction(label, diff);
+    this.afterAction(this.rule ?? label, diff);
     return diff;
   }
 
-  private afterAction(label: string, diff: number): void {
-    this.noChange.set(label, diff < NO_CHANGE ? (this.noChange.get(label) ?? 0) + 1 : 0);
+  private afterAction(key: string, diff: number): void {
+    this.noChange.set(key, diff < NO_CHANGE ? (this.noChange.get(key) ?? 0) + 1 : 0);
     this.unknownSince = 0;
     this.view?.dispose();
     this.view = null;

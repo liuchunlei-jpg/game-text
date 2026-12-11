@@ -7,7 +7,7 @@
  * 修改前把 autoscripts/<app>/ 和 hints 快照到 temp/，验收退步就整份还原，绝不把改坏的东西留下。
  */
 import { access, cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { basename, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import sharp from "sharp";
 import { z } from "zod";
 import type { BetaContentBlockParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
@@ -15,12 +15,14 @@ import type { Config } from "../config.js";
 import type { Llm } from "../llm/client.js";
 import { image, runAgent, text, tool, type AgentTool, type CheckResult, type RunResult } from "../llm/loop.js";
 import { autoScriptDir, gameHintsPath, goalScriptDir, ROOT_DIR, runsDir } from "../paths.js";
-import { dry, formatDry, formatFrame, formatScanExpect, readPlan, runFrames, scanExpect } from "../script/check.js";
+import { dry, formatDry, formatFrame, formatScanExpect, readPlan, runFrames, scanExpect, checkCase } from "../script/check.js";
 import { cropTemplate, findText, listTemplates, removeTemplate, setTemplate, TEMPLATE_NAME } from "../script/edit.js";
 import { loadScript, scriptPath } from "../script/load.js";
+import { Templates, templatesDir } from "../script/templates.js";
 import { grid } from "../author/prepare.js";
 import { READABLE, typecheckScript } from "../author/tools.js";
 import { formatHole, type Hole } from "./holes.js";
+import { readCases, type Case } from "./cases.js";
 import { fixPrompt } from "./prompts.js";
 
 export interface TrainCtx {
@@ -101,8 +103,8 @@ export async function baseline(ctx: TrainCtx): Promise<Baseline> {
   return { dry: d, badTemplates: bad };
 }
 
-/** 程序验收：类型、加载、dry 不退步、scan 不漏认错认变多 */
-async function checkFix(ctx: TrainCtx, base: Baseline): Promise<CheckResult> {
+/** 程序验收：类型、加载、dry 不退步、scan 不漏认错认变多、用例通过/不退步 */
+async function checkFix(ctx: TrainCtx, base: Baseline, cases: Case[], required: Set<string>, before: Map<string, boolean>): Promise<CheckResult> {
   const file = scriptPath(goalScriptDir(ctx.app, ctx.goal));
   try {
     await access(file);
@@ -150,7 +152,48 @@ async function checkFix(ctx: TrainCtx, base: Baseline): Promise<CheckResult> {
     }
   }
 
+  let caseOk = true;
+  for (const c of cases) {
+    if (!(required.has(c.id) || before.get(c.id))) continue;
+    try {
+      const r = await checkCase(ctx.app, ctx.goal, c, { fresh: true });
+      if (!r.ok) {
+        caseOk = false;
+        lines.push(`用例 ${c.id} 没通过：${r.detail}`);
+      } else if (required.has(c.id)) {
+        lines.push(`这个洞的用例 ${c.id} 通过：${r.detail}`);
+      }
+    } catch (err) {
+      caseOk = false;
+      lines.push(`用例 ${c.id} 检查出错：${(err as Error).message}`);
+    }
+  }
+  ok = ok && caseOk;
+
   return { ok, report: lines.join("\n") };
+}
+
+/** 清掉没有任何脚本、plan 用到的模板（模板是所有目标共用的，脚本里出现名字才算用到） */
+async function removeUnusedTemplates(app: string): Promise<string[]> {
+  const root = autoScriptDir(app);
+  const texts: string[] = [];
+  for (const d of await readdir(root, { withFileTypes: true }).catch(() => [] as { isDirectory(): boolean; name: string }[])) {
+    if (!d.isDirectory()) continue;
+    for (const f of ["script.ts", "plan.json"]) {
+      const s = await readFile(join(root, d.name, f), "utf8").catch(() => null);
+      if (s) texts.push(s);
+    }
+  }
+  const all = texts.join("\n");
+  const removed: string[] = [];
+  for (const t of await listTemplates(app)) {
+    const used = [`"${t.name}"`, `'${t.name}'`, `\`${t.name}\``].some((q) => all.includes(q));
+    if (!used) {
+      await removeTemplate(app, t.name);
+      removed.push(t.name);
+    }
+  }
+  return removed;
 }
 
 // ───────────────────────────── 快照 / 还原 ─────────────────────────────
@@ -353,6 +396,103 @@ function fixTools(ctx: TrainCtx): AgentTool[] {
   return [view(ctx), listTemplatesTool(ctx), cropTool(ctx), setTemplateTool(ctx), findTool(ctx), readFileTool(ctx), writeScript(ctx), dryTool(ctx), scanTool(ctx), addHint(ctx)];
 }
 
+// ───────────── 给模型的上下文：这一帧的模板差、规则判断、前后帧 ─────────────
+
+const pct = (d: unknown) => (typeof d === "number" ? `${(d * 100).toFixed(1)}%` : "?");
+
+interface TemplateDiff {
+  name: string;
+  diff: number;
+  threshold: number;
+  matched: boolean;
+}
+
+/** 这一帧上每个模板最接近的一处（不受阈值限制），以及阈值内认没认出 */
+async function probeTemplates(ctx: TrainCtx, png: string): Promise<TemplateDiff[]> {
+  const t = await Templates.load(templatesDir(autoScriptDir(ctx.app)));
+  const img = await t.image(await sharp(await readFile(png)).png().toBuffer());
+  try {
+    return t.names.map((name) => {
+      const best = t.search(img, name, { threshold: Infinity })[0];
+      const threshold = t.def(name).threshold;
+      return { name, diff: best?.diff ?? Infinity, threshold, matched: !!best && best.diff <= threshold };
+    });
+  } finally {
+    img.delete();
+  }
+}
+
+async function frameJson(png: string): Promise<Record<string, any> | null> {
+  try {
+    return JSON.parse(await readFile(png.replace(/\.png$/, ".json"), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+interface RuleLike {
+  name: string;
+  see?: string | string[] | ((v: unknown) => unknown);
+  when?: unknown;
+}
+
+/** 按这一帧的模板差，逐条说规则为什么没成立；when 依赖脚本状态，只能标出来 */
+async function ruleProbe(ctx: TrainCtx, goalStep: string, diffs: TemplateDiff[], fired?: string): Promise<string> {
+  const scripts = await loadScript(goalScriptDir(ctx.app, ctx.goal), ctx.goal, { fresh: true }).catch(() => null);
+  const fn = scripts?.get(goalStep) ?? [...(scripts?.values() ?? [])][0];
+  const rules = (fn as unknown as { rules?: RuleLike[] } | undefined)?.rules;
+  if (!rules?.length) return "（这一步不是规则表脚本，不逐条检查）";
+  const map = new Map(diffs.map((d) => [d.name, d]));
+  return rules
+    .map((r, i) => {
+      const when = r.when ? "；有 when 状态条件（录像里没有当时的脚本状态，无法还原是否满足）" : "";
+      if (!r.see) return `${i + 1}. ${r.name}：没有 see，只看 when${when}`;
+      if (typeof r.see === "function") return `${i + 1}. ${r.name}：自定义 see（脚本代码，无法从录像还原）${when}`;
+      const names = Array.isArray(r.see) ? r.see : [r.see];
+      const parts = names.map((n) => {
+        const d = map.get(n);
+        return d
+          ? `${n} 差 ${Number.isFinite(d.diff) ? d.diff.toFixed(1) : "没找到"}（阈值 ${d.threshold}，${d.matched ? "认出" : "没认出"}）`
+          : `${n}（没有这个模板）`;
+      });
+      const hit = names.some((n) => map.get(n)?.matched);
+      const mark = fired === r.name ? " ← 这一帧就是它点的" : hit ? "（模板能认出，但没被选中）" : "";
+      return `${i + 1}. ${r.name}：${parts.join("；")}${when}${mark}`;
+    })
+    .join("\n");
+}
+
+/** 一帧的诊断：谁做的、模板差、规则为什么没接住 */
+export async function frameContext(ctx: TrainCtx, f: Hole["frames"][number], fired?: string): Promise<string> {
+  const j = await frameJson(f.png);
+  const diffs = await probeTemplates(ctx, f.png).catch(() => [] as TemplateDiff[]);
+  const a = j?.decision?.step?.action;
+  const actual =
+    j?.auto === "script"
+      ? `脚本按规则「${j.script?.rule ?? j.script?.label ?? "?"}」点了 ${j.record?.action ?? j.action?.type ?? "一下"}，画面变化 ${pct(j.diff)}；${j.result ?? ""}`
+      : a
+        ? `AI ${a.type}「${a.target ?? ""}」${typeof a.x === "number" ? `（${a.x}, ${a.y}）` : ""}${a.reason ? `，理由：${a.reason}` : ""}；画面变化 ${pct(j.diff)}；${j.result ?? ""}`
+        : "（没有这一帧的记录）";
+  const templateLines =
+    diffs.map((d) => `- ${d.name}: 差 ${Number.isFinite(d.diff) ? d.diff.toFixed(1) : "没找到"}（阈值 ${d.threshold}，${d.matched ? "认出" : "没认出"}）`).join("\n") || "-（没有模板）";
+  return [
+    `### 帧 ${f.ref}（${j?.auto === "script" ? "脚本" : a ? "交给 AI" : "?"}）`,
+    `发生了什么：${actual}`,
+    `模板差（这一帧）：`,
+    templateLines,
+    `规则为什么没接住：`,
+    await ruleProbe(ctx, j?.goalStep ?? ctx.goal, diffs, fired),
+  ].join("\n");
+}
+
+/** 同一局的上一帧 / 下一帧（不存在返回 null） */
+async function neighbor(png: string, delta: number): Promise<string | null> {
+  const n = Number(basename(png, ".png")) + delta;
+  if (!Number.isFinite(n) || n < 0) return null;
+  const p = join(dirname(png), `${String(n).padStart(4, "0")}.png`);
+  return (await exists(p)) ? p : null;
+}
+
 // ───────────────────────────── 修一条漏洞 ─────────────────────────────
 
 export interface FixOptions {
@@ -372,6 +512,8 @@ export interface FixOutcome {
   check: CheckResult;
   /** 验收没通过，修改已经还原 */
   restored: boolean;
+  /** 脚本/模板/hints 真的改了（没改动的不算修好） */
+  changed: boolean;
 }
 
 export async function fixHole(o: FixOptions): Promise<FixOutcome> {
@@ -383,19 +525,55 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
     const planMd = await readFile(join(goalScriptDir(ctx.app, ctx.goal), "plan.md"), "utf8").catch(() => null);
     const before = await listTemplates(ctx.app);
     const templates = before.map((t) => t.name);
+    const templatesBefore = JSON.stringify(before);
+    const hintsBefore = await readFile(gameHintsPath(ctx.app), "utf8").catch(() => "");
+
+    // 用例：这个洞的用例必须通过；修改前通过的用例不能退步。
+    // 修改前先跑一遍，知道哪些本来就过（这个洞的用例通常是不过的）。
+    const cases = await readCases(ctx.app, ctx.goal).catch(() => [] as Case[]);
+    const required = new Set(cases.filter((c) => hole.frames.some((f) => f.ref === c.source) || (hole.rule && c.rule === hole.rule)).map((c) => c.id));
+    const caseBefore = new Map<string, boolean>();
+    for (const c of cases) {
+      try {
+        caseBefore.set(c.id, (await checkCase(ctx.app, ctx.goal, c, { fresh: true })).ok);
+      } catch {
+        caseBefore.set(c.id, false);
+      }
+    }
+
+    const diagnostics: string[] = [];
+    for (const f of hole.frames) {
+      const fired = /按规则「(.+?)」/.exec(f.why ?? "")?.[1];
+      diagnostics.push(await frameContext(ctx, f, fired));
+    }
 
     const prompt: BetaContentBlockParam[] = [
       text(
         `这一轮跑出来的漏洞：\n\n${formatHole(hole, 0)}\n\n` +
+          `## 帧的脚本判断\n\n${diagnostics.join("\n\n") || "（这一条没有帧）"}\n\n` +
           `## 现在的脚本 autoscripts/${ctx.app}/${ctx.goal}/script.ts\n\`\`\`ts\n${script}\n\`\`\`\n` +
           (planMd ? `\n## plan.md\n${planMd}\n` : "") +
           `\n## 已有的模板\nautoscripts/${ctx.app}/templates/：${templates.join("、") || "（没有）"}\n\n` +
-          `请修这一条漏洞。需要看别的帧用 view（写法「局目录名/NNNN」）。`,
+          `请修这一条漏洞。需要看别的帧用 view（写法「局目录名/NNNN」，也可以看 plan 里的演示帧）。`,
       ),
     ];
-    for (const f of hole.frames) {
-      prompt.push(text(`帧 ${f.ref}${f.ai ? `\nAI 当时的动作：${f.ai}` : ""}`));
-      prompt.push(await jpegImage(f.mark ?? f.png));
+    const primary = hole.frames[0];
+    if (primary) {
+      const [runName, frameName] = primary.ref.split("/");
+      const n = Number(frameName);
+      const pad = (x: number) => String(x).padStart(4, "0");
+      const prev = await neighbor(primary.png, -1);
+      const next = await neighbor(primary.png, 1);
+      if (prev) {
+        prompt.push(text(`前一帧 ${runName}/${pad(n - 1)}（上一个动作前）`));
+        prompt.push(await jpegImage(prev));
+      }
+      prompt.push(text(`这一帧 ${primary.ref}（AI/脚本动手那一刻）${primary.ai ? `\nAI 当时的动作：${primary.ai}` : ""}`));
+      prompt.push(await jpegImage(primary.mark ?? primary.png));
+      if (next) {
+        prompt.push(text(`动手后一帧 ${runName}/${pad(n + 1)}（下一步动作前）`));
+        prompt.push(await jpegImage(next));
+      }
     }
 
     const result = await runAgent({
@@ -406,21 +584,28 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
       maxTurns: o.maxTurns,
       maxCostUsd: o.maxCostUsd,
       transcript: o.transcript,
-      check: () => checkFix(ctx, base),
+      check: () => checkFix(ctx, base, cases, required, caseBefore),
       maxChecks: 2,
       log: o.log,
     });
 
     // 到了轮数/花费上限时模型没机会说"做完了"，程序自己再验一次
-    const check = result.check ?? (await checkFix(ctx, base));
+    const check = result.check ?? (await checkFix(ctx, base, cases, required, caseBefore));
     const restored = !check.ok;
     if (restored) await restore(ctx.app, snap);
     else {
       // 模型为了看画面顺手截的 tmp-* 模板不留在共用模板里（修改前就有的不动）
       const old = new Set(before.map((t) => t.name));
       for (const t of await listTemplates(ctx.app)) if (!old.has(t.name) && /^tmp[-_]/i.test(t.name)) await removeTemplate(ctx.app, t.name);
+      // 没有任何脚本、plan 用到的模板也清掉（用例是图片，不受影响）
+      const removed = await removeUnusedTemplates(ctx.app).catch(() => [] as string[]);
+      if (removed.length) (o.log ?? console.log)(`【模板】清掉没用到的：${removed.join("、")}`);
     }
-    return { result, check, restored };
+    const scriptAfter = await readFile(scriptPath(goalScriptDir(ctx.app, ctx.goal)), "utf8").catch(() => "");
+    const templatesAfter = JSON.stringify(await listTemplates(ctx.app));
+    const hintsAfter = await readFile(gameHintsPath(ctx.app), "utf8").catch(() => "");
+    const changed = !restored && (scriptAfter !== script || templatesAfter !== templatesBefore || hintsAfter !== hintsBefore);
+    return { result, check, restored, changed };
   } catch (err) {
     // 模型调用失败、进程出错：改了什么都不留
     await restore(ctx.app, snap);

@@ -135,7 +135,7 @@ ${await gameContext(config)}
 }
 
 /** Game 的 API（脚本能用的），给第 3 段 */
-const GAME_API = `脚本只拿到一个 g（Game），通过它看画面和操作，拿不到网页、不能读写文件：
+export const GAME_API = `脚本只拿到一个 g（Game），通过它看画面和操作，拿不到网页、不能读写文件：
 - g.look(): Promise<View>  等画面稳定后看一眼（规则表每一圈自动调用）
 - g.peek(): Promise<View>  立即看一眼（不等稳定）
 - v.find(name) / v.has(name) / v.which(...names) / v.findAll(name)  在这一眼上找模板；命中 Hit { name, x, y, w, h, cx, cy, diff }（cx/cy 是要点的位置）
