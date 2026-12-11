@@ -36,9 +36,9 @@ export const newGameDir = (appId: string, ts: string) => join(RUNS_DIR, appId, "
 
 /** 一款游戏的自动脚本：templates/、guides/ 所有目标共用 */
 export const autoScriptDir = (appId: string) => join(AUTOSCRIPTS_DIR, appId);
-/** 一个目标自己的：script.ts、verify.json */
+/** 一个目标自己的：plan.md、plan.json、script.ts、verify.json */
 export const goalScriptDir = (appId: string, goalId: string) => join(AUTOSCRIPTS_DIR, appId, goalId);
 
-/** demos：人类演示；train：训练；play：跑局（npm run g -- play）；sessions：play --publish 和以前单独跑的局；regress：以前的线上回归 */
-export type RunKind = "demos" | "train" | "play" | "sessions" | "regress";
+/** demos：人类演示；author：写脚本的会话记录；train：训练；play：跑局（npm run g -- play）；sessions：play --publish 和以前单独跑的局；regress：以前的线上回归 */
+export type RunKind = "demos" | "author" | "train" | "play" | "sessions" | "regress";
 export const runsDir = (appId: string, goalId: string, kind: RunKind) => join(RUNS_DIR, appId, goalId, kind);

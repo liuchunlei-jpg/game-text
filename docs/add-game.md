@@ -15,7 +15,7 @@
 |---|---|---|---|
 | 1. 新游戏配置 | `new <app>` | 程序 + AI（联网） | 游戏、目标、提示 |
 | 2. 演示 | `demo <app> <goal>` | 人 | 人类演示 |
-| 3. 写脚本 | `author <app> <goal>`（还没实现） | 现在：在 Claude Code 里让 Claude 写 | 自动脚本 |
+| 3. 写脚本 | `author <app> <goal>`（刚写好，还没真跑过） | 模型写，程序验收；也可以在 Claude Code 里手工写 | 自动脚本 |
 | 4. 训练 | `train <app> <goal>`（还没实现） | 现在：`play` 跑几局，在 Claude Code 里让 Claude 改 | — |
 | 5. 跑局 | `play <app> <goal>` | 程序，人看 | 验证（`--publish`）、在跑（上线后） |
 
@@ -84,7 +84,12 @@ npm run g -- demo foo levelup
 
 ## 3. 写脚本
 
-`author` 命令还没实现（见 [auto-onboarding.md](auto-onboarding.md)），现在在 Claude Code 里让 Claude 照着演示写。产出都在 `autoscripts/foo/`：
+```bash
+npm run g -- author foo levelup        # 模型照最新的演示写：读局 → 截模板 → 写规则，每段程序验收
+```
+
+需要 `ANTHROPIC_API_KEY`（或 `LLM_BACKEND=deepseek` + `DEEPSEEK_API_KEY`），每段默认上限 $5。没完成时产出留在 `autoscripts/foo/`，人看过（比如改了 plan.md、plan.json）后 `--from templates` 或 `--from rules` 接着做。
+命令和实现见 [README.md](../README.md) 和 [auto-onboarding.md](auto-onboarding.md)。下面是手工写（在 Claude Code 里让 Claude 写）的做法，author 做的是同样的事。产出都在 `autoscripts/foo/`：
 
 - `templates/`：画面模板，所有目标共用。从录像截图里截下的一小块（按钮、对话的 ∨、弹窗标题……）；`templates.json` 记阈值、搜索范围、点击位置、来源
 - `levelup/script.ts`：规则表。每看一眼画面，从上往下找第一条对得上的规则做，都对不上就等一会儿，再交给 AI

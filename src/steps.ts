@@ -60,11 +60,11 @@ export const STEPS: Step[] = [
   {
     doc: 3,
     name: "写脚本",
-    command: { name: "author", usage: "<app> <goal>", run: null },
+    command: { name: "author", usage: "<app> <goal> [--demo 局] [--from|--to plan|templates|rules] [--force] [--max-cost 5]", run: ["src/author/author.ts"] },
     note:
-      "待实现：读演示 → plan.md → 截画面模板 → 写规则表 script.ts，空跑对得上演示为止。" +
-      "现在在 Claude Code 里让 Claude 做，工具见 npm run g -- template",
-    columns: [{ key: "script", name: "自动脚本", who: "mix", src: "autoscripts/<app>/<goal>/script.ts + autoscripts/<app>/templates/" }],
+      "模型照演示写：读局 plan.md / plan.json → 截画面模板 → 写规则表 script.ts，每段由程序验收（空跑对上率 ≥ 90%）。" +
+      "调用 Messages API（LLM_BACKEND=anthropic|deepseek）。也可以在 Claude Code 里手工做，工具见 npm run g -- template",
+    columns: [{ key: "script", name: "自动脚本", who: "mix", src: "autoscripts/<app>/<goal>/plan.json + script.ts + autoscripts/<app>/templates/" }],
   },
   {
     doc: 4,

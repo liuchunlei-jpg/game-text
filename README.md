@@ -84,7 +84,7 @@ npm run admin        # 打开 http://127.0.0.1:4123
 npm run g                                   # 列出所有步骤、命令和每一步产出的列
 npm run g -- new foo                        # 1. 新游戏配置：打开游戏、联网查资料，生成初版 games/foo.yaml 和 hints.md
 npm run g -- demo foo levelup               # 2. 演示：在录制页上玩一局，录下来
-                                            # 3. 写脚本 author：还没实现，现在在 Claude Code 里让 Claude 照演示写（见下面「自动脚本」）
+npm run g -- author foo levelup             # 3. 写脚本：模型照演示写 plan → 模板 → 规则表，每段程序验收（见下面「author」；还没真跑过）
                                             # 4. 训练 train：还没实现，现在 play 几局、让 Claude 修脚本
 npm run g -- play foo levelup               # 5. 跑一局，人看着验证；上线后反复跑就是线上回归
 npm run g -- play foo levelup --runs 3 --publish   # 上线验证：结果写进 autoscripts/foo/levelup/verify.json
@@ -180,14 +180,21 @@ npm run g -- check                          # 检查所有游戏的配置
 参数：`--max-steps`、`--max-cost`、`--no-guides` 传给每一局。按 Ctrl+C 当前这一局照常收尾，不再跑后面的局，照常写报告。
 只重新生成报告、不跑局：`npx tsx src/train/verify.ts --report <目录>`。
 
-### 还没实现：author、train
+### npm run g -- author：写脚本
 
-见 [docs/auto-onboarding.md](docs/auto-onboarding.md)。简单说：
+模型照一局演示写出初版自动脚本，分三段，每段一次新的对话、由程序验收（详见 [docs/auto-onboarding.md](docs/auto-onboarding.md)）：
 
-- `author`：读演示 → 截模板（`template scan` 校验）→ 写规则（`template dry` 和人的点击对得上），每段一次新的模型调用，段之间靠文件交接
-- `train`：程序跑局，找出交给了 AI 的帧和点错的规则，模型只修那几条规则，练到连续几局都不用 AI
+1. 读局 → `plan.md`、`plan.json`：每个有动作的帧都归到画面或"人多做的"
+2. 截模板 → `templates/`：`scan --expect` 没有漏认、错认
+3. 写规则 → `script.ts`：类型检查通过，`dry` 对上率 ≥ 90%（`--pass`）
 
-现在这两步都在 Claude Code 里手工做。
+调用 Messages API（`src/llm/`），不用 `claude -p`：环境变量 `LLM_BACKEND=anthropic`（默认，`ANTHROPIC_API_KEY`，模型 `claude-opus-5-5`）或 `deepseek`（`DEEPSEEK_API_KEY`，`deepseek-flash`），
+`LLM_MODEL`、`LLM_EFFORT` 可改。参数：`--demo <局>`（默认最新的演示）、`--from` / `--to plan|templates|rules`、`--force`（覆盖已有的 plan / script）、
+`--max-cost 5`、`--max-turns 60`（每段）。会话记录和花费在 `runs/<appId>/<goalId>/author/<时间>/`。写完看 `git diff autoscripts/`，再 `play` 真跑。
+
+### 还没实现：train
+
+程序跑局，找出交给了 AI 的帧和点错的规则，模型只修那几条规则，练到连续几局都不用 AI（见 [docs/auto-onboarding.md](docs/auto-onboarding.md)）。现在用 `play` 跑、在 Claude Code 里改。
 
 ## 其他
 
@@ -219,6 +226,7 @@ runs/<appId>/          原始局（截图大，不提交）
   new/<时间>/          新游戏配置的过程记录（截图、查到的资料）
   <goalId>/
     demos/             人类演示（npm run g -- demo 录的），程序从不删除；author/ 下是 template prepare / grid 整理出的材料
+    author/<时间>/     一次 author：每段的对话记录、summary.json（花费、验收结果）
     play/<时间>/       一次 play：每一局、summary.json、report.html
     sessions/          上线验证 <时间>-verify/，以及以前单独跑的局
     train/、regress/   以前的训练、线上回归（旧流程留下的，只读）
@@ -251,7 +259,14 @@ src/
   script/load.ts       读自动脚本
   script/check.ts      空跑比对（dry）、按 plan.json 检查模板（scanExpect）
   script/tool.ts       写脚本的工具（template 命令）：截、标定、找、空跑、整理录像、网格图
+  author/author.ts     author 命令：按段调用模型、验收、会话记录
+  author/prompts.ts    三段的提示词
+  author/tools.ts      给模型的工具（看图、截模板、写 plan / script、空跑……）
+  author/checks.ts     每段的验收
   author/prepare.ts    整理录像给模型读：时间线、缩略图拼图、网格图
+  llm/client.ts        调用模型的客户端：Anthropic API 或 DeepSeek 的 Anthropic 兼容接口
+  llm/loop.ts          工具循环（流式、校验工具输入、验收不过接着改、轮数和花费上限）
+  script/edit.ts       改画面模板：截、改参数、删、找
   train/verify.ts      play：跑 N 局，汇总成报告；--publish 写 verify.json
   admin/               管理页面（server.ts 服务、status.ts 状态扫描、page.html 页面）
   report.ts            每局的 HTML 回放

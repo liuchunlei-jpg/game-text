@@ -20,14 +20,14 @@
  *   npm run g -- template grid <截图.png>... [--every 100]
  *       截图加坐标网格，存到截图所在目录的 author/grid-NNNN.png：读坐标、框模板用
  */
-import { mkdir, writeFile } from "node:fs/promises";
-import { basename, join, relative, resolve } from "node:path";
+import { basename, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import sharp from "sharp";
 import { grid, prepare } from "../author/prepare.js";
 import { autoScriptDir, ROOT_DIR } from "../paths.js";
 import { dry, formatDry, formatScanExpect, readPlan, runFrames, scanExpect } from "./check.js";
-import { readTemplatesFile, Templates, templatesDir, type TemplateDef, type TemplatesFile } from "./templates.js";
+import { cropTemplate, findText, type TemplateParams } from "./edit.js";
+import { Templates, templatesDir } from "./templates.js";
 
 const nums = (s: string | undefined, n: number, what: string): number[] | undefined => {
   if (s === undefined) return undefined;
@@ -40,27 +40,14 @@ async function crop(args: string[], opts: Record<string, string | undefined>) {
   const [app, name, png, ...box] = args;
   const [x, y, w, h] = box.map(Number);
   if (!app || !name || !png || [x, y, w, h].some((v) => !Number.isFinite(v))) throw new Error("用法：template crop <app> <name> <截图.png> <x> <y> <w> <h>");
-  const dir = templatesDir(autoScriptDir(app));
-  await mkdir(dir, { recursive: true });
-  const meta = await sharp(png).metadata();
-  const file: TemplatesFile = (await readTemplatesFile(dir)) ?? { screenWidth: meta.width ?? 750, templates: [] };
-  if (meta.width !== file.screenWidth) throw new Error(`截图宽 ${meta.width}，模板按 ${file.screenWidth} 存，先缩放截图`);
-  await sharp(png).extract({ left: x, top: y, width: w, height: h }).png().toFile(join(dir, `${name}.png`));
-  const old = file.templates.find((t) => t.name === name);
-  const region = nums(opts.region, 4, "region") as TemplateDef["region"];
   const click = nums(opts.click, 2, "click");
-  const def: TemplateDef = {
-    name,
-    file: `${name}.png`,
-    threshold: opts.threshold !== undefined ? Number(opts.threshold) : (old?.threshold ?? 20),
-    ...(region ? { region } : old?.region ? { region: old.region } : {}),
-    ...(click ? { click: { x: click[0], y: click[1] } } : old?.click ? { click: old.click } : {}),
-    ...(opts.note ? { note: opts.note } : old?.note ? { note: old.note } : {}),
-    source: { png: relative(ROOT_DIR, resolve(png)), box: [x, y, w, h] },
-  };
-  file.templates = [...file.templates.filter((t) => t.name !== name), def];
-  await writeFile(join(dir, "templates.json"), JSON.stringify(file, null, 1));
-  console.log(`已写入 ${relative(ROOT_DIR, join(dir, def.file))}（${w}×${h}，阈值 ${def.threshold}）`);
+  const { def } = await cropTemplate(app, name, png, [x, y, w, h], {
+    threshold: opts.threshold !== undefined ? Number(opts.threshold) : undefined,
+    region: nums(opts.region, 4, "region") as TemplateParams["region"],
+    click: click ? { x: click[0], y: click[1] } : undefined,
+    note: opts.note,
+  });
+  console.log(`已写入 autoscripts/${app}/templates/${def.file}（${w}×${h}，阈值 ${def.threshold}）`);
 }
 
 async function scan(args: string[], opts: Record<string, string | undefined>) {
@@ -113,13 +100,7 @@ async function scan(args: string[], opts: Record<string, string | undefined>) {
 async function find(args: string[], opts: Record<string, string | undefined>) {
   const [app, png] = args;
   if (!app || !png) throw new Error("用法：template find <app> <截图.png>");
-  const t = await Templates.load(templatesDir(autoScriptDir(app)));
-  const img = await t.image(await sharp(png).png().toBuffer());
-  for (const n of opts.names ? opts.names.split(",") : t.names) {
-    const hits = t.search(img, n, { all: true });
-    console.log(`${n}：${hits.length ? hits.map((h) => `(${h.cx},${h.cy}) 差 ${h.diff}`).join("  ") : "没有"}`);
-  }
-  img.delete();
+  console.log(await findText(app, png, opts.names?.split(",")));
 }
 
 async function dryCmd(args: string[], opts: Record<string, string | boolean | undefined>) {

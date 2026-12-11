@@ -5,6 +5,7 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import sharp from "sharp";
+import { z } from "zod";
 import type { Action } from "../browser.js";
 import { loadConfig } from "../config.js";
 import type { Frame } from "../frames.js";
@@ -163,12 +164,12 @@ export async function dry(
   app: string,
   goal: string,
   dirs: string[],
-  opts: { step?: string; tolerance?: number; plan?: string | null; log?: (line: string) => void } = {},
+  opts: { step?: string; tolerance?: number; plan?: string | null; log?: (line: string) => void; fresh?: boolean } = {},
 ): Promise<DryResult> {
   const tol = opts.tolerance ?? DEFAULT_TOLERANCE;
   const config = await loadConfig(app, goal);
   const scale = config.browser.scale;
-  const scripts = await loadScript(goalScriptDir(app, goal), goal);
+  const scripts = await loadScript(goalScriptDir(app, goal), goal, { fresh: opts.fresh });
   const all = await runFrames(dirs);
   const templates = await Templates.load(templatesDir(autoScriptDir(app)));
   const guides = await Guides.load(join(autoScriptDir(app), "guides"));
@@ -335,38 +336,85 @@ export function formatDry(r: DryResult): string {
 
 // ───────────── plan.json ─────────────
 
-/** author 第 1 段"读局"的产出（给程序用的部分；给人看的在 plan.md） */
-export interface Plan {
-  /** 依据的局（相对仓库根） */
-  demos: string[];
-  screens: PlanScreen[];
-  /** 录像里人多做的操作（探索、误点、可做可不做），脚本不用跟：dry 不计入对上率 */
-  optional?: { frames: (number | string)[]; why: string }[];
-}
+const Box = z.tuple([z.number(), z.number(), z.number(), z.number()]);
+const FrameRef = z.union([z.number().int().positive(), z.string()]);
 
-export interface PlanScreen {
-  /** 画面名 */
-  name: string;
-  /** 属于这个画面的帧：数字是 demos[0] 的帧号；"<局目录名>/NNNN" 指别的局 */
-  frames: (number | string)[];
-  /** 这个画面的每一帧都看得到的模板（应该认出）；别的画面的帧上不应该认出 */
-  templates?: string[];
-  /** 这个画面有时看得到、有时看不到的模板：认没认出都不算错 */
-  maybe?: string[];
-  /** 点这些区域（截图像素 [x, y, w, h]）里任何位置都算做对了，比如"三张技能卡点哪张都行"；不写就和录像里实际点的位置比 */
-  tapAreas?: [number, number, number, number][];
-  /** 这个画面不用点、等着就行：dry 时脚本没点也算对上 */
-  wait?: boolean;
-  /** 给人看：怎么认、做什么 */
-  what?: string;
-  do?: string;
-}
+export const PlanScreenSchema = z
+  .object({
+    name: z.string().min(1).describe("画面名"),
+    frames: z.array(FrameRef).min(1).describe('属于这个画面的帧：数字是 demos[0] 的帧号；"<局目录名>/NNNN" 指别的局'),
+    templates: z.array(z.string()).optional().describe("这个画面的每一帧都看得到的模板（应该认出）；别的画面的帧上不应该认出"),
+    maybe: z.array(z.string()).optional().describe("这个画面有时看得到、有时看不到的模板：认没认出都不算错"),
+    what: z.string().optional().describe("怎么认出这个画面（给人看）"),
+    do: z.string().optional().describe("在这个画面上做什么（给人看）"),
+    tapAreas: z
+      .array(Box)
+      .optional()
+      .describe('点这些区域（截图像素 [x, y, w, h]）里任何位置都算做对了，比如"三张技能卡点哪张都行"；不写就和录像里实际点的位置比'),
+    wait: z.boolean().optional().describe("这个画面不用点、等着就行：dry 时脚本没点也算对上"),
+  })
+  .strict();
+
+/** author 第 1 段"读局"的产出（给程序用的部分；给人看的在 plan.md） */
+export const PlanSchema = z
+  .object({
+    demos: z.array(z.string()).min(1).describe("依据的局（相对仓库根）"),
+    screens: z.array(PlanScreenSchema).min(1),
+    optional: z
+      .array(z.object({ frames: z.array(FrameRef).min(1), why: z.string() }).strict())
+      .optional()
+      .describe("录像里人多做的操作（探索、误点、可做可不做），脚本不用跟：dry 不计入对上率"),
+  })
+  .strict();
+
+export type Plan = z.infer<typeof PlanSchema>;
+export type PlanScreen = z.infer<typeof PlanScreenSchema>;
 
 export async function readPlan(path: string): Promise<Plan> {
-  const plan = JSON.parse(await readFile(path, "utf8")) as Plan;
-  if (!Array.isArray(plan.demos) || !plan.demos.length) throw new Error(`${path}：demos 要列出依据的局`);
-  if (!Array.isArray(plan.screens)) throw new Error(`${path}：缺 screens`);
-  return plan;
+  const r = PlanSchema.safeParse(JSON.parse(await readFile(path, "utf8")));
+  if (!r.success) throw new Error(`${path} 格式不对：${z.prettifyError(r.error)}`);
+  return r.data;
+}
+
+export interface Coverage {
+  /** 录像里有动作、却没归到任何画面（也不在 optional 里）的帧 */
+  unlabeled: string[];
+  /** 归到了好几个画面的帧 */
+  duplicated: string[];
+  /** plan 里写了、录像里没有的帧 */
+  missingFrames: string[];
+}
+
+/** plan 有没有把录像里每个有动作的帧都归好（不看模板） */
+export async function planCoverage(plan: Plan): Promise<Coverage & { frames: RunFrame[]; screenOf: Map<string, PlanScreen[]>; optionalIds: Set<string> }> {
+  const frames = await runFrames(plan.demos.map((d) => resolve(ROOT_DIR, d)));
+  const byId = new Set(frames.map((f) => f.id));
+  const screenOf = new Map<string, PlanScreen[]>();
+  const missingFrames: string[] = [];
+  for (const s of plan.screens)
+    for (const f of s.frames) {
+      const id = frameId(plan, f);
+      if (!byId.has(id)) missingFrames.push(id);
+      screenOf.set(id, [...(screenOf.get(id) ?? []), s]);
+    }
+  const optionalIds = new Set((plan.optional ?? []).flatMap((o) => o.frames.map((f) => frameId(plan, f))));
+  for (const id of optionalIds) if (!byId.has(id)) missingFrames.push(id);
+  return {
+    frames,
+    screenOf,
+    optionalIds,
+    unlabeled: frames.filter((f) => f.action && !screenOf.has(f.id) && !optionalIds.has(f.id)).map((f) => f.id),
+    duplicated: [...screenOf].filter(([, s]) => s.length > 1).map(([id, s]) => `${id}（${s.map((x) => x.name).join("、")}）`),
+    missingFrames,
+  };
+}
+
+export function formatCoverage(c: Coverage): string {
+  const lines: string[] = [];
+  if (c.unlabeled.length) lines.push(`有动作、没归到画面（也不在 optional 里）的帧：${c.unlabeled.join(" ")}`);
+  if (c.duplicated.length) lines.push(`归到了好几个画面的帧：${c.duplicated.join(" ")}`);
+  if (c.missingFrames.length) lines.push(`plan 里写了、录像里没有的帧：${c.missingFrames.join(" ")}`);
+  return lines.join("\n");
 }
 
 const frameId = (plan: Plan, f: number | string): string =>
@@ -402,17 +450,7 @@ export interface ScanExpectResult {
 /** 按 plan.json 检查模板：每个模板应该在哪些帧认出、哪些帧认不出 */
 export async function scanExpect(app: string, plan: Plan, names?: string[]): Promise<ScanExpectResult> {
   const t = await Templates.load(templatesDir(autoScriptDir(app)));
-  const frames = await runFrames(plan.demos.map((d) => resolve(ROOT_DIR, d)));
-  const byId = new Map(frames.map((f) => [f.id, f]));
-  const screenOf = new Map<string, PlanScreen[]>();
-  const missingFrames: string[] = [];
-  for (const s of plan.screens)
-    for (const f of s.frames) {
-      const id = frameId(plan, f);
-      if (!byId.has(id)) missingFrames.push(id);
-      screenOf.set(id, [...(screenOf.get(id) ?? []), s]);
-    }
-  const optionalIds = new Set((plan.optional ?? []).flatMap((o) => o.frames.map((f) => frameId(plan, f))));
+  const { frames, screenOf, unlabeled, duplicated, missingFrames } = await planCoverage(plan);
   const known = new Set(t.names);
   const used = new Set(plan.screens.flatMap((s) => [...(s.templates ?? []), ...(s.maybe ?? [])]));
   const unknownTemplates = [...used].filter((n) => !known.has(n));
@@ -443,8 +481,8 @@ export async function scanExpect(app: string, plan: Plan, names?: string[]): Pro
   return {
     templates: [...res.values()],
     unknownTemplates,
-    unlabeled: frames.filter((f) => f.action && !screenOf.has(f.id) && !optionalIds.has(f.id)).map((f) => f.id),
-    duplicated: [...screenOf].filter(([, s]) => s.length > 1).map(([id, s]) => `${id}（${s.map((x) => x.name).join("、")}）`),
+    unlabeled,
+    duplicated,
     missingFrames,
     maybeOnly: [...new Set(plan.screens.flatMap((s) => s.maybe ?? []))].filter((n) => !plan.screens.some((s) => s.templates?.includes(n))),
   };
@@ -471,9 +509,8 @@ export function formatScanExpect(r: ScanExpectResult): string {
     if (c.wrong.length) lines.push(`    错认 ${c.wrong.length}：${fmt(c.wrong)}`);
   }
   if (r.unknownTemplates.length) lines.push(`plan 里写了、还没截的模板：${r.unknownTemplates.join("、")}`);
-  if (r.unlabeled.length) lines.push(`有动作、没归到画面的帧：${r.unlabeled.join(" ")}`);
-  if (r.duplicated.length) lines.push(`归到了好几个画面的帧：${r.duplicated.join(" ")}`);
-  if (r.missingFrames.length) lines.push(`plan 里写了、录像里没有的帧：${r.missingFrames.join(" ")}`);
+  const cov = formatCoverage(r);
+  if (cov) lines.push(cov);
   lines.push(bad ? `${bad} 个模板有漏认或错认` : "模板都认得对");
   return lines.join("\n");
 }

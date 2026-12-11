@@ -116,6 +116,21 @@ new → demo / AI 探路 → author → train → play --publish → 人验收
 - 每个目标跑一次；游戏大改版时重写。
 - 模板由模型看截图手工框选，不按点击位置自动截（这个试过，很多不对，已经删了）。
 
+### 实现（src/author/）
+
+| 文件 | 内容 |
+|---|---|
+| `author.ts` | 命令：选演示、整理、按段调用模型、验收、写会话记录（`runs/<app>/<goal>/author/<时间>/`：每段一份对话 JSON、`summary.json`） |
+| `prompts.ts` | 三段的系统提示词：游戏和目标（yaml、hints）、做法、plan.json 格式、规则表写法（`src/script/rules.ts` 全文）、别的游戏的例子 |
+| `tools.ts` | 给模型的工具：`view`（原图 / 拼图 / 模板，可加网格）、`write_plan`；`list_templates`、`crop_template`、`set_template`、`remove_template`、`find`、`set_screen_templates`、`scan_expect`；`read_file`、`write_script`（写完做类型检查和加载）、`dry` |
+| `checks.ts` | 每段的验收：帧都归好了；每个画面有模板、没有漏认错认；类型检查通过、空跑对上率 ≥ `--pass` |
+| `src/llm/` | Messages API 的工具循环：流式、工具输入用 zod 校验、验收不过追加结果接着改（最多 3 次）、轮数和花费上限、Anthropic 后端开缓存和 `fallbacks: "default"` |
+
+- 第 1 段开头就把时间线和全部拼图发给模型。给模型的图都转成 JPEG（每张 PNG 截图上 MB，整段对话每轮都要重发）
+- 每段的工具不同：读局只能写 plan；截模板只能改模板和 plan 里各画面的 `templates` / `maybe`，不能动画面、帧、`tapAreas`；写规则只能写 script.ts，不能截模板、不能改 plan。这样后一段改不了前一段的验收标准
+- 已有 plan.json / script.ts 时默认不覆盖（`--force`）；`--from` / `--to` 只跑其中几段，比如人改过 plan.md 后 `--from templates`
+- 例子只取别的游戏的 script.ts、plan.json，免得照抄答案
+
 ## train：在真实跑局里修补脚本
 
 初版脚本只在演示那一局上空跑通过。换到真实的新账号，会遇到演示里没有的情况：随机弹窗、活动公告、加载时间不同、按钮位置有偏移。train 就是去跑真实的局，把这些漏洞一个个补上，直到不再需要 AI。
@@ -225,7 +240,8 @@ new → AI 探路（不用脚本，限步数 / 时间）
 2. **改文档、步骤表、管理页面**：先写现在实际在走的流程（手工写脚本），留出 author 和 train 的位置。
 3. **author**
    - a. **检查和整理（已做，2026-12-11）**：`template prepare`（时间线、拼图）、`template grid`（网格图）、`template dry` 按 plan.json 比对、`template scan --expect`；hotd 手写 plan.json 作样例。不调用模型
-   - b. `src/llm/` 工具循环和 author 三段：先用 hotd levelup 现有的演示试（给 shinchan 的脚本当例子），再 shinchan（给 hotd 的当例子），最后 arifure
+   - b. **`src/llm/` 工具循环和 author 三段（已写，2026-12-11，还没真跑过）**：`npm run g -- author <app> <goal>`。
+     先用 hotd levelup 现有的演示试（给 shinchan 的脚本当例子），再 shinchan（给 hotd 的当例子），最后 arifure
 4. **train**：在 hotd levelup 上练到连续几局不调用 AI。
 5. **DeepSeek 后端对比。**
 6. **AI 探路代替演示。**
