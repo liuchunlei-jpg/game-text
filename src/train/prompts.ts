@@ -38,7 +38,8 @@ ${templates ? `\n## 画面模板（src/script/templates.ts 的说明和字段）
 
 ## 要做的
 1. 先看第一条消息里的「帧的脚本判断」：模板差多少、哪条规则为什么没接住、前后两帧发生了什么。
-   动手改之前，先用几句话写下：这是什么画面、本该哪条规则接住、为什么没接住、打算怎么改。想清楚再改，别一边试一边猜
+   然后调用 diagnose 写下诊断：这是什么画面、原因是哪一类、涉及哪条规则、打算怎么改。**一开始只有 diagnose 和 view 两个工具**，
+   诊断之后程序按原因的类别给你修它要用的那几个工具和具体步骤。想清楚再诊断，别一边试一边猜；做到一半发现原因不是这一类，可以再 diagnose 一次换类别
 2. 按第一条消息里「这类漏洞怎么修」的步骤改 autoscripts/${config.appId}/${config.goalId}/script.ts，必要时补画面模板。
    用 edit_script 只换要改的那几行（加新规则就拿它前面那一行当 old）；第一条消息里有脚本全文，old 从那里原样抄
    规则顺序：弹窗、对话、加载这些盖在上层的放前面，泛的（战斗中、等待、通用吹气框）放后面
@@ -94,4 +95,56 @@ export const PLAYBOOK: Record<HoleKind, string> = {
 2. 如果是 stop / 成功条件写错了，改它`,
   fail: `整局失败：看停下的原因和最后几帧，找到最早出问题的那一帧，按它是哪种情况修（缺模板、认错画面、点歪、认得慢、规则不够）。拿不准就别改`,
   unused: `没用上的规则：只报告，不修`,
+};
+
+
+/** 诊断出的原因（diagnose 的 cause）：决定给模型哪些工具、怎么修 */
+export const CAUSES = ["no-rule", "misread", "misclick", "timing", "slow", "bad-expect", "other"] as const;
+export type Cause = (typeof CAUSES)[number];
+
+export const CAUSE_TEXT: Record<Cause, string> = {
+  "no-rule": "没有规则认得出这个画面（新画面、弹窗、加载、过场）",
+  misread: "别的规则把这个画面认错、接走了（模板太松，或者规则顺序不对）",
+  misclick: "规则认对了画面，但点的位置不对",
+  timing: "认对了、位置也对，但时机或状态不对（动画没放完就点、要等、要多点几次、when 的条件不对）",
+  slow: "模板因为动画（呼吸、闪光、缩放）有几帧漏认，最后才认出",
+  "bad-expect": "AI 当时的操作不对，用例的期望有误",
+  other: "以上都不是",
+};
+
+/** 每类原因能用的工具（view、read_file、edit_script / write_script、dry、check_cases、add_hint 每类都有） */
+export const CAUSE_TOOLS: Record<Cause, string[] | "all"> = {
+  "no-rule": ["crop_template", "remove_template", "find"],
+  misread: ["find", "set_template", "crop_template", "remove_template", "scan_templates"],
+  misclick: ["find", "set_template"],
+  timing: [],
+  slow: ["add_alt", "find", "scan_templates"],
+  "bad-expect": ["dispute_case", "find"],
+  other: "all",
+};
+
+export const CAUSE_STEPS: Record<Cause, string> = {
+  "no-rule": `1. 从这一帧截一块固定不动的 UI 当模板（标题、按钮上的字；别截会动、会变的数字和人物），位置固定就设 region。
+   crop_template 截完会告诉你它在所有帧上认出了哪些、阈值定成多少：认出的帧都是这个画面就行了，不用再 find、再调阈值
+2. edit_script 加一条规则：盖在上层的（弹窗、对话、加载）放前面。动作参考 AI 当时做的，但要看「动手后一帧」确认画面真的往前走了；
+   加载、过场、画面在动就认出后 g.sleep()，别交给 AI
+3. check_cases 确认这个洞的用例通过、dry 没退步，然后结束`,
+  misread: `1. find（只给 names，不给帧）看被误认的模板在所有帧上认出了哪些，确认它确实在这个画面上认出了
+2. 两种改法选一个：给这个画面截一个专门的模板、加一条规则排在被误认的规则前面（稳妥，优先）；
+   或者收紧被误认模板的阈值 / region（set_template，改完看它原来该认出的帧还认不认得出）
+3. check_cases、dry 确认，然后结束`,
+  misclick: `1. view 这一帧（box + grid 放大点的位置），读出按钮真正的中心
+2. 改模板的 click（set_template，相对模板左上角）或者规则里的 at（edit_script）
+3. check_cases 确认，然后结束`,
+  timing: `1. 看前后几帧，弄清是哪种：按钮要等动画放完才能点（点之前 g.sleep）、点一次不够（规则会再点，不用管）、
+   这个画面该等不该点（认出后 g.sleep，别 tap）、when 的状态条件挡住了（看「当时的脚本状态」）
+2. edit_script 只改这一条规则
+3. 这类问题单帧用例常常本来就过：别只盯着用例，改完 dry 没退步就结束，在最后的说明里写清楚改了什么时序`,
+  slow: `1. add_alt 把漏认的帧加成这个模板的另一张图（不给 box 会自动对准），先加差最小的那帧；加完会告诉你现在认出了哪些帧
+2. scan_templates 确认没有在别的画面上误认
+3. 一般不用改脚本，也别放宽阈值`,
+  "bad-expect": `1. view 那一帧和它后面一帧，确认 AI 的操作确实不对（点了不相干的东西、画面没往前走）
+2. dispute_case 标出来（留给人确认），写清楚正确的操作是什么
+3. 脚本仍然要接住这个画面：按你认为正确的操作 edit_script 加或改规则。需要截模板的话再 diagnose 一次选 no-rule`,
+  other: `说清楚原因，按你的判断修；所有工具都能用。拿不准就别改，直接说明情况结束`,
 };

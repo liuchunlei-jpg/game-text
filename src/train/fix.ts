@@ -24,7 +24,7 @@ import { grid, zoom } from "../author/prepare.js";
 import { editScriptTool, READABLE, templateList, typecheckScript } from "../author/tools.js";
 import { formatHole, type Hole } from "./holes.js";
 import { disputeCase, expectText, readCases, type Case } from "./cases.js";
-import { fixPrompt, PLAYBOOK } from "./prompts.js";
+import { CAUSE_STEPS, CAUSE_TEXT, CAUSE_TOOLS, CAUSES, fixPrompt, PLAYBOOK, type Cause } from "./prompts.js";
 
 export interface TrainCtx {
   app: string;
@@ -643,6 +643,50 @@ export function fixTools(ctx: TrainCtx, existing: Set<string>, cs: CaseState, lo
   return [checkCasesTool(ctx, cs), disputeCaseTool(ctx, cs, log), view(ctx, cs), listTemplatesTool(ctx), cropTool(ctx), setTemplateTool(ctx), removeTemplateTool(ctx, existing), addAltTool(ctx), findTool(ctx), readFileTool(ctx), hasScript ? editScriptTool(ctx) : writeScript(ctx), dryTool(ctx), scanTool(ctx), addHint(ctx)];
 }
 
+/** 每类原因都给的工具 */
+const CORE_TOOLS = ["view", "read_file", "edit_script", "write_script", "dry", "check_cases", "add_hint"];
+/** 一次对话里最多诊断几次（换类别） */
+const MAX_DIAGNOSES = 3;
+
+/**
+ * 先诊断再动手：一开始只给 diagnose 和 view，模型说出原因是哪一类之后，才按类别给修它要用的那几个工具和步骤。
+ * 十几个工具一起给，弱一点的模型容易走岔（一个"缺规则"的洞去调了十几次别的模板的阈值）；先定类别，路就窄了。
+ */
+function gatedTools(all: AgentTool[], log: (line: string) => void): { tools: () => AgentTool[]; cause: () => Cause | null } {
+  const state = { cause: null as Cause | null, times: 0 };
+  const allowed = (c: Cause) => {
+    const extra = CAUSE_TOOLS[c];
+    return extra === "all" ? all : all.filter((t) => CORE_TOOLS.includes(t.name) || extra.includes(t.name));
+  };
+  const diagnose = tool({
+    name: "diagnose",
+    description:
+      "写下对这条漏洞的诊断。调用之后程序按 cause 给你修它要用的工具和步骤。cause：\n" + CAUSES.map((c) => `- ${c}：${CAUSE_TEXT[c]}`).join("\n"),
+    input: z.object({
+      screen: z.string().min(2).describe("这是什么画面（一句话）"),
+      cause: z.enum(CAUSES),
+      rule: z.string().optional().describe("涉及的规则名：本该接住的、或者认错接走的那条；没有就不写"),
+      why: z.string().min(10).describe("依据：帧的脚本判断里哪个模板差多少、哪条规则为什么没成立、前后帧发生了什么"),
+      plan: z.string().min(10).describe("打算怎么改：截什么模板、加或改哪条规则、放在哪条前面"),
+    }),
+    run: async ({ screen, cause, rule, plan }) => {
+      state.times += 1;
+      state.cause = cause;
+      log(`【诊断】${screen}：${CAUSE_TEXT[cause]}${rule ? `（规则「${rule}」）` : ""}；打算：${plan}`);
+      return (
+        `诊断记下了：${CAUSE_TEXT[cause]}。\n\n## 这一类怎么修\n${CAUSE_STEPS[cause]}\n\n` +
+        `现在能用的工具：${allowed(cause).map((t) => t.name).join("、")}` +
+        (state.times < MAX_DIAGNOSES ? "。做到一半发现原因不是这一类，再 diagnose 一次换类别" : "。不能再换类别了")
+      );
+    },
+  });
+  const view = all.filter((t) => t.name === "view");
+  return {
+    tools: () => (state.cause ? [...(state.times < MAX_DIAGNOSES ? [diagnose] : []), ...allowed(state.cause)] : [diagnose, ...view]),
+    cause: () => state.cause,
+  };
+}
+
 // ───────────── 给模型的上下文：这一帧的模板差、规则判断、前后帧 ─────────────
 
 const pct = (d: unknown) => (typeof d === "number" ? `${(d * 100).toFixed(1)}%` : "?");
@@ -818,7 +862,7 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
   /** 这次对话里模型标成有争议的用例（id → 理由）：cases.json 跟着快照一起还原，还原后要重新标上，不然下一轮又拿它验收 */
   const newlyDisputed = new Map<string, string>();
   /** 中途验收通过的那一版（检查点） */
-  const best = { dir: null as string | null, report: "" };
+  const best = { dir: null as string | null, report: "", told: false };
   const redispute = async () => {
     for (const [id, reason] of newlyDisputed) await disputeCase(ctx.app, ctx.goal, id, reason);
   };
@@ -918,6 +962,9 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
       best.dir = await snapshot(ctx.app);
       best.report = c.report;
       log(`【检查点】现在的改动验收通过，存了一份`);
+      // 只提醒一次：之后再变（比如补一条 hint）照样存，但不重复说
+      if (best.told) return null;
+      best.told = true;
       return `现在的改动程序验收已经通过，这条漏洞算修好了：\n${c.report}\n没有必须再改的就用一两句话说明改了什么并结束，别接着细调（临时截的模板程序会清掉）。`;
     };
 
@@ -930,7 +977,7 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
     const prompt: BetaContentBlockParam[] = [
       text(
         `这一轮跑出来的漏洞：\n\n${formatHole(hole, 0)}\n\n` +
-          `## 这类漏洞怎么修\n${PLAYBOOK[hole.kind]}\n\n` +
+          `## 这类漏洞常见的原因\n${PLAYBOOK[hole.kind]}\n\n` +
           (autoNote ? `## 程序已经试过的\n${autoNote}\n\n` : "") +
           (o.previous?.length ? `## 之前修这个洞没通过（别再走同一条路）\n${o.previous.map((p, i) => `第 ${i + 1} 次：${p}`).join("\n\n")}\n\n` : "") +
           caseNote +
@@ -938,7 +985,7 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
           `## 现在的脚本 autoscripts/${ctx.app}/${ctx.goal}/script.ts\n\`\`\`ts\n${script}\n\`\`\`\n` +
           (planMd ? `\n## plan.md\n${planMd}\n` : "") +
           `\n## 已有的模板（autoscripts/${ctx.app}/templates/，list_templates 的结果，不用再查）\n${templatesText}\n\n` +
-          `请修这一条漏洞。需要看别的帧用 view（写法「局目录名/NNNN」，也可以看 plan 里的演示帧）。`,
+          `请修这一条漏洞：先调用 diagnose 写下诊断。需要看别的帧用 view（写法「局目录名/NNNN」，也可以看 plan 里的演示帧）。`,
       ),
     ];
     const primary = hole.frames[0];
@@ -964,7 +1011,7 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
       llm: o.llm,
       system: await fixPrompt(o.config),
       prompt,
-      tools: fixTools(ctx, new Set(templates), cs, log, base.script !== null),
+      tools: gatedTools(fixTools(ctx, new Set(templates), cs, log, base.script !== null), log).tools,
       maxTurns: o.maxTurns,
       maxCostUsd: o.maxCostUsd,
       transcript: o.transcript,

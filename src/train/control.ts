@@ -13,6 +13,9 @@
  *   npm run g -- train <app> <goal> --rounds 3      这次连着自动跑三轮（确认脚本稳定时用）
  *   npm run g -- train <app> <goal> --from <局目录> --no-fix   只看已有的局里有哪些漏洞，不跑浏览器、不改文件
  *
+ * 修一条漏洞没通过验收时，同时开 --attempts 份（默认 3，1 就是不并行）独立的副本再修，谁先通过用谁的（src/train/attempts.ts）；
+ * --race 是一上来就并行，不先单独修一次（快，花费是几倍）。
+ *
  * 练好的标准：连续 --ok 局成功、而且有脚本的步骤一次 AI 都没调用。轮数、花费到上限就停下交给人。
  * 产物在 runs/<app>/<goal>/train/<时间>/：round-N/（局和 play 一样的报告）、fixes/（每个漏洞的会话记录）、summary.json、holes.md。
  */
@@ -24,7 +27,8 @@ import { loadConfig, type Config } from "../config.js";
 import { llmFromEnv, type Llm } from "../llm/client.js";
 import { goalScriptDir, ROOT_DIR, runsDir } from "../paths.js";
 import { scriptPath } from "../script/load.js";
-import { fixHole, demosFor, type TrainCtx } from "./fix.js";
+import { fixHole, demosFor, type FixOutcome, type TrainCtx } from "./fix.js";
+import { raceFix } from "./attempts.js";
 import { collectCases, collectSlowCases, readCases } from "./cases.js";
 import { detectHoles, formatHoles, sameHole, trailingClean, type Hole, type HoleId, type TrainRun } from "./holes.js";
 import { checkCase } from "../script/check.js";
@@ -137,6 +141,8 @@ async function main() {
       "max-fix-cost": { type: "string", default: "2" },
       "max-fixes": { type: "string", default: "5" },
       "max-turns": { type: "string", default: "30" },
+      attempts: { type: "string", default: "3" },
+      race: { type: "boolean", default: false },
       "no-guides": { type: "boolean", default: false },
       "no-fix": { type: "boolean", default: false },
       from: { type: "string" },
@@ -153,16 +159,18 @@ async function main() {
   const maxFixCost = Number(values["max-fix-cost"]);
   const maxFixes = Number(values["max-fixes"]);
   const maxTurns = Number(values["max-turns"]);
+  const attempts = Number(values.attempts);
+  const race = values.race && attempts > 1;
 
   if (
     !app ||
     !goal ||
-    ![runsPerRound, okRuns, roundsThisRun, parallel, maxFixes, maxTurns].every((n) => Number.isInteger(n) && n >= 1) ||
+    ![runsPerRound, okRuns, roundsThisRun, parallel, maxFixes, maxTurns, attempts].every((n) => Number.isInteger(n) && n >= 1) ||
     !(maxCost > 0) ||
     !(maxFixCost > 0)
   ) {
     console.error(
-      "用法：npm run g -- train <app> <goal> [--runs 3] [--ok 3] [--rounds 1] [--parallel CPU 核数] [--max-cost 5] [--max-fix-cost 2] [--max-fixes 5] [--max-turns 30] [--no-guides] [--no-fix]\n" +
+      "用法：npm run g -- train <app> <goal> [--runs 3] [--ok 3] [--rounds 1] [--parallel CPU 核数] [--max-cost 5] [--max-fix-cost 2] [--max-fixes 5] [--max-turns 30] [--attempts 3] [--race] [--no-guides] [--no-fix]\n" +
         "      npm run g -- train <app> <goal> --continue [--session <训练的目录>]\n" +
         "      npm run g -- train <app> <goal> --from <含局的目录> [--no-fix]",
     );
@@ -402,7 +410,20 @@ async function main() {
       console.log(`\n【漏洞 ${i + 1}/${picked.length}】${hole.title}（${hole.count} 次），最多 $${budget.toFixed(2)}`);
       try {
         const previous = failedBefore(hole).flatMap((f) => (f.attempt ? [f.attempt] : []));
-        const out = await fixHole({ ctx: await ctxOf(app, goal, dirs), hole, llm, config, transcript, maxTurns, maxCostUsd: budget, previous });
+        const fixOpts = { ctx: await ctxOf(app, goal, dirs), hole, llm, config, transcript, maxTurns, maxCostUsd: budget };
+        // --race：一上来就并行几份；否则先单独修一次，没过再并行几份（都带上之前失败的说明）
+        let out: FixOutcome = race ? await raceFix({ ...fixOpts, maxCostUsd: Math.min(maxFixCost, (maxCost - invocationCost) / attempts), previous }, attempts) : await fixHole({ ...fixOpts, previous });
+        if (!race && out.restored && attempts > 1) {
+          const spent = out.result.usage.costUsd;
+          const each = Math.min(maxFixCost, (maxCost - invocationCost - spent) / attempts);
+          if (each >= 0.05) {
+            console.log(`✗ 第一次没通过（${out.result.reason}，${out.result.turns} 轮，$${spent.toFixed(2)}），并行再试 ${attempts} 份`);
+            const again = await raceFix({ ...fixOpts, maxCostUsd: each, previous: [...previous, attemptText(out.result.finalText, out.check.report)] }, attempts);
+            again.result.turns += out.result.turns;
+            again.result.usage.costUsd += spent;
+            out = again;
+          }
+        }
         sessionCost += out.result.usage.costUsd;
         invocationCost += out.result.usage.costUsd;
         const ok = !out.restored;

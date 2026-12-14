@@ -55,7 +55,8 @@ export interface RunOptions {
   llm: Llm;
   system: string;
   prompt: string | BetaContentBlockParam[];
-  tools: AgentTool[];
+  /** 给函数时每轮请求前重新取：能用的工具随进度变（比如先只给"诊断"，诊断完再按结论给修的工具） */
+  tools: AgentTool[] | (() => AgentTool[]);
   /** 最多几次请求 */
   maxTurns: number;
   /** 花费上限（美元）：超了就停 */
@@ -103,16 +104,17 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
   const { llm } = o;
   const log = o.log ?? ((l: string) => console.log(l));
   const anthropic = llm.backend === "anthropic";
-  const tools: BetaTool[] = o.tools.map((t) => {
-    const { $schema: _, ...schema } = z.toJSONSchema(t.input) as Record<string, unknown>;
-    return {
-      name: t.name,
-      description: t.description,
-      input_schema: schema as BetaTool["input_schema"],
-      ...(anthropic ? { eager_input_streaming: true } : {}),
-    };
-  });
-  const byName = new Map(o.tools.map((t) => [t.name, t]));
+  const toolsNow = (): AgentTool[] => (typeof o.tools === "function" ? o.tools() : o.tools);
+  const schemaOf = (list: AgentTool[]): BetaTool[] =>
+    list.map((t) => {
+      const { $schema: _, ...schema } = z.toJSONSchema(t.input) as Record<string, unknown>;
+      return {
+        name: t.name,
+        description: t.description,
+        input_schema: schema as BetaTool["input_schema"],
+        ...(anthropic ? { eager_input_streaming: true } : {}),
+      };
+    });
   const messages: BetaMessageParam[] = [{ role: "user", content: o.prompt }];
   const system =
     `${o.system}
@@ -162,6 +164,9 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
       log(`【程序】${notes.join(" / ")}`);
     }
     turns += 1;
+    const current = toolsNow();
+    const tools = schemaOf(current);
+    const byName = new Map(current.map((t) => [t.name, t]));
 
     let msg: BetaMessage | null = null;
     for (let attempt = 0; !msg; attempt++) {
@@ -219,7 +224,8 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
 
     const results: BetaToolResultBlockParam[] = [];
     for (const u of uses) {
-      const r = await runTool(byName.get(u.name), u, log);
+      // 工具会变时，同一轮里前一个调用可能刚换了工具（诊断完马上能用修的工具）：按最新的找
+      const r = await runTool((typeof o.tools === "function" ? new Map(toolsNow().map((t) => [t.name, t])) : byName).get(u.name), u, log);
       // 只比文字结果（看图的不比）；中间文件可能改过，所以结果一样才算重复
       if (typeof r.content === "string" && !r.is_error) {
         const key = `${u.name} ${JSON.stringify(u.input)}`;
