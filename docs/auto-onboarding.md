@@ -66,7 +66,7 @@ new → demo / AI 探路 → author → train → play --publish → 人验收
 | 1 | 配置 | `new <app>` | 程序 + AI | yaml、hints |
 | 2 | 演示 | `demo <app> <goal>`，以后可以先试 AI 探路 | 人（以后改成 AI 探路，探不通再请人演示） | 一局走到目标的录像 |
 | 3 | 写脚本 | `author <app> <goal>` | 模型 | plan.md、plan.json、templates/、script.ts |
-| 4 | 训练 | `train <app> <goal>` | 程序跑局 + 模型修规则 | 改好的 script.ts、templates/、hints |
+| 4 | 训练 | `train <app> <goal>` | 程序跑局 + 模型修规则 | 改好的 script.ts、templates/（不写 hints：训练里看到的置信度低） |
 | 5 | 验证 | `play <app> <goal> --runs 3 --publish` | 程序 | verify.json |
 | 6 | 验收 | 看 git diff 和报告 | 人 | 提交 |
 
@@ -129,7 +129,7 @@ new → demo / AI 探路 → author → train → play --publish → 人验收
 | `split.ts` | 截模板按画面拆开（默认；`--whole` 整段一个对话）：每个画面一个小对话（最多 12 轮，开头就给这个画面的图），`--parallel` 个同时跑（默认 6）；工具排队执行，模板记着是哪个对话截的、别的对话不能改不能删；最后整体检查，没过再开一个看得到全局的对话收尾 |
 | | 改脚本用 `edit_script`（把一段文字换成另一段），不整份重写；train 修洞已有脚本时只给 `edit_script`，验收时数改动：原脚本被改、被删的行超过 25%（至少 40 行）或者原有规则少了 2 条以上，不通过 |
 | | train 修洞先诊断再动手：一开始只有 `diagnose` 和 `view`，模型说出原因是哪一类（没有规则 / 被认错 / 点歪 / 时序 / 认得慢 / 期望有误 / 其他）之后，程序才按类别给修它要用的工具和步骤（`src/train/prompts.ts` 的 `CAUSE_TOOLS`、`CAUSE_STEPS`）；最多换 2 次类别 |
-| | train 并行多试（`src/train/attempts.ts`）：一条漏洞没通过验收时，同时开 `--attempts` 份（默认 3）独立的副本各修各的（`temp/train-attempts/`，子进程从副本的 `src/` 跑），谁先通过就把它的 `autoscripts/<app>/` 和 hints 搬回来，其余的停掉；`--race` 一上来就并行 |
+| | train 并行多试（`src/train/attempts.ts`）：一条漏洞没通过验收时，同时开 `--attempts` 份（默认 3）独立的副本各修各的（`temp/train-attempts/`，子进程从副本的 `src/` 跑），谁先通过就把它的 `autoscripts/<app>/` 搬回来，其余的停掉；`--race` 一上来就并行 |
 | `src/script/candidates.ts` | 候选框：程序先算出画面上适合当模板的几块（这个画面的几帧上都一样、有内容、别的画面同一位置长得不一样，按"像不像独立的东西"排、分区散开），画上编号给模型；`crop_template` 写 `candidate` 编号就行，不用自己读坐标。author 按画面拆开时每个对话开头给；train 诊断成"没有规则 / 被认错"时给。要点的位置可以写 `clickAt`（绝对坐标，程序换算） |
 | | 上下文瘦身（`src/llm/loop.ts`，只对 DeepSeek）：每隔 4 轮把 3 轮之前的图片换成一句话、过时的工具结果（`latestOnly` 的工具后来又调过）省掉；发出去的是瘦身后的副本，会话记录里还是全的。旧的 thinking 块不用管：实测 DeepSeek 不计它们的 token |
 | | 模板参数合不合理（`templateProblems`）：阈值 < 3 或 > 60、搜索范围比模板还小，author 和 train 的验收都不通过（防止把模板"废掉"来过检查）；工具入参也限了阈值范围 |
@@ -154,7 +154,7 @@ new → demo / AI 探路 → author → train → play --publish → 人验收
      - 一次都没用上的规则
      - 脚本是怎么结束的（走完、卡住、出错）
 ③ 修（模型）：每个漏洞调用一次模型，只给它相关的规则或脚本片段、那几帧截图、AI 当时的操作
-     → 补模板、加规则、调阈值或规则顺序；发现的游戏规律顺手写进 hints
+     → 补模板、加规则、调阈值或规则顺序（不写 hints）
 ④ 检查（程序）：template scan / dry 在已有的局上没有退步，才进下一轮
 ```
 
@@ -169,7 +169,7 @@ new → demo / AI 探路 → author → train → play --publish → 人验收
   同一个洞以前轮“修好了”（验收通过、用例已通过跳过、模型没改动），这一轮又出现，算一次没修好；和验收没通过一起累计 2 次就交给人，保证 train 会停（2026-12-14 shinchan 实测：没有这两条时「建造面板点了没反应」连修 4 轮、加载画面连跳 2 轮，5 轮没收敛；加上后 2 轮练好）。
 - **停止条件**：连续 `--ok` 局（默认 3）都成功、都不调用 AI，就算练好了。轮数或花费到上限还没练好，就停下交给人，报告里列出哪些画面还在交给 AI、AI 当时做了什么。
 - 同一个洞累计失败 2 次标成“修不好”交给人；没跑起来的局重跑一次；点不动只算同规则 3 次以上；没用上的规则只报告。
-- 修改前把 `autoscripts/<app>/` 和 hints 快照到 `temp/`；第 ④ 步退步就整份还原，不留下改坏的脚本。
+- 修改前把 `autoscripts/<app>/` 快照到 `temp/`；第 ④ 步退步就整份还原，不留下改坏的脚本。
 - 跑局、找漏洞、决定要不要再修，这个循环由**程序**控制，模型只负责"看这几帧，改这条规则"。这样不会有 agent 在里面等浏览器，模型的上下文也小。
 - 不再从局里提炼界面库、经验。AI 兜底时走过的步，正是 train 要补成规则的地方。
 - 上线后游戏更新了、脚本接不住，也用 train 来修：`--from` 可以直接分析已有的 play 局，不重新跑浏览器。

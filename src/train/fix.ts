@@ -2,9 +2,10 @@
  * train 第 ③④ 步：把一个漏洞交给模型修，再由程序验收（docs/auto-onboarding.md「train」）。
  *
  * 每个漏洞一次新的对话：脚本全文、plan.md、那条漏洞的说明和截图（交给 AI 的帧用标了框的 mark.png）。
- * 工具都是我们自己写的函数，没有 shell：看图、改模板、读写脚本、在演示上空跑、按 plan 检查模板、写 hints。
+ * 工具都是我们自己写的函数，没有 shell：看图、改模板、读写脚本、在演示上空跑、按 plan 检查模板。
+ * 不写 hints：训练里看到的现象置信度低，提示只由人写（或从人类演示学）。
  *
- * 修改前把 autoscripts/<app>/ 和 hints 快照到 temp/，验收退步就整份还原，绝不把改坏的东西留下。
+ * 修改前把 autoscripts/<app>/ 快照到 temp/，验收退步就整份还原，绝不把改坏的东西留下。
  */
 import { access, cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
@@ -26,7 +27,6 @@ import { findCandidates, formatCandidates, type CandidateSet } from "../script/c
 import { formatHole, type Hole } from "./holes.js";
 import { disputeCase, expectText, readCases, type Case } from "./cases.js";
 import { CAUSE_STEPS, CAUSE_TEXT, CAUSE_TOOLS, CAUSES, fixPrompt, PLAYBOOK, type Cause } from "./prompts.js";
-import { formatHints, HINT_MAX_CHARS, writeHint } from "./hint-write.js";
 
 export interface TrainCtx {
   app: string;
@@ -287,21 +287,18 @@ async function removeUnusedTemplates(app: string, only: (name: string) => boolea
 
 const snapshotRoot = () => join(ROOT_DIR, "temp", "train-snapshots");
 
-/** 改之前存一份 autoscripts/<app>/ 和 hints（temp/ 不提交） */
+/** 改之前存一份 autoscripts/<app>/（temp/ 不提交） */
 async function snapshot(app: string): Promise<string> {
   const dir = join(snapshotRoot(), `${app}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
   await mkdir(dir, { recursive: true });
   await cp(autoScriptDir(app), join(dir, "autoscripts"), { recursive: true });
-  await cp(gameHintsPath(app), join(dir, "hints.md")).catch(() => {});
   return dir;
 }
 
-/** 验收退步：整份还原（脚本、模板、plan、hints） */
+/** 验收退步：整份还原（脚本、模板、plan、用例） */
 async function restore(app: string, snap: string): Promise<void> {
   await rm(autoScriptDir(app), { recursive: true, force: true });
   await cp(join(snap, "autoscripts"), autoScriptDir(app), { recursive: true });
-  if (await exists(join(snap, "hints.md"))) await cp(join(snap, "hints.md"), gameHintsPath(app));
-  else await rm(gameHintsPath(app), { force: true });
 }
 
 // ───────────────────────────── 给模型的工具 ─────────────────────────────
@@ -628,22 +625,6 @@ const scanTool = (ctx: TrainCtx) =>
     },
   });
 
-const addHint = (ctx: TrainCtx) =>
-  tool({
-    name: "add_hint",
-    description:
-      `把这次发现的游戏规律写进 games/${ctx.app}.hints.md，给以后 AI 兜底用：什么画面、该做什么、要注意什么，一条一句话、一件事。` +
-      `所有目标都会遇到的（弹窗、加载、通用画面、教程）scope 填 game，只跟「${ctx.goal}」有关的填 goal。` +
-      `不写坐标、帧号、画面变化百分比、模板/阈值（这些已经在脚本和模板里了），用画面上的字和相对位置说。` +
-      `先看系统提示里「这款游戏的提示」：已经说过的别再写；要补充、更正哪条，用 replace 把它改写成一条`,
-    input: z.object({
-      scope: z.enum(["game", "goal"]).describe(`game：写进「## 通用」；goal：写进「## ${ctx.goal}」`),
-      text: z.string().min(4).max(HINT_MAX_CHARS * 2).describe(`一条提示，一句话，最多 ${HINT_MAX_CHARS} 字`),
-      replace: z.string().optional().describe("要改写的已有提示，原文照抄（不带开头的 - ）；新加就不填"),
-    }),
-    run: async ({ scope, text, replace }) => (await writeHint({ app: ctx.app, goal: ctx.goal, scope, text, replace })).message,
-  });
-
 const checkCasesTool = (ctx: TrainCtx, cs: CaseState) =>
   tool({
     name: "check_cases",
@@ -677,11 +658,11 @@ const disputeCaseTool = (ctx: TrainCtx, cs: CaseState, log: (line: string) => vo
 
 export function fixTools(ctx: TrainCtx, existing: Set<string>, cs: CaseState, log: (line: string) => void, hasScript = true, cand?: CandState): AgentTool[] {
   // 已有脚本时只给 edit_script（局部改）：整份重写又贵又容易顺手改坏别的规则
-  return [checkCasesTool(ctx, cs), disputeCaseTool(ctx, cs, log), view(ctx, cs), listTemplatesTool(ctx), cropTool(ctx, cand), setTemplateTool(ctx), removeTemplateTool(ctx, existing), addAltTool(ctx), findTool(ctx), readFileTool(ctx), hasScript ? editScriptTool(ctx) : writeScript(ctx), dryTool(ctx), scanTool(ctx), addHint(ctx)];
+  return [checkCasesTool(ctx, cs), disputeCaseTool(ctx, cs, log), view(ctx, cs), listTemplatesTool(ctx), cropTool(ctx, cand), setTemplateTool(ctx), removeTemplateTool(ctx, existing), addAltTool(ctx), findTool(ctx), readFileTool(ctx), hasScript ? editScriptTool(ctx) : writeScript(ctx), dryTool(ctx), scanTool(ctx)];
 }
 
 /** 每类原因都给的工具 */
-const CORE_TOOLS = ["view", "read_file", "edit_script", "write_script", "dry", "check_cases", "add_hint"];
+const CORE_TOOLS = ["view", "read_file", "edit_script", "write_script", "dry", "check_cases"];
 /** 一次对话里最多诊断几次（换类别） */
 const MAX_DIAGNOSES = 3;
 
@@ -919,7 +900,6 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
     const templates = before.map((t) => t.name);
     const templatesText = await templateList(ctx.app);
     const templatesBefore = JSON.stringify(before);
-    const hintsBefore = await readFile(gameHintsPath(ctx.app), "utf8").catch(() => "");
 
     // 用例：这个洞的用例必须通过；修改前通过的用例不能退步。
     // 修改前先跑一遍，知道哪些本来就过（这个洞的用例通常是不过的）。
@@ -1065,8 +1045,7 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
 
     const result = await runAgent({
       llm: o.llm,
-      // 提示按现在的文件给（前面的洞可能刚加过），带小节，add_hint 查重、改写都对着它
-      system: await fixPrompt({ ...o.config, baseHints: formatHints(hintsBefore) }),
+      system: await fixPrompt(o.config),
       prompt,
       tools: gatedTools(fixTools(ctx, new Set(templates), cs, log, base.script !== null, cand), log, async () => (cand.set ??= await holeCandidates(ctx, hole))).tools,
       maxTurns: o.maxTurns,
@@ -1130,8 +1109,7 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
     }
     const scriptAfter = await readFile(scriptPath(goalScriptDir(ctx.app, ctx.goal)), "utf8").catch(() => "");
     const templatesAfter = JSON.stringify(await listTemplates(ctx.app));
-    const hintsAfter = await readFile(gameHintsPath(ctx.app), "utf8").catch(() => "");
-    const changed = !restored && (scriptAfter !== script || templatesAfter !== templatesBefore || hintsAfter !== hintsBefore);
+    const changed = !restored && (scriptAfter !== script || templatesAfter !== templatesBefore);
     return { result, check, restored, changed, disputed: [...newlyDisputed.keys()] };
   } catch (err) {
     // 模型调用失败、进程出错：改了什么都不留（标的争议用例除外）

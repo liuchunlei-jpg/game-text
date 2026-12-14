@@ -5,7 +5,7 @@
  *
  * 每份副本是 temp/train-attempts/<时间>-<k>/：src/、games/、autoscripts/<app>/ 复制一份，node_modules、runs、.env 链回原处。
  * 子进程从副本的 src/ 跑（src/train/attempt.ts），所以它读写的脚本、模板、hints 都是副本里的，互不干扰，类型检查、模板匹配也各占一个核。
- * 赢的那份把 autoscripts/<app>/ 和 hints 整份搬回来（它在副本里已经过了和平时一样的验收）。
+ * 赢的那份把 autoscripts/<app>/ 整份搬回来（它在副本里已经过了和平时一样的验收）。
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { cp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -13,15 +13,10 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { emptyUsage, type Usage } from "../llm/client.js";
 import type { RunResult } from "../llm/loop.js";
-import { autoScriptDir, gameHintsPath, ROOT_DIR } from "../paths.js";
+import { autoScriptDir, ROOT_DIR } from "../paths.js";
 import type { AttemptJob } from "./attempt.js";
 import type { FixOptions, FixOutcome } from "./fix.js";
 
-const exists = (p: string) =>
-  readFile(p).then(
-    () => true,
-    () => false,
-  );
 
 async function makeSandbox(dir: string, app: string): Promise<void> {
   await mkdir(join(dir, "autoscripts"), { recursive: true });
@@ -122,11 +117,9 @@ export async function raceFix(o: FixOptions, n: number): Promise<RaceResult> {
 
     const w = winner as (typeof runs)[number] | null;
     if (w?.outcome) {
-      // 把赢的那份搬回来：脚本、模板、用例（含它标的争议）、hints
+      // 把赢的那份搬回来：脚本、模板、用例（含它标的争议）
       await rm(autoScriptDir(ctx.app), { recursive: true, force: true });
       await cp(join(w.dir, "autoscripts", ctx.app), autoScriptDir(ctx.app), { recursive: true });
-      const hints = join(w.dir, "games", `${ctx.app}.hints.md`);
-      if (await exists(hints)) await cp(hints, gameHintsPath(ctx.app));
       const result: RunResult = { ...w.outcome.result, turns, usage, reason: `并行 ${n} 份，第 ${w.k} 份通过：${w.outcome.result.reason}` };
       return { ...w.outcome, result, attempts: n, winner: w.k };
     }

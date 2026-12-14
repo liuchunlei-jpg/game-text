@@ -43,10 +43,7 @@ ${templates ? `\n## 画面模板（src/script/templates.ts 的说明和字段）
 2. 按第一条消息里「这类漏洞怎么修」的步骤改 autoscripts/${config.appId}/${config.goalId}/script.ts，必要时补画面模板。
    用 edit_script 只换要改的那几行（加新规则就拿它前面那一行当 old）；第一条消息里有脚本全文，old 从那里原样抄
    规则顺序：弹窗、对话、加载这些盖在上层的放前面，泛的（战斗中、等待、通用吹气框）放后面
-3. 发现这款游戏的规律（"这个弹窗只在第一次登录出现"）写进 games/${config.appId}.hints.md（add_hint），给以后 AI 兜底用。
-   提示是游戏规律，不是这次怎么修的记录：一条一件事、一句话，不写坐标、帧号、百分比、模板；
-   所有目标都会遇到的写 game，已经有的别重复（要补充就 replace 改写那条）。没有新规律就不写
-4. 改完用 dry 看演示没有退步、用 check_cases 看用例通过；程序还会做同样的检查
+3. 改完用 dry 看演示没有退步、用 check_cases 看用例通过；程序还会做同样的检查
 
 ## 规矩
 - 只改跟这条漏洞有关的规则，已经工作正常的规则别动；别的画面的模板（阈值、region）也别动。
@@ -114,7 +111,7 @@ export const CAUSE_TEXT: Record<Cause, string> = {
   other: "以上都不是",
 };
 
-/** 每类原因能用的工具（view、read_file、edit_script / write_script、dry、check_cases、add_hint 每类都有） */
+/** 每类原因能用的工具（view、read_file、edit_script / write_script、dry、check_cases 每类都有） */
 export const CAUSE_TOOLS: Record<Cause, string[] | "all"> = {
   "no-rule": ["crop_template", "remove_template", "find"],
   misread: ["find", "set_template", "crop_template", "remove_template", "scan_templates"],
