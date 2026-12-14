@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=./schema.json
-# クレヨンしんちゃん オラのすごろく大作戦：单人すごろく（掷骰走格子）加城镇建筑升级的休闲养成游戏，没有战斗操作
-# npm run g -- new 自动生成（2026-12-11），提示见 shinchan.hints.md
+# クレヨンしんちゃん オラのすごろく大作戦：单人すごろく（双六）ボードゲーム，掷骰子收集コイン、培养建筑推进关卡
+# npm run g -- new 自动生成（2026-12-14），提示见 shinchan.hints.md
 appId: shinchan
 url: https://h5.stg.g123.jp/game/shinchan
 

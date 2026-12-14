@@ -1,260 +1,651 @@
 {
  "cases": [
   {
-   "id": "20261211-182723-1-run-0019",
+   "id": "20261214-130003-1-run-0002",
    "goalStep": "levelup",
-   "image": "cases/20261211-182723-1-run-0019.jpg",
+   "image": "cases/20261214-130003-1-run-0002.jpg",
    "expect": {
-    "kind": "tap",
-    "box": [
-     638,
-     1090,
-     64,
-     50
-    ]
+    "kind": "wait"
    },
-   "source": "20261211-182723-1-run/0019",
-   "rule": "吹气框 推进",
-   "note": "風間の部屋 会話"
+   "source": "20261214-130003-1-run/0002",
+   "note": "加载中-G123",
+   "state": {
+    "storyDone": false,
+    "panelTaps": 0,
+    "builds": 0,
+    "panelCloses": 0,
+    "bubbleTaps": 0
+   }
   },
   {
-   "id": "20261211-182723-1-run-0056",
+   "id": "20261214-130003-1-run-0004",
    "goalStep": "levelup",
-   "image": "cases/20261211-182723-1-run-0056.jpg",
+   "image": "cases/20261214-130003-1-run-0004.jpg",
    "expect": {
     "kind": "tap",
     "box": [
-     193,
-     885,
-     515,
-     185
-    ],
-    "loose": true
-   },
-   "source": "20261211-182723-1-run/0056",
-   "note": "ブラインドボックス"
-  },
-  {
-   "id": "20261211-182723-1-run-0066",
-   "goalStep": "levelup",
-   "image": "cases/20261211-182723-1-run-0066.jpg",
-   "expect": {
-    "kind": "tap",
-    "box": [
-     255,
-     1055,
-     240,
-     240
-    ],
-    "loose": true
-   },
-   "source": "20261211-182723-1-run/0066",
-   "rule": "吹气框 推进",
-   "note": "ブラインドボックス 獲得結果"
-  },
-  {
-   "id": "20261211-182728-2-run-0019",
-   "goalStep": "levelup",
-   "image": "cases/20261211-182728-2-run-0019.jpg",
-   "expect": {
-    "kind": "tap",
-    "box": [
-     560,
-     976,
-     240,
-     240
-    ]
-   },
-   "source": "20261211-182728-2-run/0019",
-   "rule": "吹气框 推进",
-   "note": "風間トオルのボード 会話"
-  },
-  {
-   "id": "20261211-182728-2-run-0052",
-   "goalStep": "levelup",
-   "image": "cases/20261211-182728-2-run-0052.jpg",
-   "expect": {
-    "kind": "tap",
-    "box": [
-     193,
-     885,
-     515,
-     185
-    ],
-    "loose": true
-   },
-   "source": "20261211-182728-2-run/0052",
-   "note": "カードパック ブラインドボックス"
-  },
-  {
-   "id": "20261211-182728-2-run-0057",
-   "goalStep": "levelup",
-   "image": "cases/20261211-182728-2-run-0057.jpg",
-   "expect": {
-    "kind": "tap",
-    "box": [
-     254,
-     1086,
-     240,
-     240
-    ]
-   },
-   "source": "20261211-182728-2-run/0057",
-   "rule": "吹气框 推进",
-   "note": "カードパック 報酬受取"
-  },
-  {
-   "id": "20261211-182733-3-run-0019",
-   "goalStep": "levelup",
-   "image": "cases/20261211-182733-3-run-0019.jpg",
-   "expect": {
-    "kind": "tap",
-    "box": [
-     552,
-     1040,
-     240,
-     240
-    ]
-   },
-   "source": "20261211-182733-3-run/0019",
-   "rule": "吹气框 推进",
-   "note": "風間トオル的房间 剧情对话"
-  },
-  {
-   "id": "20261211-182733-3-run-0053",
-   "goalStep": "levelup",
-   "image": "cases/20261211-182733-3-run-0053.jpg",
-   "expect": {
-    "kind": "tap",
-    "box": [
-     330,
-     595,
-     240,
-     240
-    ],
-    "loose": true
-   },
-   "source": "20261211-182733-3-run/0053",
-   "note": "ブラインドボックス 開封"
-  },
-  {
-   "id": "20261211-182733-3-run-0055",
-   "goalStep": "levelup",
-   "image": "cases/20261211-182733-3-run-0055.jpg",
-   "expect": {
-    "kind": "tap",
-    "box": [
-     255,
-     1060,
-     240,
-     240
-    ]
-   },
-   "source": "20261211-182733-3-run/0055",
-   "rule": "吹气框 推进",
-   "note": "報酬受取 おめでとう"
-  },
-  {
-   "id": "20261211-185705-1-run-0045",
-   "goalStep": "levelup",
-   "image": "cases/20261211-185705-1-run-0045.jpg",
-   "expect": {
-    "kind": "tap",
-    "box": [
-     150,
-     630,
-     240,
-     240
-    ],
-    "loose": true
-   },
-   "source": "20261211-185705-1-run/0045",
-   "rule": "カードパック 開封",
-   "note": "カードパック 開封"
-  },
-  {
-   "id": "20261211-185710-2-run-0045",
-   "goalStep": "levelup",
-   "image": "cases/20261211-185710-2-run-0045.jpg",
-   "expect": {
-    "kind": "tap",
-    "box": [
-     154,
-     660,
-     240,
-     240
-    ],
-    "loose": true
-   },
-   "source": "20261211-185710-2-run/0045",
-   "rule": "カードパック 開封",
-   "note": "カードパック ブラインドボックス"
-  },
-  {
-   "id": "20261211-185715-3-run-0045",
-   "goalStep": "levelup",
-   "image": "cases/20261211-185715-3-run-0045.jpg",
-   "expect": {
-    "kind": "tap",
-    "box": [
-     -24,
-     605,
-     240,
-     240
-    ],
-    "loose": true
-   },
-   "source": "20261211-185715-3-run/0045",
-   "rule": "カードパック 開封",
-   "note": "カードパック 開封（ブラインドボックス選択）"
-  },
-  {
-   "id": "20261214-094859-1-run-0002",
-   "goalStep": "levelup",
-   "image": "cases/20261214-094859-1-run-0002.jpg",
-   "expect": {
-    "kind": "tap",
-    "box": [
-     548,
-     -48,
-     240,
-     240
-    ]
-   },
-   "source": "20261214-094859-1-run/0002",
-   "note": "ストア（商店弹窗）"
-  },
-  {
-   "id": "20261214-094904-2-run-0002",
-   "goalStep": "levelup",
-   "image": "cases/20261214-094904-2-run-0002.jpg",
-   "expect": {
-    "kind": "tap",
-    "box": [
-     556,
-     -47,
-     240,
-     240
-    ]
-   },
-   "source": "20261214-094904-2-run/0002",
-   "note": "ストア（商店）"
-  },
-  {
-   "id": "20261214-094909-3-run-0002",
-   "goalStep": "levelup",
-   "image": "cases/20261214-094909-3-run-0002.jpg",
-   "expect": {
-    "kind": "tap",
-    "box": [
-     550,
+     558,
      -45,
      240,
      240
     ]
    },
-   "source": "20261214-094909-3-run/0002",
-   "note": "ストア（商店弹窗）"
+   "source": "20261214-130003-1-run/0004",
+   "note": "ストア（商店弹窗）",
+   "state": {
+    "storyDone": true,
+    "panelTaps": 0,
+    "builds": 0,
+    "panelCloses": 0,
+    "bubbleTaps": 0
+   }
+  },
+  {
+   "id": "20261214-130003-1-run-0005",
+   "goalStep": "levelup",
+   "image": "cases/20261214-130003-1-run-0005.jpg",
+   "expect": {
+    "kind": "tap",
+    "box": [
+     300,
+     1160,
+     180,
+     80
+    ]
+   },
+   "source": "20261214-130003-1-run/0005",
+   "note": "序章 ものがたり",
+   "state": {
+    "storyDone": true,
+    "panelTaps": 0,
+    "builds": 0,
+    "panelCloses": 0,
+    "bubbleTaps": 0
+   }
+  },
+  {
+   "id": "20261214-130003-1-run-0089",
+   "goalStep": "levelup",
+   "image": "cases/20261214-130003-1-run-0089.jpg",
+   "expect": {
+    "kind": "tap",
+    "box": [
+     339,
+     607,
+     240,
+     240
+    ],
+    "loose": true
+   },
+   "source": "20261214-130003-1-run/0089",
+   "rule": "BLIND BOX 开箱",
+   "note": "BLIND BOX 开箱",
+   "state": {
+    "storyDone": true,
+    "panelTaps": 0,
+    "builds": 10,
+    "panelCloses": 5,
+    "bubbleTaps": 5
+   }
+  },
+  {
+   "id": "20261214-130008-2-run-0004",
+   "goalStep": "levelup",
+   "image": "cases/20261214-130008-2-run-0004.jpg",
+   "expect": {
+    "kind": "tap",
+    "box": [
+     546,
+     -42,
+     240,
+     240
+    ]
+   },
+   "source": "20261214-130008-2-run/0004",
+   "note": "商店弹窗",
+   "state": {
+    "storyDone": true,
+    "panelTaps": 0,
+    "builds": 0,
+    "panelCloses": 0,
+    "bubbleTaps": 0
+   }
+  },
+  {
+   "id": "20261214-130008-2-run-0005",
+   "goalStep": "levelup",
+   "image": "cases/20261214-130008-2-run-0005.jpg",
+   "expect": {
+    "kind": "tap",
+    "box": [
+     300,
+     1160,
+     180,
+     80
+    ]
+   },
+   "source": "20261214-130008-2-run/0005",
+   "note": "序章 ものかたり",
+   "state": {
+    "storyDone": true,
+    "panelTaps": 0,
+    "builds": 0,
+    "panelCloses": 0,
+    "bubbleTaps": 0
+   }
+  },
+  {
+   "id": "20261214-130008-2-run-0087",
+   "goalStep": "levelup",
+   "image": "cases/20261214-130008-2-run-0087.jpg",
+   "expect": {
+    "kind": "tap",
+    "box": [
+     332,
+     567,
+     240,
+     240
+    ],
+    "loose": true
+   },
+   "source": "20261214-130008-2-run/0087",
+   "rule": "BLIND BOX 开箱",
+   "note": "BLIND BOX 开箱",
+   "state": {
+    "storyDone": true,
+    "panelTaps": 0,
+    "builds": 10,
+    "panelCloses": 5,
+    "bubbleTaps": 5
+   }
+  },
+  {
+   "id": "20261214-130013-3-run-0003",
+   "goalStep": "levelup",
+   "image": "cases/20261214-130013-3-run-0003.jpg",
+   "expect": {
+    "kind": "tap",
+    "box": [
+     559,
+     -45,
+     240,
+     240
+    ]
+   },
+   "source": "20261214-130013-3-run/0003",
+   "note": "商店弹窗",
+   "state": {
+    "storyDone": false,
+    "panelTaps": 0,
+    "builds": 0,
+    "panelCloses": 0,
+    "bubbleTaps": 0
+   }
+  },
+  {
+   "id": "20261214-130013-3-run-0005",
+   "goalStep": "levelup",
+   "image": "cases/20261214-130013-3-run-0005.jpg",
+   "expect": {
+    "kind": "tap",
+    "box": [
+     300,
+     1160,
+     180,
+     80
+    ]
+   },
+   "source": "20261214-130013-3-run/0005",
+   "note": "序章 ものがたり",
+   "state": {
+    "storyDone": true,
+    "panelTaps": 0,
+    "builds": 0,
+    "panelCloses": 0,
+    "bubbleTaps": 0
+   }
+  },
+  {
+   "id": "20261214-130013-3-run-0016",
+   "goalStep": "levelup",
+   "image": "cases/20261214-130013-3-run-0016.jpg",
+   "expect": {
+    "kind": "tap",
+    "box": [
+     290,
+     1010,
+     240,
+     240
+    ],
+    "loose": true
+   },
+   "source": "20261214-130013-3-run/0016",
+   "rule": "建造面板",
+   "note": "建造面板",
+   "state": {
+    "storyDone": true,
+    "panelTaps": 2,
+    "builds": 6,
+    "panelCloses": 2,
+    "bubbleTaps": 0
+   }
+  },
+  {
+   "id": "20261214-130013-3-run-0082",
+   "goalStep": "levelup",
+   "image": "cases/20261214-130013-3-run-0082.jpg",
+   "expect": {
+    "kind": "tap",
+    "box": [
+     10,
+     670,
+     240,
+     240
+    ],
+    "loose": true
+   },
+   "source": "20261214-130013-3-run/0082",
+   "rule": "BLIND BOX 开箱",
+   "note": "BLIND BOX 开箱",
+   "state": {
+    "storyDone": true,
+    "panelTaps": 0,
+    "builds": 8,
+    "panelCloses": 4,
+    "bubbleTaps": 5
+   }
+  },
+  {
+   "id": "20261214-131011-1-run-0002",
+   "goalStep": "levelup",
+   "image": "cases/20261214-131011-1-run-0002.jpg",
+   "expect": {
+    "kind": "wait"
+   },
+   "source": "20261214-131011-1-run/0002",
+   "note": "加载- G123 LOGO",
+   "state": {
+    "storyDone": false,
+    "panelTaps": 0,
+    "builds": 0,
+    "panelCloses": 0,
+    "bubbleTaps": 0,
+    "blindTaps": 0
+   }
+  },
+  {
+   "id": "20261214-131011-1-run-0016",
+   "goalStep": "levelup",
+   "image": "cases/20261214-131011-1-run-0016.jpg",
+   "expect": {
+    "kind": "tap",
+    "box": [
+     255,
+     980,
+     240,
+     240
+    ],
+    "loose": true
+   },
+   "source": "20261214-131011-1-run/0016",
+   "rule": "建造面板",
+   "note": "カスカベ地図 建造面板",
+   "state": {
+    "storyDone": true,
+    "panelTaps": 2,
+    "builds": 6,
+    "panelCloses": 2,
+    "bubbleTaps": 0,
+    "blindTaps": 0
+   }
+  },
+  {
+   "id": "20261214-131016-2-run-0002",
+   "goalStep": "levelup",
+   "image": "cases/20261214-131016-2-run-0002.jpg",
+   "expect": {
+    "kind": "wait"
+   },
+   "source": "20261214-131016-2-run/0002",
+   "note": "加载中",
+   "state": {
+    "storyDone": false,
+    "panelTaps": 0,
+    "builds": 0,
+    "panelCloses": 0,
+    "bubbleTaps": 0,
+    "blindTaps": 0
+   }
+  },
+  {
+   "id": "20261214-131021-3-run-0002",
+   "goalStep": "levelup",
+   "image": "cases/20261214-131021-3-run-0002.jpg",
+   "expect": {
+    "kind": "wait"
+   },
+   "source": "20261214-131021-3-run/0002",
+   "note": "G123加载画面",
+   "state": {
+    "storyDone": false,
+    "panelTaps": 0,
+    "builds": 0,
+    "panelCloses": 0,
+    "bubbleTaps": 0,
+    "blindTaps": 0
+   }
+  },
+  {
+   "id": "20261214-131823-1-run-0002",
+   "goalStep": "levelup",
+   "image": "cases/20261214-131823-1-run-0002.jpg",
+   "expect": {
+    "kind": "wait"
+   },
+   "source": "20261214-131823-1-run/0002",
+   "note": "加载画面",
+   "state": {
+    "storyDone": false,
+    "panelTaps": 0,
+    "builds": 0,
+    "panelCloses": 0,
+    "bubbleTaps": 0,
+    "blindTaps": 0
+   }
+  },
+  {
+   "id": "20261214-133506-3-run-0044",
+   "goalStep": "levelup",
+   "image": "cases/20261214-133506-3-run-0044.jpg",
+   "expect": {
+    "kind": "tap",
+    "box": [
+     145,
+     1150,
+     120,
+     125
+    ]
+   },
+   "source": "20261214-133506-3-run/0044",
+   "note": "すごろく マップ",
+   "state": {
+    "storyDone": true,
+    "panelTaps": 0,
+    "builds": 2,
+    "panelCloses": 1,
+    "bubbleTaps": 4,
+    "blindTaps": 6
+   }
+  },
+  {
+   "id": "20261214-133525-1-run-0001",
+   "goalStep": "levelup",
+   "image": "cases/20261214-133525-1-run-0001.jpg",
+   "expect": {
+    "kind": "wait"
+   },
+   "source": "20261214-133525-1-run/0001",
+   "note": "加载中-Enter Game",
+   "state": {
+    "storyDone": false,
+    "panelTaps": 0,
+    "builds": 0,
+    "panelCloses": 0,
+    "bubbleTaps": 0,
+    "blindTaps": 0
+   }
+  },
+  {
+   "id": "20261214-133525-1-run-0033",
+   "goalStep": "levelup",
+   "image": "cases/20261214-133525-1-run-0033.jpg",
+   "expect": {
+    "kind": "tap",
+    "box": [
+     290,
+     275,
+     240,
+     240
+    ]
+   },
+   "source": "20261214-133525-1-run/0033",
+   "note": "ソウルリーパーのボード（すごろくステージ）",
+   "state": {
+    "storyDone": true,
+    "panelTaps": 0,
+    "builds": 2,
+    "panelCloses": 1,
+    "bubbleTaps": 5,
+    "blindTaps": 0
+   }
+  },
+  {
+   "id": "20261214-133535-3-run-0032",
+   "goalStep": "levelup",
+   "image": "cases/20261214-133535-3-run-0032.jpg",
+   "expect": {
+    "kind": "tap",
+    "box": [
+     280,
+     300,
+     240,
+     240
+    ]
+   },
+   "source": "20261214-133535-3-run/0032",
+   "note": "エターナルXのボード",
+   "state": {
+    "storyDone": true,
+    "panelTaps": 0,
+    "builds": 2,
+    "panelCloses": 1,
+    "bubbleTaps": 5,
+    "blindTaps": 0
+   }
+  },
+  {
+   "id": "20261214-133525-1-run-0009",
+   "goalStep": "levelup",
+   "image": "cases/20261214-133525-1-run-0009.jpg",
+   "expect": {
+    "kind": "avoid",
+    "box": [
+     630,
+     814,
+     86,
+     86
+    ]
+   },
+   "source": "20261214-133525-1-run/0009",
+   "rule": "建造面板",
+   "note": "规则「建造面板」点了 建造面板 台词▼，画面没反应",
+   "state": {
+    "storyDone": true,
+    "panelTaps": 2,
+    "builds": 2,
+    "panelCloses": 0,
+    "bubbleTaps": 0,
+    "blindTaps": 0
+   }
+  },
+  {
+   "id": "20261214-133525-1-run-0047",
+   "goalStep": "levelup",
+   "image": "cases/20261214-133525-1-run-0047.jpg",
+   "expect": {
+    "kind": "avoid",
+    "box": [
+     306,
+     1030,
+     140,
+     140
+    ]
+   },
+   "source": "20261214-133525-1-run/0047",
+   "rule": "建造面板",
+   "note": "规则「建造面板」点了 建造面板 建建筑，画面没反应",
+   "state": {
+    "storyDone": true,
+    "panelTaps": 1,
+    "builds": 3,
+    "panelCloses": 1,
+    "bubbleTaps": 5,
+    "blindTaps": 6
+   }
+  },
+  {
+   "id": "20261214-133525-1-run-0051",
+   "goalStep": "levelup",
+   "image": "cases/20261214-133525-1-run-0051.jpg",
+   "expect": {
+    "kind": "avoid",
+    "box": [
+     306,
+     1030,
+     140,
+     140
+    ]
+   },
+   "source": "20261214-133525-1-run/0051",
+   "rule": "建造面板",
+   "note": "规则「建造面板」点了 建造面板 建建筑，画面没反应",
+   "state": {
+    "storyDone": true,
+    "panelTaps": 1,
+    "builds": 5,
+    "panelCloses": 2,
+    "bubbleTaps": 5,
+    "blindTaps": 6
+   }
+  },
+  {
+   "id": "20261214-133530-2-run-0008",
+   "goalStep": "levelup",
+   "image": "cases/20261214-133530-2-run-0008.jpg",
+   "expect": {
+    "kind": "avoid",
+    "box": [
+     630,
+     810,
+     86,
+     86
+    ]
+   },
+   "source": "20261214-133530-2-run/0008",
+   "rule": "建造面板",
+   "note": "规则「建造面板」点了 建造面板 台词▼，画面没反应",
+   "state": {
+    "storyDone": true,
+    "panelTaps": 2,
+    "builds": 2,
+    "panelCloses": 0,
+    "bubbleTaps": 0,
+    "blindTaps": 0
+   }
+  },
+  {
+   "id": "20261214-135538-2-run-0015",
+   "goalStep": "levelup",
+   "image": "cases/20261214-135538-2-run-0015.jpg",
+   "expect": {
+    "kind": "avoid",
+    "box": [
+     600,
+     565,
+     140,
+     140
+    ]
+   },
+   "source": "20261214-135538-2-run/0015",
+   "rule": "空色の会話 ▼",
+   "note": "规则「空色の会話 ▼」点了 空色の会話 ▼，画面没反应",
+   "state": {
+    "storyDone": true,
+    "panelTaps": 0,
+    "builds": 2,
+    "guideBuilds": 2,
+    "panelCloses": 1,
+    "bubbleTaps": 2,
+    "blindTaps": 0
+   }
+  },
+  {
+   "id": "20261214-135538-2-run-0043",
+   "goalStep": "levelup",
+   "image": "cases/20261214-135538-2-run-0043.jpg",
+   "expect": {
+    "kind": "avoid",
+    "box": [
+     600,
+     565,
+     140,
+     140
+    ]
+   },
+   "source": "20261214-135538-2-run/0043",
+   "rule": "空色の会話 ▼",
+   "note": "规则「空色の会話 ▼」点了 空色の会話 ▼，画面没反应",
+   "state": {
+    "storyDone": true,
+    "panelTaps": 0,
+    "builds": 2,
+    "guideBuilds": 2,
+    "panelCloses": 1,
+    "bubbleTaps": 5,
+    "blindTaps": 0
+   }
+  },
+  {
+   "id": "20261214-135538-2-run-0044",
+   "goalStep": "levelup",
+   "image": "cases/20261214-135538-2-run-0044.jpg",
+   "expect": {
+    "kind": "avoid",
+    "box": [
+     600,
+     565,
+     140,
+     140
+    ]
+   },
+   "source": "20261214-135538-2-run/0044",
+   "rule": "空色の会話 ▼",
+   "note": "规则「空色の会話 ▼」点了 空色の会話 ▼，画面没反应",
+   "state": {
+    "storyDone": true,
+    "panelTaps": 0,
+    "builds": 2,
+    "guideBuilds": 2,
+    "panelCloses": 1,
+    "bubbleTaps": 5,
+    "blindTaps": 0
+   }
+  },
+  {
+   "id": "20261214-135543-3-run-0015",
+   "goalStep": "levelup",
+   "image": "cases/20261214-135543-3-run-0015.jpg",
+   "expect": {
+    "kind": "avoid",
+    "box": [
+     600,
+     565,
+     140,
+     140
+    ]
+   },
+   "source": "20261214-135543-3-run/0015",
+   "rule": "空色の会話 ▼",
+   "note": "规则「空色の会話 ▼」点了 空色の会話 ▼，画面没反应",
+   "state": {
+    "storyDone": true,
+    "panelTaps": 0,
+    "builds": 2,
+    "guideBuilds": 2,
+    "panelCloses": 1,
+    "bubbleTaps": 2,
+    "blindTaps": 0
+   }
   }
  ]
 }

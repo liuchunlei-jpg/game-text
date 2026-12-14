@@ -2,86 +2,77 @@
  "screenWidth": 750,
  "templates": [
   {
-   "name": "town-bubble-right",
-   "file": "town-bubble-right.png",
+   "name": "build-panel-close-x",
+   "file": "build-panel-close-x.png",
    "threshold": 20,
    "region": [
-    550,
-    985,
-    190,
-    195
+    280,
+    1250,
+    180,
+    84
    ],
-   "note": "タウンの会話バブル：底部吹气框右侧（白纸+图钉+▽），此时页面下方没有建筑面板",
-   "source": {
-    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0002.png",
-    "box": [
-     555,
-     990,
-     185,
-     190
-    ]
-   }
-  },
-  {
-   "name": "panel-build-card",
-   "file": "panel-build-card.png",
-   "threshold": 50,
-   "region": [
-    308,
-    1044,
-    148,
-    130
-   ],
-   "note": "カスカベへようこそ建設：第3张建筑卡的橙色发光可工事状态（点位、小人立绘）",
+   "click": {
+    "x": 66,
+    "y": 18
+   },
+   "note": "建造面板底部中央红色圆形✕关闭按钮（点它关面板回すごろく）",
    "source": {
     "png": "runs/shinchan/levelup/demos/20261211-171909-run/0004.png",
     "box": [
-     312,
-     1048,
-     140,
-     122
+     310,
+     1280,
+     120,
+     50
     ]
    }
   },
   {
-   "name": "panel-talk-arrow",
-   "file": "panel-talk-arrow.png",
-   "threshold": 12,
-   "region": [
-    634,
-    806,
-    73,
-    70
-   ],
-   "note": "カスカベ建設パネルの会話：面板+吹气框时右下角的▽推进箭头",
-   "source": {
-    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0006.png",
-    "box": [
-     638,
-     810,
-     65,
-     62
-    ]
-   }
-  },
-  {
-   "name": "panel-close-text",
-   "file": "panel-close-text.png",
+   "name": "story-start",
+   "file": "story-start.png",
    "threshold": 20,
    "region": [
-    226,
-    776,
-    343,
-    103
+    270,
+    1140,
+    240,
+    130
    ],
-   "note": "カスカベ建設パネル閉じる：面板上方吹气框的两行台词（无▽）",
+   "click": {
+    "x": 66,
+    "y": 50
+   },
+   "note": "序章剧情画面底部橙色「スタート」按钮文字，点它开始游戏",
    "source": {
-    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0008.png",
+    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0001.png",
     "box": [
-     230,
-     780,
-     335,
-     95
+     310,
+     1170,
+     160,
+     60
+    ]
+   }
+  },
+  {
+   "name": "build-panel-title",
+   "file": "build-panel-title.png",
+   "threshold": 20,
+   "region": [
+    190,
+    960,
+    140,
+    110
+   ],
+   "click": {
+    "x": 156,
+    "y": 140
+   },
+   "note": "底部白条上的「カスカベへようこそ」标题文字（第三张建筑卡附近），用于认建造面板",
+   "source": {
+    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0004.png",
+    "box": [
+     220,
+     990,
+     80,
+     50
     ]
    }
   },
@@ -91,365 +82,411 @@
    "threshold": 20,
    "region": [
     150,
-    270,
+    280,
     430,
-    145
+    160
    ],
-   "note": "ものがたり：彩色标题「ものがたり」+书本/铅笔图案",
+   "note": "序章剧情画面顶部的粉彩标题「ものがたり」",
    "source": {
     "png": "runs/shinchan/levelup/demos/20261211-171909-run/0001.png",
     "box": [
-     165,
-     285,
-     400,
-     115
+     200,
+     322,
+     330,
+     82
     ]
    }
   },
   {
-   "name": "sugoroku-go",
-   "file": "sugoroku-go.png",
-   "threshold": 50,
+   "name": "sugoroku-intro-cell380",
+   "file": "sugoroku-intro-cell380.png",
+   "threshold": 9,
    "region": [
-    311,
-    1041,
-    133,
-    93
+    110,
+    460,
+    200,
+    170
+   ],
+   "note": "ボード導入帧里すごろく板的「380」粉色マス（固定格子），用于认出棋盘已出现且无HUD的导入画面",
+   "source": {
+    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0009.png",
+    "box": [
+     170,
+     520,
+     80,
+     50
+    ]
+   }
+  },
+  {
+   "name": "sugoroku-intro-castle",
+   "file": "sugoroku-intro-castle.png",
+   "threshold": 20,
+   "region": [
+    270,
+    800,
+    300,
+    220
+   ],
+   "note": "ボード導入帧棋盘底部红色「800」城堡起点格（固定），认導入画面",
+   "source": {
+    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0009.png",
+    "box": [
+     320,
+     845,
+     200,
+     125
+    ]
+   }
+  },
+  {
+   "name": "kasukabe-bubble-arrow",
+   "file": "kasukabe-bubble-arrow.png",
+   "threshold": 20,
+   "region": [
+    600,
+    1060,
+    150,
+    130
+   ],
+   "note": "しんちゃん白色纸片气泡右下角的淡▼和气泡圆角（点在气泡上推进台词）",
+   "source": {
+    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0002.png",
+    "box": [
+     645,
+     1105,
+     70,
+     60
+    ]
+   }
+  },
+  {
+   "name": "sky-green-bubble-outline",
+   "file": "sky-green-bubble-outline.png",
+   "threshold": 20,
+   "region": [
+    120,
+    600,
+    230,
+    160
    ],
    "click": {
-    "x": 75,
-    "y": 72
+    "x": 205,
+    "y": -90
    },
-   "note": "すごろく盤面：红色大GO按钮上的「GO」字样",
+   "note": "空色の会話（グリーン気泡）画面：绿色手绘气泡下缘的波浪描边（固定不变），点气泡中央推进台词",
    "source": {
-    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0021.png",
+    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0012.png",
     "box": [
-     315,
-     1045,
-     125,
-     85
-    ]
-   }
-  },
-  {
-   "name": "kazama-ring",
-   "file": "kazama-ring.png",
-   "threshold": 20,
-   "region": [
-    326,
-    381,
-    128,
-    118
-   ],
-   "note": "風間トオルのボード探索：书桌上方的金色光圈（可点探索点）",
-   "source": {
-    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0014.png",
-    "box": [
-     330,
-     385,
+     170,
+     650,
      120,
-     110
+     50
     ]
    }
   },
   {
-   "name": "kazama-result-btn",
-   "file": "kazama-result-btn.png",
+   "name": "sky-green-bubble-arrow",
+   "file": "sky-green-bubble-arrow.png",
    "threshold": 20,
    "region": [
-    231,
-    1204,
-    293,
-    86
+    640,
+    630,
+    110,
+    110
    ],
-   "note": "風間トオルのボード結果：白色面板底部的蓝色「受取」按钮",
+   "note": "空色の会話（グリーン気泡）画面：气泡右下角绿色▼与右缘风间头像一角",
+   "source": {
+    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0012.png",
+    "box": [
+     670,
+     660,
+     80,
+     50
+    ]
+   }
+  },
+  {
+   "name": "kasukabe-bubble-top",
+   "file": "kasukabe-bubble-top.png",
+   "threshold": 20,
+   "region": [
+    240,
+    880,
+    280,
+    170
+   ],
+   "note": "しんちゃん白色纸片气泡上边缘的撕纸锯齿+地图草地背景（地图解说画面下半屏气泡）",
+   "source": {
+    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0003.png",
+    "box": [
+     300,
+     930,
+     160,
+     70
+    ]
+   }
+  },
+  {
+   "name": "sugoroku-go-button",
+   "file": "sugoroku-go-button.png",
+   "threshold": 27.6,
+   "region": [
+    180,
+    950,
+    400,
+    330
+   ],
+   "note": "すごろくボード正中央红色大圆「GO」按钮（截红圆内白字区域），点它掷骰；板面+HUD 的セリフ帧上也有同一个按钮",
+   "source": {
+    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0010.png",
+    "box": [
+     288,
+     1015,
+     172,
+     170
+    ]
+   }
+  },
+  {
+   "name": "sugoroku-tab-boueitai",
+   "file": "sugoroku-tab-boueitai.png",
+   "threshold": 20,
+   "region": [
+    0,
+    1150,
+    200,
+    184
+   ],
+   "note": "すごろくボード底部蓝色横条最左「防衛隊」标签（手套图标+文字），固定不变；板面+HUD 的セリフ帧上也有",
+   "source": {
+    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0010.png",
+    "box": [
+     22,
+     1182,
+     100,
+     105
+    ]
+   }
+  },
+  {
+   "name": "itazura-result-uketori",
+   "file": "itazura-result-uketori.png",
+   "threshold": 20,
+   "region": [
+    200,
+    1180,
+    490,
+    110
+   ],
+   "note": "いたずら結果面板底部蓝色圆角「受取」按钮（帧16位置；帧30因多一个シェア按钮而右移，region放宽覆盖），点它领奖励",
    "source": {
     "png": "runs/shinchan/levelup/demos/20261211-171909-run/0016.png",
     "box": [
      235,
-     1208,
-     285,
-     78
-    ]
-   }
-  },
-  {
-   "name": "misae-change-bar",
-   "file": "misae-change-bar.png",
-   "threshold": 20,
-   "region": [
-    241,
-    1201,
-    318,
-    78
-   ],
-   "note": "みさえのボード探索：最底部「相手を変更」横条",
-   "source": {
-    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0029.png",
-    "box": [
-     245,
-     1205,
-     310,
-     70
-    ]
-   }
-  },
-  {
-   "name": "misae-result-share",
-   "file": "misae-result-share.png",
-   "threshold": 20,
-   "region": [
-    106,
-    1218,
-    238,
-    78
-   ],
-   "note": "みさえのボード結果：底部橙色「シェア」按钮（左侧，右边是受取）",
-   "source": {
-    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0030.png",
-    "box": [
-     110,
-     1222,
-     230,
-     70
-    ]
-   }
-  },
-  {
-   "name": "get-bonus-logo",
-   "file": "get-bonus-logo.png",
-   "threshold": 20,
-   "region": [
-    94,
-    168,
-    243,
-    98
-   ],
-   "note": "GET!!ボーナス：卡片左上角的「GET!!」彩字",
-   "source": {
-    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0025.png",
-    "box": [
-     98,
-     172,
-     235,
-     90
-    ]
-   }
-  },
-  {
-   "name": "cardpack-box",
-   "file": "cardpack-box.png",
-   "threshold": 25,
-   "region": [
-    10,
-    620,
-    730,
-    700
-   ],
-   "note": "カードパック開封：粉色 BLIND BOX 盒面（开过的格会换成台座立绘）。搜索范围放到整个货架（x 10-740 / y 620-1290），这样任意一格被开掉后还能认出剩下盒子；点命中盒子的中心",
-   "source": {
-    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0037.png",
-    "box": [
-     25,
-     895,
-     140,
-     165
-    ]
-   }
-  },
-  {
-   "name": "cardpack-talk-end",
-   "file": "cardpack-talk-end.png",
-   "threshold": 20,
-   "region": [
-    636,
-    881,
-    108,
-    93
-   ],
-   "note": "カードパック会話：底部吹气框右端（白纸+▽，无文字）",
-   "source": {
-    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0035.png",
-    "box": [
-     640,
-     885,
-     100,
-     85
-    ]
-   }
-  },
-  {
-   "name": "congrats-text",
-   "file": "congrats-text.png",
-   "threshold": 34,
-   "region": [
-    186,
-    696,
-    398,
-    103
-   ],
-   "note": "おめでとう：彩字「おめでとう！」（おめでとうの字が拡大アニメで揺れるので、コレクション見出し付きの変体でも認められるよう閾値を 34 に広げた。plan 上は 0041 だけ、他帧は 89 以上離れている）",
-   "source": {
-    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0041.png",
-    "box": [
-     190,
-     700,
-     390,
-     95
-    ]
-   }
-  },
-  {
-   "name": "sky-talk-end",
-   "file": "sky-talk-end.png",
-   "threshold": 20,
-   "region": [
-    196,
-    441,
-    218,
-    66
-   ],
-   "note": "青空の吹き出し：草绿气泡的上缘（无人物、无文字）",
-   "source": {
-    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0012.png",
-    "box": [
-     200,
-     445,
-     210,
+     1210,
+     280,
      58
     ]
    }
   },
   {
-   "name": "build-prompt-icon",
-   "file": "build-prompt-icon.png",
+   "name": "bonus-card-corner",
+   "file": "bonus-card-corner.png",
+   "threshold": 20,
+   "click": {
+    "x": -200,
+    "y": 310
+   },
+   "note": "GETボーナスカード画面：竖卡右上角的白底蓝边圆角（固定面板边角），点卡片中央关掉",
+   "source": {
+    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0025.png",
+    "box": [
+     530,
+     210,
+     80,
+     50
+    ]
+   }
+  },
+  {
+   "name": "bonus-card-header",
+   "file": "bonus-card-header.png",
    "threshold": 20,
    "region": [
-    148,
-    1174,
-    130,
-    136
+    190,
+    200,
+    400,
+    120
    ],
    "click": {
-    "x": 62,
-    "y": 60
+    "x": 80,
+    "y": 282
    },
-   "note": "建設ボタン促し：左下角放大发光的「建設」图标（含浅蓝圆形底板，与普通HUD小图标区分）",
+   "note": "GETボーナスカード画面：卡片顶部咖啡色条上的「ボーナス！」标题（固定文字），点卡片中央关掉",
+   "source": {
+    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0025.png",
+    "box": [
+     250,
+     238,
+     280,
+     42
+    ]
+   }
+  },
+  {
+   "name": "blindbox-reward-title",
+   "file": "blindbox-reward-title.png",
+   "threshold": 20,
+   "region": [
+    340,
+    180,
+    320,
+    120
+   ],
+   "click": {
+    "x": -20,
+    "y": 570
+   },
+   "note": "カードコレクション（BLIND BOX）画面中间白色面板顶部的「3つ揃えると獲得：」斜条，固定不变；点下方 BLIND BOX 卡片开箱",
+   "source": {
+    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0035.png",
+    "box": [
+     390,
+     210,
+     220,
+     60
+    ]
+   }
+  },
+  {
+   "name": "blindbox-name-ai",
+   "file": "blindbox-name-ai.png",
+   "threshold": 20,
+   "region": [
+    240,
+    40,
+    220,
+    130
+   ],
+   "note": "カードコレクション画面顶部黄/白斜贴标题卡上的角色名「酢乙女あい」文字，固定不变",
+   "source": {
+    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0035.png",
+    "box": [
+     290,
+     80,
+     120,
+     50
+    ]
+   }
+  },
+  {
+   "name": "sugoroku-build-notify-house",
+   "file": "sugoroku-build-notify-house.png",
+   "threshold": 20,
+   "region": [
+    105,
+    1115,
+    200,
+    200
+   ],
+   "click": {
+    "x": 27,
+    "y": 80
+   },
+   "note": "すごろく板上蓝色圆形「建設」通知气泡里的房子图标+红色角标（盖住底部建設标签），点它回カスカベ建造面板",
    "source": {
     "png": "runs/shinchan/levelup/demos/20261211-171909-run/0042.png",
     "box": [
-     152,
-     1178,
-     122,
-     128
+     155,
+     1160,
+     100,
+     105
+    ]
+   },
+   "alts": [
+    "sugoroku-build-notify-house-alt1.png"
+   ]
+  },
+  {
+   "name": "itazura-ring-spark",
+   "file": "itazura-ring-spark.png",
+   "threshold": 35.6,
+   "note": "いたずらボード（建物選択）：金色光圈下缘的四角闪光小星（每个光圈都有，位置随光圈变，不设 region）",
+   "source": {
+    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0014.png",
+    "box": [
+     148,
+     466,
+     40,
+     38
     ]
    }
   },
   {
-   "name": "speech-paper-blank",
-   "file": "speech-paper-blank.png",
-   "threshold": 6,
+   "name": "itazura-board-title",
+   "file": "itazura-board-title.png",
+   "threshold": 20,
    "region": [
-    0,
-    300,
-    750,
-    950
+    180,
+    50,
+    520,
+    150
    ],
-   "note": "通用「吹气框白纸」标记：纸面空白处（无文字无图钉），气泡位置会变所以用大 region",
+   "note": "顶部奶油色标题条「風間 トオルのボード」（◯◯のボード），用于认いたずらボード（会話）；建物選択帧和同板的いたずら結果帧也有这条",
+   "source": {
+    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0013.png",
+    "box": [
+     235,
+     82,
+     410,
+     66
+    ]
+   }
+  },
+  {
+   "name": "itazura-board-arrow",
+   "file": "itazura-board-arrow.png",
+   "threshold": 20,
+   "region": [
+    630,
+    1080,
+    100,
+    80
+   ],
+   "click": {
+    "x": -288,
+    "y": 18
+   },
+   "note": "底部小纸片对话框右下角的淡▼（建物選択帧同位置没有▼），配合标题条认いたずらボード（会話），也用于点它推进台词",
+   "source": {
+    "png": "runs/shinchan/levelup/demos/20261211-171909-run/0013.png",
+    "box": [
+     650,
+     1101,
+     44,
+     33
+    ]
+   }
+  },
+  {
+   "name": "sugo-bubble-vmark",
+   "file": "sugo-bubble-vmark.png",
+   "threshold": 20,
+   "region": [
+    560,
+    300,
+    190,
+    660
+   ],
+   "note": "しんちゃん台词纸片气泡右下角的灰色▼（点了推进台词）",
    "source": {
     "png": "runs/shinchan/levelup/demos/20261211-171909-run/0017.png",
     "box": [
-     350,
-     626,
-     200,
-     26
-    ]
-   }
-  },
-  {
-   "name": "g123-loading",
-   "file": "g123-loading.png",
-   "threshold": 20,
-   "region": [
-    150,
-    540,
-    450,
-    220
-   ],
-   "note": "平台加载页：深色背景上的黄绿色「G123」logo（底部黄条上的角色会移动，所以不截底部）",
-   "source": {
-    "png": "runs/shinchan/levelup/train/20261211-175211/round-1/20261211-175211-1-run/0001.png",
-    "box": [
-     250,
-     618,
-     250,
-     80
-    ]
-   }
-  },
-  {
-   "name": "game-loading-splash",
-   "file": "game-loading-splash.png",
-   "threshold": 15,
-   "region": [
-    100,
-    1245,
-    560,
-    89
-   ],
-   "note": "游戏本体启动 splash：底部两行版权小字（©臼井儀人／双葉社・シンエイ動画・テレビ朝日・ADK 1993-2026）。上方进度条 75.0% 会动，所以只截这一块静态的；认出后只等待、不点击，别交给 AI",
-   "source": {
-    "png": "runs/shinchan/levelup/train/20261211-175211/round-1/20261211-175211-1-run/0003.png",
-    "box": [
-     140,
-     1266,
-     470,
-     54
-    ]
-   }
-  },
-  {
-   "name": "next",
-   "file": "next.png",
-   "threshold": 21,
-   "note": "对话气泡右下的灰色 ∨：一句话打完了才出现，点它推进（从旧脚本沿用，已验证）",
-   "source": {
-    "png": "runs/shinchan/levelup/train/20261211-105019/round-1/practice/20261211-105019-1-run/0025.png",
-    "box": [
-     648,
-     836,
-     44,
-     30
-    ]
-   }
-  },
-  {
-   "name": "next-cloud",
-   "file": "next-cloud.png",
-   "threshold": 36,
-   "note": "云朵对话框右下的绿色 ∨（从旧脚本沿用，已验证）",
-   "source": {
-    "png": "runs/shinchan/levelup/train/20261211-105019/round-1/practice/20261211-105019-1-run/0038.png",
-    "box": [
-     657,
-     621,
-     40,
-     28
-    ]
-   }
-  },
-  {
-   "name": "next-story",
-   "file": "next-story.png",
-   "threshold": 30,
-   "note": "ものがたり笔记页右下蓝色云里的黄色 ∨（从旧脚本沿用，已验证）",
-   "source": {
-    "png": "runs/shinchan/levelup/train/20261211-105019/round-1/practice/20261211-105019-1-run/0016.png",
-    "box": [
-     655,
-     955,
-     50,
-     38
+     650,
+     628,
+     46,
+     46
     ]
    }
   },
@@ -458,19 +495,69 @@
    "file": "store-title.png",
    "threshold": 20,
    "region": [
-    150,
-    10,
-    450,
-    120
+    260,
+    20,
+    140,
+    110
    ],
-   "note": "ストア（商店弹窗）顶部黄绿色「G ストア」标题：付费商店，出现时一定要关闭（点右上角 ×（670,77）），不能交给 AI、也不能点任何商品/スタート",
+   "click": {
+    "x": 374,
+    "y": 25
+   },
+   "note": "課金ストア弹窗顶部的「G ストア」标题字（固定），用于认出商店弹窗；点右上角手绘 ✕ 关掉",
    "source": {
-    "png": "runs/shinchan/levelup/train/20261214-094859/round-1/20261214-094859-1-run/0002.png",
+    "png": "runs/shinchan/levelup/train/20261214-130003/round-1/20261214-130003-1-run/0004.png",
     "box": [
      290,
-     52,
-     250,
-     52
+     50,
+     80,
+     50
+    ]
+   }
+  },
+  {
+   "name": "g123-loading-logo",
+   "file": "g123-loading-logo.png",
+   "threshold": 20,
+   "region": [
+    150,
+    500,
+    450,
+    350
+   ],
+   "note": "G123 平台启动加载画面中央的黄绿色「G123」logo 字样（静态），认出后 sleep 等加载完成，别交给 AI",
+   "source": {
+    "png": "runs/shinchan/levelup/train/20261214-130003/round-4/20261214-132657-1-run/0001.png",
+    "box": [
+     240,
+     620,
+     100,
+     100
+    ]
+   }
+  },
+  {
+   "name": "sugoroku-skip-button",
+   "file": "sugoroku-skip-button.png",
+   "threshold": 20,
+   "region": [
+    500,
+    130,
+    220,
+    110
+   ],
+   "click": {
+    "x": -164,
+    "y": 932
+   },
+   "note": "すごろく板上右上角「▶ スキップ」按钮的白底与文字（掷骰/移动动画、板面淡入期间出现，此时 GO 点了不响应）：认出后点 GO 位置并等动画放完",
+   "source": {
+    "png": "runs/shinchan/levelup/train/20261214-133525/round-1/20261214-133530-2-run/0046.png",
+    "box": [
+     540,
+     158,
+     70,
+     44
     ]
    }
   }
