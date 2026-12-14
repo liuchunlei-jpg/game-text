@@ -15,7 +15,8 @@ import type { Config } from "../config.js";
 import { emptyUsage, type Llm, type Usage } from "../llm/client.js";
 import { image, runAgent, text, type AgentTool, type CheckResult, type RunResult } from "../llm/loop.js";
 import { ROOT_DIR } from "../paths.js";
-import { formatScanExpect, readPlan, scanExpect, type PlanScreen } from "../script/check.js";
+import { findCandidates, formatCandidates, type CandidateSet } from "../script/candidates.js";
+import { formatScanExpect, planCoverage, readPlan, scanExpect, type Plan, type PlanScreen } from "../script/check.js";
 import { checkTemplates } from "./checks.js";
 import { grid } from "./prepare.js";
 import { templatesPrompt } from "./prompts.js";
@@ -51,7 +52,17 @@ function screenLine(s: PlanScreen): string {
   return `- 「${s.name}」帧 ${s.frames.join("、")}${s.wait ? "（等着就行）" : ""}：${s.what ?? ""}`;
 }
 
-async function screenPrompt(c: AuthorCtx, s: PlanScreen, all: PlanScreen[]): Promise<BetaContentBlockParam[]> {
+/** 这个画面的候选框：它自己的帧当"该一样的"，别的画面的帧当"该不一样的" */
+async function screenCandidates(c: AuthorCtx, plan: Plan, s: PlanScreen): Promise<CandidateSet | undefined> {
+  const nums = s.frames.filter((f): f is number => typeof f === "number");
+  if (!nums.length) return undefined;
+  const cov = await planCoverage(plan);
+  const mine = new Set(nums.map((n) => frameFile(c, n)));
+  const others = cov.frames.filter((f) => !mine.has(f.png) && cov.screenOf.has(f.id) && !cov.screenOf.get(f.id)!.some((x) => x.name === s.name)).map((f) => ({ png: f.png, label: cov.screenOf.get(f.id)![0].name }));
+  return findCandidates([...mine], others).catch(() => undefined);
+}
+
+async function screenPrompt(c: AuthorCtx, s: PlanScreen, all: PlanScreen[], cand?: CandidateSet): Promise<BetaContentBlockParam[]> {
   const nums = s.frames.filter((f): f is number => typeof f === "number");
   const out: BetaContentBlockParam[] = [
     text(
@@ -65,6 +76,14 @@ async function screenPrompt(c: AuthorCtx, s: PlanScreen, all: PlanScreen[]): Pro
   // 开头就给这个画面的图：第一帧加网格读坐标，最后一帧原图（看哪些东西每帧都在）
   if (nums.length) out.push(text(`帧 ${nums[0]}（加了网格）`), image(await jpeg(await grid(frameFile(c, nums[0]))), "image/jpeg"));
   if (nums.length > 1) out.push(text(`帧 ${nums[nums.length - 1]}`), image(await jpeg(frameFile(c, nums[nums.length - 1])), "image/jpeg"));
+  if (cand?.candidates.length)
+    out.push(
+      text(
+        `程序算好的候选框（画在帧 ${nums[0]} 上）：每一块在这个画面的 ${cand.sameFrames} 帧上都一样、在别的画面的同一位置长得不一样。` +
+          `挑一个落在固定 UI 上的（标题字、按钮、图标、面板边角），crop_template 写 candidate 编号就行；都不合适再自己写 frame + box。\n${formatCandidates(cand)}`,
+      ),
+      image(await sharp(cand.image).jpeg({ quality: 82 }).toBuffer(), "image/jpeg"),
+    );
   out.push(text(`请给「${s.name}」截模板。`));
   return out;
 }
@@ -117,13 +136,14 @@ export async function splitTemplates(o: SplitOptions): Promise<RunResult> {
         failed.push(s.name);
         continue;
       }
-      const scope: ScreenScope = { screen: s.name, owned };
+      const cand = await lock(() => screenCandidates(c, plan, s));
+      const scope: ScreenScope = { screen: s.name, owned, candidates: cand };
       const slug = s.name.replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 30);
       try {
         const r = await runAgent({
           llm: o.llm,
           system,
-          prompt: await screenPrompt(c, s, plan.screens),
+          prompt: await screenPrompt(c, s, plan.screens, cand),
           tools: locked(templateTools(c, scope)),
           maxTurns: Math.min(o.maxTurns, SCREEN_MAX_TURNS),
           maxCostUsd: Math.max(0.05, o.maxCostUsd / 5),

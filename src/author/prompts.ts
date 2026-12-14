@@ -115,7 +115,9 @@ export async function templatesPrompt(config: Config, split = false): Promise<st
 - maybe：这个画面有时看得到、有时看不到的
 等着就行（wait）的画面也要有模板，脚本才知道"现在该等"。一个模板可以用在好几个画面；已有的模板（list_templates）合适就直接用。`;
   const how = split
-    ? `做法：第一条消息里已经有这个画面的图（加了网格）。要把框的边读准、或者比较几帧上同一块变没变，用 view 的 box 放大看，别为了看图去截模板
+    ? `做法：第一条消息里已经有这个画面的图（加了网格），多半还有程序算好的候选框（编号图）：有合适的候选就直接 crop_template 写 candidate 编号，不用自己读坐标。
+要点的位置不是模板中心时写 clickAt（截图上的绝对坐标，从网格图上读）。
+候选都不合适才自己截：要把框的边读准、或者比较几帧上同一块变没变，用 view 的 box 放大看，别为了看图去截模板
 → crop_template（screens 不写就是你的画面）。
 程序截完会自动在演示的所有帧上量一遍、定好阈值、写进 plan，并把结果和截下的图一起返回：
 - 「✓ 分得开」：这个模板就好了，不用再 find、set_template、scan_expect，直接结束

@@ -7,6 +7,9 @@
  * - 到轮数、花费上限就停；会话记录（图片换成占位）每轮写到 transcript 文件
  * - 模型不知道自己还剩多少轮，弱一点的模型会一直查到上限：开头告诉它总轮数，快到上限时（还剩 8、3 轮）提醒收尾；
  *   和以前一模一样的工具调用、结果也一样时提醒它别重复查
+ * - 上下文瘦身（只对 DeepSeek）：每轮都要重发整段对话，花费主要在这上面。每隔 SLIM_EVERY 轮，把 SLIM_KEEP 轮之前的图片换成一句话、
+ *   过时的工具结果（latestOnly 的工具后来又调过）省掉；发给模型的是瘦身后的副本，会话记录里还是全的。
+ *   隔几轮才做一次是为了让前缀在这几轮里不变（接口按前缀缓存）。旧的 thinking 块不用管：实测 DeepSeek 不计它们的 token
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -31,10 +34,12 @@ export interface AgentTool {
   description: string;
   input: z.ZodObject;
   run(input: any): Promise<ToolOutput>;
+  /** 结果是"现在的状态"（检查、空跑、清单）：后面再调一次，前面那次的结果就过时了，瘦身时省掉 */
+  latestOnly?: boolean;
 }
 
 /** 定义工具：input 的类型从 zod schema 推出来 */
-export function tool<T extends z.ZodObject>(def: { name: string; description: string; input: T; run: (input: z.infer<T>) => Promise<ToolOutput> }): AgentTool {
+export function tool<T extends z.ZodObject>(def: { name: string; description: string; input: T; run: (input: z.infer<T>) => Promise<ToolOutput>; latestOnly?: boolean }): AgentTool {
   return def;
 }
 
@@ -124,6 +129,8 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
     `先把最有把握的改法做出来、跑检查，再考虑要不要细调。`;
   /** 工具调用（名字 + 参数）→ 上次是第几轮、结果是什么：一模一样的调用、结果也没变就提醒 */
   const seen = new Map<string, { turn: number; out: string }>();
+  let slimCutoff = 0;
+  const latestOnly = new Set<string>();
   const usage = emptyUsage();
   let turns = 0;
   let checks = 0;
@@ -165,6 +172,10 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
     }
     turns += 1;
     const current = toolsNow();
+    // 瘦身的分界线隔几轮才往后挪一次（见文件头）
+    if (!anthropic && turns > SLIM_KEEP && (turns - 1) % SLIM_EVERY === 0) slimCutoff = Math.max(slimCutoff, messages.length - SLIM_KEEP * 2);
+    for (const t of current) if (t.latestOnly) latestOnly.add(t.name);
+    const sending = anthropic ? messages : slim(messages, slimCutoff, latestOnly);
     const tools = schemaOf(current);
     const byName = new Map(current.map((t) => [t.name, t]));
 
@@ -175,7 +186,7 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
             model: llm.model,
             max_tokens: MAX_TOKENS,
             system: [text(system)],
-            messages,
+            messages: sending,
             tools,
             cache_control: { type: "ephemeral" },
             output_config: { effort: llm.effort },
@@ -184,7 +195,7 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
             fallbacks: "default",
           })
         : // DeepSeek：不认识的 beta 参数都不传；它不支持缓存，也不认 effort
-          llm.client.beta.messages.stream({ model: llm.model, max_tokens: MAX_TOKENS, system: [text(system)], messages, tools });
+          llm.client.beta.messages.stream({ model: llm.model, max_tokens: MAX_TOKENS, system: [text(system)], messages: sending, tools });
       try {
         msg = await stream.finalMessage();
       } catch (err) {
@@ -256,6 +267,43 @@ async function runTool(t: AgentTool | undefined, u: BetaToolUseBlock, log: (l: s
   } catch (err) {
     return fail((err as Error).message);
   }
+}
+
+/** 上下文瘦身：每隔这么多轮做一次，最近这么多轮的不动 */
+const SLIM_EVERY = 4;
+const SLIM_KEEP = 3;
+const IMAGE_GONE = "（旧图已省略，要看就重新 view）";
+const RESULT_GONE = "（过时的结果已省略，以后面那次为准）";
+
+/**
+ * messages 的前 cutoff 条瘦身后的副本（第一条是开头的材料，不动）：图片换成一句话，过时的工具结果省掉。
+ * 同样的 messages 前缀、同样的 cutoff 结果一样，所以两次瘦身之间发出去的前缀不变。
+ */
+function slim(messages: BetaMessageParam[], cutoff: number, latestOnly: Set<string>): BetaMessageParam[] {
+  if (cutoff <= 1) return messages;
+  // 工具调用 id → 工具名；每个 latestOnly 工具最后一次调用的 id
+  const nameOf = new Map<string, string>();
+  const lastCall = new Map<string, string>();
+  for (const m of messages) {
+    if (m.role !== "assistant" || typeof m.content === "string") continue;
+    for (const b of m.content)
+      if (b.type === "tool_use") {
+        nameOf.set(b.id, b.name);
+        lastCall.set(b.name, b.id);
+      }
+  }
+  return messages.map((m, i) => {
+    if (i === 0 || i >= cutoff || m.role !== "user" || typeof m.content === "string") return m;
+    const content = m.content.map((b) => {
+      if (b.type === "image") return text(IMAGE_GONE);
+      if (b.type !== "tool_result") return b;
+      const name = nameOf.get(b.tool_use_id) ?? "";
+      if (latestOnly.has(name) && lastCall.get(name) !== b.tool_use_id && !b.is_error) return { ...b, content: RESULT_GONE };
+      if (typeof b.content === "string" || !b.content) return b;
+      return { ...b, content: b.content.map((c) => (c.type === "image" ? text(IMAGE_GONE) : c)) };
+    });
+    return { ...m, content } as BetaMessageParam;
+  });
 }
 
 /** 还剩这么多轮时提醒模型收尾 */

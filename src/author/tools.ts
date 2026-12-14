@@ -15,6 +15,7 @@ import { cropTemplate, findText, formatSurvey, frameRanges, listTemplates, pickT
 import { scriptPath } from "../script/load.js";
 import { templatesDir } from "../script/templates.js";
 import { grid, zoom } from "./prepare.js";
+import type { CandidateSet } from "../script/candidates.js";
 
 export interface AuthorCtx {
   app: string;
@@ -27,7 +28,26 @@ export interface AuthorCtx {
 export interface ScreenScope {
   screen: string;
   owned: Map<string, string>;
+  /** 程序给这个画面算的候选框（第一条消息里的编号图）：crop_template 可以只写编号 */
+  candidates?: CandidateSet;
 }
+
+/** 候选框周围留这么宽当搜索范围（位置固定的东西，真跑时最多偏几个像素） */
+export const CANDIDATE_PAD = 30;
+
+/** 候选框 → 截哪一帧的哪一块；这个画面有好几帧都一样时顺手给搜索范围 */
+export function candidateBox(set: CandidateSet | undefined, n: number, size: { width: number; height: number }): { png: string; box: [number, number, number, number]; region?: [number, number, number, number] } {
+  const c = set?.candidates.find((x) => x.n === n);
+  if (!set || !c) throw new Error(`没有候选框 ${n}${set?.candidates.length ? `，有 1～${set.candidates.length}` : "（这次没有候选框，用 frame + box 截）"}`);
+  const [x, y, w, h] = c.box;
+  const x0 = Math.max(0, x - CANDIDATE_PAD);
+  const y0 = Math.max(0, y - CANDIDATE_PAD);
+  const region: [number, number, number, number] = [x0, y0, Math.min(size.width, x + w + CANDIDATE_PAD) - x0, Math.min(size.height, y + h + CANDIDATE_PAD) - y0];
+  return { png: set.png, box: c.box, ...(set.sameFrames >= 2 ? { region } : {}) };
+}
+
+/** clickAt（截图上的绝对坐标）→ click（相对模板左上角）：模型自己减容易减错 */
+export const relClick = (box: [number, number, number, number], at: { x: number; y: number }) => ({ x: Math.round(at.x - box[0]), y: Math.round(at.y - box[1]) });
 
 export const planPath = (c: AuthorCtx) => join(goalScriptDir(c.app, c.goal), "plan.json");
 export const planMdPath = (c: AuthorCtx) => join(goalScriptDir(c.app, c.goal), "plan.md");
@@ -177,6 +197,7 @@ export async function evalTemplate(c: AuthorCtx, name: string, opts: { autoThres
 const listTemplatesTool = (c: AuthorCtx) =>
   tool({
     name: "list_templates",
+    latestOnly: true,
     description: "列出这款游戏已有的模板（所有目标共用）：名字、阈值、搜索范围、点击位置、说明、从哪截的",
     input: z.object({}),
     run: async () => templateList(c.app),
@@ -189,19 +210,34 @@ const cropTool = (c: AuthorCtx, scope?: ScreenScope) =>
       "从演示的一帧上截一块存成模板（同名覆盖），并写进 plan：screens 是每一帧都看得到它的画面（应该认出），maybe 是有时看得到的画面。" +
       "box 是 [x, y, 宽, 高]（截图像素）。region 是搜索范围 [x, y, 宽, 高]：模板位置固定时设上，又快又不容易错认。click 是要点的位置（相对模板左上角），不设就点模板中心。" +
       "截完程序自动在演示的所有帧上量一遍、定好阈值（不用写 threshold，也不用再 find / set_template / scan_expect），返回截下来的图和结果；" +
-      "结果是「分不开」才需要换一块重截，重截用同一个名字覆盖，别起新名字。一次请求里可以同时截好几个模板。",
+      "结果是「分不开」才需要换一块重截，重截用同一个名字覆盖，别起新名字。一次请求里可以同时截好几个模板。" +
+      (scope?.candidates?.candidates.length ? "第一条消息里有程序算好的候选框（编号图）：写 candidate 编号就行，不用写 frame、box；候选都不合适才自己写 frame + box。" : ""),
     input: z.object({
       name: z.string().regex(TEMPLATE_NAME).describe("模板名：小写字母、数字、-"),
-      frame: FrameNo,
-      box: Box,
+      candidate: z.number().int().positive().optional().describe("候选框的编号（有候选框时优先用它）"),
+      frame: FrameNo.optional(),
+      box: Box.optional().describe("自己截时写：[x, y, 宽, 高]"),
+      clickAt: z.object({ x: z.number().int(), y: z.number().int() }).optional().describe("要点的位置，截图上的绝对坐标（程序换算成 click）；点模板中心就不写"),
       screens: z.array(z.string()).optional().describe("plan 里的画面名：这些画面每一帧都看得到这个模板。重截同名模板时不写就沿用 plan 里已有的"),
       maybe: z.array(z.string()).optional().describe("plan 里的画面名：有时看得到（认没认出都不算错）"),
-      threshold: z.number().positive().optional().describe("一般不写，由程序按演示定"),
+      threshold: z.number().min(3).max(60).optional().describe("一般不写，由程序按演示定"),
       region: Box.optional(),
       click: z.object({ x: z.number().int(), y: z.number().int() }).optional(),
       note: z.string().optional().describe("是什么、用在哪个画面"),
     }),
-    run: async ({ name, frame, box, screens, maybe, threshold, region, click, note }) => {
+    run: async ({ name, candidate, frame, box, clickAt, screens, maybe, threshold, region, click, note }) => {
+      let file: string;
+      if (candidate !== undefined) {
+        const meta = await sharp(scope?.candidates?.png ?? frameFile(c, 1)).metadata();
+        const cb = candidateBox(scope?.candidates, candidate, { width: meta.width ?? 750, height: meta.height ?? 1334 });
+        file = cb.png;
+        box = cb.box;
+        region ??= cb.region;
+      } else {
+        if (!frame || !box) throw new Error("要写 candidate（候选框编号），或者 frame + box 自己截");
+        file = frameFile(c, frame);
+      }
+      if (clickAt) click = relClick(box, clickAt);
       const plan = await readPlan(planPath(c));
       if (scope) {
         const other = (await listTemplates(c.app)).find((t) => t.name === name);
@@ -217,7 +253,7 @@ const cropTool = (c: AuthorCtx, scope?: ScreenScope) =>
       const unknown = [...(screens ?? []), ...(maybe ?? [])].filter((n) => !byName.has(n));
       if (unknown.length) throw new Error(`plan 里没有画面「${unknown.join("、")}」，有：${plan.screens.map((x) => x.name).join("、")}`);
       // 重截时不沿用上次的阈值：换了一块图，阈值要重新定
-      const { png } = await cropTemplate(c.app, name, frameFile(c, frame), box, { threshold: threshold ?? 20, region, click, note });
+      const { png } = await cropTemplate(c.app, name, file, box, { threshold: threshold ?? 20, region, click, note });
       if (screens || maybe) {
         for (const s of plan.screens) {
           if (screens) {
@@ -245,7 +281,7 @@ const setTemplateTool = (c: AuthorCtx, scope?: ScreenScope) =>
     description: "改模板的参数，不重截。region、click 传 null 表示去掉",
     input: z.object({
       name: z.string(),
-      threshold: z.number().positive().optional(),
+      threshold: z.number().min(3).max(60).optional(),
       region: Box.nullable().optional(),
       click: z.object({ x: z.number().int(), y: z.number().int() }).nullable().optional(),
       note: z.string().optional(),
@@ -329,6 +365,7 @@ const setScreenTemplates = (c: AuthorCtx, scope?: ScreenScope) =>
 const scanExpectTool = (c: AuthorCtx) =>
   tool({
     name: "scan_expect",
+    latestOnly: true,
     description:
       "按 plan.json 检查模板：每个模板应该在哪些帧认出、哪些帧不该认出，列出漏认、错认的帧和像素差，" +
       "以及阈值能取的范围（应该认出的最大差 ≤ 阈值 < 不该认出的最小差）",
@@ -438,6 +475,7 @@ export const editScriptTool = (c: { app: string; goal: string }) =>
 const dryTool = (c: AuthorCtx) =>
   tool({
     name: "dry",
+    latestOnly: true,
     description:
       "在演示上空跑 script.ts：把帧按顺序喂给脚本，逐帧按 plan.json 判脚本做得对不对（tapAreas 里点哪都算对、wait 的画面没点也算对、optional 的帧不算），" +
       "其余和人实际点的位置比。返回对不上的帧、每条规则用了几次、对上率。画面不会因为脚本的动作而变，所以只看每个画面脚本认成什么、打算做什么",

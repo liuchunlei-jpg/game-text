@@ -16,12 +16,13 @@ import { emptyUsage, type Llm } from "../llm/client.js";
 import { image, runAgent, text, tool, type AgentTool, type CheckResult, type RunResult } from "../llm/loop.js";
 import { autoScriptDir, gameHintsPath, goalScriptDir, ROOT_DIR, runsDir } from "../paths.js";
 import { dry, formatDry, formatFrame, formatScanExpect, planCoverage, readPlan, runFrames, scanExpect, checkCase } from "../script/check.js";
-import { addAlt, cropTemplate, findText, formatSurvey, listTemplates, pickThreshold, removeTemplate, setTemplate, surveyGap, surveyTemplate, TEMPLATE_NAME, type SurveyFrame } from "../script/edit.js";
+import { addAlt, cropTemplate, findText, formatSurvey, listTemplates, pickThreshold, removeTemplate, setTemplate, surveyGap, surveyTemplate, TEMPLATE_NAME, templateProblems, type SurveyFrame } from "../script/edit.js";
 import { loadScript, scriptPath } from "../script/load.js";
 import { seededState } from "../script/rules.js";
 import { Templates, templatesDir } from "../script/templates.js";
 import { grid, zoom } from "../author/prepare.js";
-import { editScriptTool, READABLE, templateList, typecheckScript } from "../author/tools.js";
+import { candidateBox, editScriptTool, READABLE, relClick, templateList, typecheckScript } from "../author/tools.js";
+import { findCandidates, formatCandidates, type CandidateSet } from "../script/candidates.js";
 import { formatHole, type Hole } from "./holes.js";
 import { disputeCase, expectText, readCases, type Case } from "./cases.js";
 import { CAUSE_STEPS, CAUSE_TEXT, CAUSE_TOOLS, CAUSES, fixPrompt, PLAYBOOK, type Cause } from "./prompts.js";
@@ -45,6 +46,8 @@ export interface Baseline {
   /** 修改前的脚本全文和规则名（没有脚本是 null）：验收时看改动是不是只在这条漏洞附近 */
   script: string | null;
   rules: string[];
+  /** 修改前每个模板的定义（JSON）：验收时只查这次新截、改过的模板参数合不合理 */
+  templates: Map<string, string>;
 }
 
 /** 脚本里所有步骤的规则名 */
@@ -130,7 +133,8 @@ export async function baseline(ctx: TrainCtx): Promise<Baseline> {
     }
   }
   const script = await readFile(scriptPath(goalScriptDir(ctx.app, ctx.goal)), "utf8").catch(() => null);
-  return { dry: d, badTemplates: bad, script, rules: script === null ? [] : await ruleNames(ctx) };
+  const templates = new Map((await listTemplates(ctx.app)).map((t) => [t.name, JSON.stringify(t)]));
+  return { dry: d, badTemplates: bad, script, rules: script === null ? [] : await ruleNames(ctx), templates };
 }
 
 /** 修一个洞时的用例状态 */
@@ -235,6 +239,13 @@ async function checkFix(ctx: TrainCtx, base: Baseline, cs: CaseState): Promise<C
       ok = false;
       lines.push(`模板检查出错：${(err as Error).message}`);
     }
+  }
+
+  // 这次新截、改过的模板：参数不能明显不合理（把阈值调到 1、region 缩成一小块来"废掉"模板，好让别的检查通过）
+  const odd = await templateProblems(ctx.app, (d) => base.templates.get(d.name) !== JSON.stringify(d));
+  if (odd.length) {
+    ok = false;
+    lines.push(`模板参数不合理：\n${odd.join("\n")}`);
   }
 
   const cr = await runCases(ctx, cs);
@@ -401,12 +412,34 @@ const removeTemplateTool = (ctx: TrainCtx, existing: Set<string>) =>
 const listTemplatesTool = (ctx: TrainCtx) =>
   tool({
     name: "list_templates",
+    latestOnly: true,
     description: "列出这款游戏已有的模板（所有目标共用）：名字、阈值、搜索范围、点击位置、说明、从哪截的",
     input: z.object({}),
     run: async () => templateList(ctx.app),
   });
 
-const cropTool = (ctx: TrainCtx) =>
+/** 这条漏洞的候选框（诊断成"没有规则 / 被认错"时程序算一次，crop_template 可以只写编号） */
+interface CandState {
+  /** shown：图已经给模型看过了 */
+  set: (CandidateSet & { shown?: boolean }) | null;
+}
+
+const candidateNote = (set: CandidateSet) =>
+  `## 候选框\n程序在这个洞的帧上算好了几块适合当模板的（画在图上）：每一块在这个洞的 ${set.sameFrames} 帧上都一样、在演示的各个画面的同一位置长得不一样。` +
+  `要截模板时挑一个落在固定 UI 上的（标题字、按钮、图标、面板边角），crop_template 写 candidate 编号就行，不用自己读坐标；都不合适再自己写 frame + box。\n${formatCandidates(set)}`;
+
+/** 洞的帧当"该一样的"（几帧不是同一个画面就只用第一帧），演示的帧当"该不一样的" */
+async function holeCandidates(ctx: TrainCtx, hole: Hole): Promise<CandidateSet | null> {
+  const mine = hole.frames.map((f) => f.png);
+  if (!mine.length) return null;
+  const skip = new Set(mine);
+  const others = (await surveyFrames(ctx)).filter((f) => !skip.has(f.png) && ctx.demos.some((d) => f.png.startsWith(d + sep))).map((f) => ({ png: f.png, label: f.label }));
+  let set = await findCandidates(mine, others);
+  if (set.candidates.length < 3 && mine.length > 1) set = await findCandidates(mine.slice(0, 1), others);
+  return set;
+}
+
+const cropTool = (ctx: TrainCtx, cand?: CandState) =>
   tool({
     name: "crop_template",
     description:
@@ -416,16 +449,29 @@ const cropTool = (ctx: TrainCtx) =>
       "返回截下来的图、认出了哪些帧、没认出里最像的几帧：不用再一帧一帧 find。expect 写上别的局里同一个画面的帧，程序保证它们也认得出。",
     input: z.object({
       name: z.string().regex(TEMPLATE_NAME).describe("模板名：小写字母、数字、-"),
-      frame: z.string().describe("局目录名/NNNN"),
-      box: z.tuple([z.number().int(), z.number().int(), z.number().int(), z.number().int()]),
+      candidate: z.number().int().positive().optional().describe("候选框的编号（diagnose 之后给的编号图）：写它就不用写 frame、box"),
+      frame: z.string().optional().describe("局目录名/NNNN"),
+      box: z.tuple([z.number().int(), z.number().int(), z.number().int(), z.number().int()]).optional().describe("自己截时写：[x, y, 宽, 高]"),
+      clickAt: z.object({ x: z.number().int(), y: z.number().int() }).optional().describe("要点的位置，截图上的绝对坐标（程序换算成 click）；点模板中心就不写"),
       expect: z.array(z.string()).optional().describe("也应该认出的帧（局目录名/NNNN）：同一个画面在别的局、别的时刻的帧"),
-      threshold: z.number().positive().optional().describe("像素差不超过它算找到；一般不写，由程序定"),
+      threshold: z.number().min(3).max(60).optional().describe("像素差不超过它算找到；一般不写，由程序定"),
       region: z.tuple([z.number().int(), z.number().int(), z.number().int(), z.number().int()]).optional(),
       click: z.object({ x: z.number().int(), y: z.number().int() }).optional(),
       note: z.string().optional().describe("是什么、用在哪个画面"),
     }),
-    run: async ({ name, frame, box, expect = [], threshold, region, click, note }) => {
-      const src = framePath(ctx, frame);
+    run: async ({ name, candidate, frame, box, clickAt, expect = [], threshold, region, click, note }) => {
+      let src: string;
+      if (candidate !== undefined) {
+        const meta = cand?.set ? await sharp(cand.set.png).metadata() : null;
+        const cb = candidateBox(cand?.set ?? undefined, candidate, { width: meta?.width ?? 750, height: meta?.height ?? 1334 });
+        src = cb.png;
+        box = cb.box;
+        region ??= cb.region;
+      } else {
+        if (!frame || !box) throw new Error("要写 candidate（候选框编号），或者 frame + box 自己截");
+        src = framePath(ctx, frame);
+      }
+      if (clickAt) click = relClick(box, clickAt);
       const must = new Set([src, ...expect.map((e) => framePath(ctx, e))]);
       // 重截时不沿用上次的阈值：换了一块图，阈值要重新定
       const { png } = await cropTemplate(ctx.app, name, src, box, { threshold: threshold ?? 20, region, click, note });
@@ -469,7 +515,7 @@ const setTemplateTool = (ctx: TrainCtx) =>
     description: "改模板的参数，不重截。region、click 传 null 表示去掉",
     input: z.object({
       name: z.string(),
-      threshold: z.number().positive().optional(),
+      threshold: z.number().min(3).max(60).optional(),
       region: z.tuple([z.number().int(), z.number().int(), z.number().int(), z.number().int()]).nullable().optional(),
       click: z.object({ x: z.number().int(), y: z.number().int() }).nullable().optional(),
       note: z.string().optional(),
@@ -556,6 +602,7 @@ const writeScript = (ctx: TrainCtx) =>
 const dryTool = (ctx: TrainCtx) =>
   tool({
     name: "dry",
+    latestOnly: true,
     description:
       "在人类演示上空跑 script.ts：逐帧看脚本认成什么、打算做什么，和演示里人做的比（有 plan.json 就按它判）。" +
       "train 的要求是不要比修改前退步；返回对不上的帧、每条规则用了几次、对上率",
@@ -571,6 +618,7 @@ const dryTool = (ctx: TrainCtx) =>
 const scanTool = (ctx: TrainCtx) =>
   tool({
     name: "scan_templates",
+    latestOnly: true,
     description: "按 plan.json 检查模板：每个模板应该在哪些帧认出、哪些帧不该认出，列出漏认、错认和阈值能取的范围",
     input: z.object({}),
     run: async () => {
@@ -611,6 +659,7 @@ export async function appendHint(app: string, goal: string, text: string): Promi
 const checkCasesTool = (ctx: TrainCtx, cs: CaseState) =>
   tool({
     name: "check_cases",
+    latestOnly: true,
     description:
       "用现在的脚本和模板跑用例：每条用例是一张截图 + 期望（点在哪个区域里 / 等着）。跑这个洞的用例（验收要求通过）和修改前通过的用例（不能退步）。改完脚本或模板后用它确认，不用等程序验收",
     input: z.object({}),
@@ -638,9 +687,9 @@ const disputeCaseTool = (ctx: TrainCtx, cs: CaseState, log: (line: string) => vo
     },
   });
 
-export function fixTools(ctx: TrainCtx, existing: Set<string>, cs: CaseState, log: (line: string) => void, hasScript = true): AgentTool[] {
+export function fixTools(ctx: TrainCtx, existing: Set<string>, cs: CaseState, log: (line: string) => void, hasScript = true, cand?: CandState): AgentTool[] {
   // 已有脚本时只给 edit_script（局部改）：整份重写又贵又容易顺手改坏别的规则
-  return [checkCasesTool(ctx, cs), disputeCaseTool(ctx, cs, log), view(ctx, cs), listTemplatesTool(ctx), cropTool(ctx), setTemplateTool(ctx), removeTemplateTool(ctx, existing), addAltTool(ctx), findTool(ctx), readFileTool(ctx), hasScript ? editScriptTool(ctx) : writeScript(ctx), dryTool(ctx), scanTool(ctx), addHint(ctx)];
+  return [checkCasesTool(ctx, cs), disputeCaseTool(ctx, cs, log), view(ctx, cs), listTemplatesTool(ctx), cropTool(ctx, cand), setTemplateTool(ctx), removeTemplateTool(ctx, existing), addAltTool(ctx), findTool(ctx), readFileTool(ctx), hasScript ? editScriptTool(ctx) : writeScript(ctx), dryTool(ctx), scanTool(ctx), addHint(ctx)];
 }
 
 /** 每类原因都给的工具 */
@@ -652,7 +701,11 @@ const MAX_DIAGNOSES = 3;
  * 先诊断再动手：一开始只给 diagnose 和 view，模型说出原因是哪一类之后，才按类别给修它要用的那几个工具和步骤。
  * 十几个工具一起给，弱一点的模型容易走岔（一个"缺规则"的洞去调了十几次别的模板的阈值）；先定类别，路就窄了。
  */
-function gatedTools(all: AgentTool[], log: (line: string) => void): { tools: () => AgentTool[]; cause: () => Cause | null } {
+function gatedTools(
+  all: AgentTool[],
+  log: (line: string) => void,
+  candidates?: () => Promise<(CandidateSet & { shown?: boolean }) | null>,
+): { tools: () => AgentTool[]; cause: () => Cause | null } {
   const state = { cause: null as Cause | null, times: 0 };
   const allowed = (c: Cause) => {
     const extra = CAUSE_TOOLS[c];
@@ -673,11 +726,16 @@ function gatedTools(all: AgentTool[], log: (line: string) => void): { tools: () 
       state.times += 1;
       state.cause = cause;
       log(`【诊断】${screen}：${CAUSE_TEXT[cause]}${rule ? `（规则「${rule}」）` : ""}；打算：${plan}`);
-      return (
+      const head =
         `诊断记下了：${CAUSE_TEXT[cause]}。\n\n## 这一类怎么修\n${CAUSE_STEPS[cause]}\n\n` +
         `现在能用的工具：${allowed(cause).map((t) => t.name).join("、")}` +
-        (state.times < MAX_DIAGNOSES ? "。做到一半发现原因不是这一类，再 diagnose 一次换类别" : "。不能再换类别了")
-      );
+        (state.times < MAX_DIAGNOSES ? "。做到一半发现原因不是这一类，再 diagnose 一次换类别" : "。不能再换类别了");
+      // 要截模板的两类：提醒有候选框（交给 AI 的洞第一条消息里已经给过图，别的洞这里才给）
+      const set = cause === "no-rule" || cause === "misread" ? await candidates?.().catch(() => null) : null;
+      if (!set?.candidates.length) return head;
+      if (set.shown) return `${head}\n\n截模板时先看第一条消息里的候选框（编号图）：有合适的，crop_template 写 candidate 编号就行，不用自己读坐标。`;
+      set.shown = true;
+      return [text(`${head}\n\n${candidateNote(set)}`), image(await jpeg(set.image), "image/jpeg")];
     },
   });
   const view = all.filter((t) => t.name === "view");
@@ -968,6 +1026,7 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
       return `现在的改动程序验收已经通过，这条漏洞算修好了：\n${c.report}\n没有必须再改的就用一两句话说明改了什么并结束，别接着细调（临时截的模板程序会清掉）。`;
     };
 
+    const cand: CandState = { set: null };
     const diagnostics: string[] = [];
     for (const f of hole.frames) {
       const fired = /按规则「(.+?)」/.exec(f.why ?? "")?.[1];
@@ -1007,11 +1066,20 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
       }
     }
 
+    // 交给 AI 的洞多半要截模板：候选框开头就给，模型定方案时就能用上（诊断之后才给，它已经想好自己截哪了）
+    if (hole.kind === "ai") {
+      cand.set = await holeCandidates(ctx, hole).catch(() => null);
+      if (cand.set?.candidates.length) {
+        cand.set.shown = true;
+        prompt.push(text(candidateNote(cand.set)), image(await jpeg(cand.set.image), "image/jpeg"));
+      }
+    }
+
     const result = await runAgent({
       llm: o.llm,
       system: await fixPrompt(o.config),
       prompt,
-      tools: gatedTools(fixTools(ctx, new Set(templates), cs, log, base.script !== null), log).tools,
+      tools: gatedTools(fixTools(ctx, new Set(templates), cs, log, base.script !== null, cand), log, async () => (cand.set ??= await holeCandidates(ctx, hole))).tools,
       maxTurns: o.maxTurns,
       maxCostUsd: o.maxCostUsd,
       transcript: o.transcript,

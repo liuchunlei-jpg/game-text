@@ -277,3 +277,30 @@ export function surveyGap(hits: SurveyHit[], lo: number): { lo: number; hi: numb
   // 往上再没有别的帧：都认出了
   return { lo: prev, hi: Infinity };
 }
+
+// ───────────── 模板参数合不合理（验收用）：防止用"废掉"模板的办法过检查 ─────────────
+
+/** 阈值低于它等于永远认不出，高于它等于什么都认得出 */
+export const THRESHOLD_MIN = 3;
+export const THRESHOLD_MAX = 60;
+
+/**
+ * 这些模板的参数有没有明显不合理的：阈值太小 / 太大、搜索范围比模板还小（永远认不出）。
+ * only 给了就只查这些名字（train 只查这次改过的、author 只查 plan 用到的）。
+ */
+export async function templateProblems(app: string, only?: (def: TemplateDef) => boolean): Promise<string[]> {
+  const { dir, file } = await load(app);
+  const out: string[] = [];
+  for (const d of file?.templates ?? []) {
+    if (only && !only(d)) continue;
+    if (d.threshold < THRESHOLD_MIN) out.push(`${d.name}：阈值 ${d.threshold} 太小（< ${THRESHOLD_MIN}），等于永远认不出。不用这个模板就删掉（remove_template）或者别引用它，别把阈值调小来"废掉"`);
+    if (d.threshold > THRESHOLD_MAX) out.push(`${d.name}：阈值 ${d.threshold} 太大（> ${THRESHOLD_MAX}），差这么多都算认出，什么画面都会对上。换一块更稳定的重截，或者加 alts`);
+    if (d.region) {
+      const meta = await sharp(join(dir, d.file)).metadata().catch(() => null);
+      const [, , rw, rh] = d.region;
+      if (meta && (rw < (meta.width ?? 0) || rh < (meta.height ?? 0)))
+        out.push(`${d.name}：搜索范围 ${rw}×${rh} 比模板（${meta.width}×${meta.height}）还小，永远认不出。region 要比模板大一圈`);
+    }
+  }
+  return out;
+}

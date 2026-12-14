@@ -125,6 +125,7 @@ export const CAUSE_TOOLS: Record<Cause, string[] | "all"> = {
 
 export const CAUSE_STEPS: Record<Cause, string> = {
   "no-rule": `1. 从这一帧截一块固定不动的 UI 当模板（标题、按钮上的字；别截会动、会变的数字和人物），位置固定就设 region。
+   下面有程序算好的候选框时，挑一个编号（crop_template 的 candidate）就行，不用自己读坐标；要点的位置写 clickAt（截图上的绝对坐标）或者规则里的 at。
    crop_template 截完会告诉你它在所有帧上认出了哪些、阈值定成多少：认出的帧都是这个画面就行了，不用再 find、再调阈值
 2. edit_script 加一条规则：盖在上层的（弹窗、对话、加载）放前面。动作参考 AI 当时做的，但要看「动手后一帧」确认画面真的往前走了；
    加载、过场、画面在动就认出后 g.sleep()，别交给 AI

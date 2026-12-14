@@ -6,6 +6,7 @@ import { relative } from "node:path";
 import { ROOT_DIR, goalScriptDir } from "../paths.js";
 import { dry, formatCoverage, formatDry, formatFrame, formatScanExpect, planCoverage, readPlan, scanExpect } from "../script/check.js";
 import { scriptPath } from "../script/load.js";
+import { templateProblems } from "../script/edit.js";
 import type { CheckResult } from "../llm/loop.js";
 import { planMdPath, planPath, typecheckScript, type AuthorCtx } from "./tools.js";
 
@@ -38,6 +39,9 @@ export async function checkPlan(c: AuthorCtx): Promise<CheckResult> {
   };
 }
 
+/** 模板能用的阈值范围（不该认出的最小差 − 应该认出的最大差）至少这么宽 */
+const MIN_RANGE = 3;
+
 /** 第 2 段：plan 里每个画面都有模板、用到的模板都截了、没有漏认错认 */
 export async function checkTemplates(c: AuthorCtx): Promise<CheckResult> {
   const plan = await readPlan(planPath(c));
@@ -46,6 +50,15 @@ export async function checkTemplates(c: AuthorCtx): Promise<CheckResult> {
   if (bare.length) problems.push(`这些画面还没有模板（set_screen_templates）：${bare.join("、")}`);
   const used = [...new Set(plan.screens.flatMap((s) => s.templates ?? []))];
   const r = await scanExpect(c.app, plan, used);
+  const odd = await templateProblems(c.app, (d) => used.includes(d.name));
+  if (odd.length) problems.push(`模板参数不合理：\n${odd.join("\n")}`);
+  // 能用的阈值范围太窄：演示上刚好分开，真跑时画面稍有不同就漏认或错认，不能算过
+  const thin = r.templates.filter((t) => t.maxExpected !== null && t.minOther !== null && t.minOther - t.maxExpected >= 0 && t.minOther - t.maxExpected < MIN_RANGE);
+  if (thin.length)
+    problems.push(
+      `这些模板能用的阈值范围不到 ${MIN_RANGE}，等于分不开，换一块更有区分度的重截（或者那个"不该认出"的画面上其实也有它：写进那个画面的 templates / maybe）：\n` +
+        thin.map((t) => `${t.name}：应该认出的最大差 ${t.maxExpected}，不该认出的最小差 ${t.minOther}`).join("\n"),
+    );
   const bad = r.templates.filter((t) => t.missed.length || t.wrong.length);
   if (bad.length || r.unknownTemplates.length || r.unlabeled.length || r.duplicated.length || r.missingFrames.length) problems.push(formatScanExpect(r));
   return { ok: !problems.length, report: problems.length ? problems.join("\n\n") : `模板检查通过：${used.length} 个模板，没有漏认、错认\n${formatScanExpect(r)}` };

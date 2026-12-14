@@ -130,6 +130,9 @@ new → demo / AI 探路 → author → train → play --publish → 人验收
 | | 改脚本用 `edit_script`（把一段文字换成另一段），不整份重写；train 修洞已有脚本时只给 `edit_script`，验收时数改动：原脚本被改、被删的行超过 25%（至少 40 行）或者原有规则少了 2 条以上，不通过 |
 | | train 修洞先诊断再动手：一开始只有 `diagnose` 和 `view`，模型说出原因是哪一类（没有规则 / 被认错 / 点歪 / 时序 / 认得慢 / 期望有误 / 其他）之后，程序才按类别给修它要用的工具和步骤（`src/train/prompts.ts` 的 `CAUSE_TOOLS`、`CAUSE_STEPS`）；最多换 2 次类别 |
 | | train 并行多试（`src/train/attempts.ts`）：一条漏洞没通过验收时，同时开 `--attempts` 份（默认 3）独立的副本各修各的（`temp/train-attempts/`，子进程从副本的 `src/` 跑），谁先通过就把它的 `autoscripts/<app>/` 和 hints 搬回来，其余的停掉；`--race` 一上来就并行 |
+| `src/script/candidates.ts` | 候选框：程序先算出画面上适合当模板的几块（这个画面的几帧上都一样、有内容、别的画面同一位置长得不一样，按"像不像独立的东西"排、分区散开），画上编号给模型；`crop_template` 写 `candidate` 编号就行，不用自己读坐标。author 按画面拆开时每个对话开头给；train 诊断成"没有规则 / 被认错"时给。要点的位置可以写 `clickAt`（绝对坐标，程序换算） |
+| | 上下文瘦身（`src/llm/loop.ts`，只对 DeepSeek）：每隔 4 轮把 3 轮之前的图片换成一句话、过时的工具结果（`latestOnly` 的工具后来又调过）省掉；发出去的是瘦身后的副本，会话记录里还是全的。旧的 thinking 块不用管：实测 DeepSeek 不计它们的 token |
+| | 模板参数合不合理（`templateProblems`）：阈值 < 3 或 > 60、搜索范围比模板还小，author 和 train 的验收都不通过（防止把模板"废掉"来过检查）；工具入参也限了阈值范围 |
 | | train 修洞的检查点：文件每变一次程序悄悄验收一次，通过就存一份并告诉模型可以收尾；最后的改动没过验收时退回这一份，而不是整份还原 |
 
 - 第 1 段开头就把时间线和全部拼图发给模型。给模型的图都转成 JPEG（每张 PNG 截图上 MB，整段对话每轮都要重发）
