@@ -32,8 +32,7 @@
  *     只有“整块区域点哪都行”的画面（序章スタート、地图/導入气泡、GO、BLIND BOX 卡、ボーナス卡、通知气泡）用区域里的固定点。
  *   - 目标只看平台上报（levelGte 2），脚本不自己判断成功；没有引导标识（guides/），不用 tapGuide()。
  */
-import { rule, script, tap } from "../../../src/script/rules.js";
-import type { Hit } from "../../../src/script/templates.js";
+// 不写 import：script、tap、rule、tapGuide 和类型 Hit 是内置的（见 src/script/source.ts、autoscripts/env.d.ts）
 
 /** 序章「スタート」（plan tapArea [250,1180,260,90]，人类点 376,1220） */
 const STORY_START = { x: 376, y: 1220 };

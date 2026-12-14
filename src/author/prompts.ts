@@ -195,14 +195,14 @@ ${GAME_API}
 ## 要做的
 按 plan 写 autoscripts/${config.appId}/${config.goalId}/script.ts（第一次用 write_script 写整份，之后小改用 edit_script 只换要改的那几行），用 dry 在演示上空跑，改到对上率 ≥ ${Math.round(pass * 100)}%。
 - ${single ? "这个目标只有一步：export default script({...})" : `分步目标：export const steps = { ${config.steps.map((s) => `"${s.id}": script({...})`).join(", ")} }`}
-- import 路径是 "../../../src/script/rules.js"
+- 脚本不写 import：script、tap、tapGuide、rule 和类型 Hit 是内置的，直接用。只能用这些内置的、Math、规则里拿到的 g / v / s / hit，和文件里自己用 const 声明的常量、箭头函数；不能用 function、class、new、this、while / for 循环、try / throw、正则，也不能用别的全局（Date、console、JSON、process、fetch……）。写了不允许的东西加载时会报错并指出行号
 - 规则从上往下，先对上的先做：更具体的、盖在上层的（弹窗、对话）放前面，泛的（战斗中、等待）放后面
 - 每个画面照 plan 的 do 做；有 tapAreas 的画面点区域里一个固定的点（tap 的 at）；wait 的画面写一条认出就 g.sleep(1500) 的规则
 - 有次数、顺序、阶段的用 state 计数（tap 的 when、then，或者 rule 里改 s）
 - 加载、过场：认得出就 sleep；认不出的交给规则表的兜底（g.unknown）
 - ${hasGuides ? "这款游戏有引导标识（guides/），新手引导的手指可以用 tapGuide()" : "这款游戏没有引导标识（guides/），不用 tapGuide()"}
 - 只用已有的模板（list_templates），不能截新模板、不能改 plan；确实缺模板就在最后的回复里说明
-- 不用 Date.now、随机数、文件、网络，只通过 g 操作
+- 不用随机数、文件、网络，只通过 g 操作
 - 文件开头写注释：依据哪一局演示、流程概述、关键的判断（参考例子）
 
 dry 的说明：画面不会因为脚本的动作而变，所以只看每个画面脚本认成什么、打算做什么。脚本做了动作或交给 AI 就换下一帧；

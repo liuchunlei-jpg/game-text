@@ -59,7 +59,7 @@ ${templates ? `\n## 画面模板（src/script/templates.ts 的说明和字段）
 - 模板名用小写字母、数字、-；能共用已有模板（list_templates）就别重截
 - 要看清某一块、读精确坐标，用 view 的 box（加 grid 有细网格），别为了看图去截模板；新截的模板截坏了或不用了，用 remove_template 删掉
 - ${single ? "这个目标一步做完：script.ts 是 export default script({...})" : `这是分步目标：script.ts 是 export const steps = { ${config.steps.map((s) => `"${s.id}": script({...})`).join(", ")} }`}，只改出问题的那一步
-- 不用 Date.now、随机数、文件、网络，只通过 g 操作
+- 脚本不写 import：script、tap、tapGuide、rule 和类型 Hit 是内置的，直接用。只能用这些内置的、Math、规则里拿到的 g / v / s / hit，和文件里自己用 const 声明的常量、箭头函数；不能用 function、class、new、this、while / for 循环、try / throw、正则，也不能用别的全局（Date、console、JSON、process、fetch……）。写了不允许的东西加载时会报错并指出行号
 - 只能用给你的工具，用中文说明
 - 改完用一两句话说改了什么、为什么`;
 }

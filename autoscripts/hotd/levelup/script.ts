@@ -34,7 +34,7 @@
  *     不会和战斗/序章画面混淆。
  *   - 局内等级（St.1 里显示 Lv.5/Lv.7）不是账号等级，脚本不用它判断，达成由平台上报、程序自动停。
  */
-import { rule, script, tap } from "../../../src/script/rules.js";
+// 不写 import：script、tap、rule、tapGuide 是内置的（见 src/script/source.ts、autoscripts/env.d.ts）
 
 /** 序章信件正下方的红色「閉じる」（plan 的 tapArea [250,1100,260,100] 中心附近） */
 const PROLOGUE_CLOSE = { x: 375, y: 1150 };

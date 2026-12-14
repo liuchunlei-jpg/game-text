@@ -109,6 +109,11 @@ npm run g -- check                          # 检查所有游戏的配置
 目标有 `script.ts` 就交给运行器（`src/runner.ts`，见下面「运行器」），只按它跑，不调用 AI：认不出画面、脚本走完了成功条件还没满足、某一步没写脚本，都记下那一帧（`run.json` 的 `missFrames`）停下，这一局算没成功。
 只有 train 的训练局例外：认不出的画面交给 AI 做一步再回到脚本，train 靠这些帧找漏洞。没有 `script.ts` 的目标每一步都问 AI。探索局不用脚本。
 
+- **不写 import，加载时按白名单检查**（`src/script/source.ts`）：运行器拿到的是脚本的文本，先解析、检查，再执行。
+  脚本里能用的只有内置函数 `script`、`tap`、`tapGuide`、`rule`，内置对象 `Math`，规则里拿到的 `g` / `v` / `s` / `hit`，以及文件里自己用 `const` 声明的常量和箭头函数。
+  `import`、`function`、`class`、`new`、`this`、`while` / `for`、`try` / `throw`、正则，以及别的全局（`Date`、`console`、`process`、`fetch`……）都会被拒绝并指出行号；
+  取下标 `a[i]` 时 `i` 在运行时必须是整数。这是检查不是沙箱：防的是模型无意中写出死循环、读文件、发请求，不保证挡得住存心绕过的代码。
+  `npm run g -- check` 会检查所有 `script.ts`；编辑器里的类型来自 `autoscripts/env.d.ts`
 - 脚本只拿到一个 `Game`（`src/script/game.ts`）：`look()` 看一眼画面，`find / findAll / has` 找画面模板，`guide()` 找引导标识，
   `tap()` 点击，`waitFor()` 等某个模板出现，`unknown()` 认不出时等画面（静止 6 秒交给 AI），`ai()` 交给 AI，`level` 上报的等级，`sleep()` 等一会儿。
   拿不到 page，只靠截图和鼠标。成功条件满足、手动停止、到上限时任何操作都会抛出 `ScriptStop`，脚本不用自己判断
@@ -143,7 +148,7 @@ npm run g -- run foo levelup --max-minutes 10   # 覆盖时间上限；还有 --
 
 - 目标有 `script.ts` 时，`play`（以及直接跑 `src/main.ts`）起的就是运行器；训练局（train）、探索局、`--no-script` 还是 `main.ts`
 - 它和它引用到的代码不带任何模型相关的部分（`brain.ts`、`llm/`、`guard.ts`、`stuck.ts`、`@anthropic-ai/sdk`），不需要 key；
-  只依赖 playwright、sharp、opencv-js、yaml、zod。改引用时别把模型代码带进来
+  只依赖 playwright、sharp、opencv-js、yaml、zod、acorn（解析脚本）。改引用时别把模型代码带进来
 - 脚本接不住（认不出画面、点了一直没反应、脚本走完了成功条件还没满足、这一步没写脚本）就记下那一帧停下，这一局算没成功
 - 产物和 `main.ts` 的一局同一种格式：`NNNN.png`、`NNNN.json`、`run.json`（`runner: true`、`llmCalls: 0`、接不住的帧在 `goalSteps[].missFrames`）、`report.html`
 
@@ -293,6 +298,7 @@ src/
   guide.ts             引导标识：在截图上找图标（OpenCV 模板匹配，只比图标本身的像素）
   memory/run.ts        本局记忆
   paths.ts             所有存储路径
+  script/source.ts     游戏脚本的源码检查和执行：不写 import，按白名单检查后注入内置函数执行
   script/game.ts       自动脚本能用的操作（Game）、跑局时由 runner.ts / main.ts 提供的能力（Host）
   script/templates.ts  画面模板：读取、在截图上找
   script/rules.ts      规则表的写法（tap / tapGuide / rule / script）

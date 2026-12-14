@@ -1,5 +1,6 @@
 /**
- * 检查所有游戏配置（games/*.yaml 和对应的 games/*.hints.md），以及编辑器用的 games/schema.json 是不是最新的。
+ * 检查所有游戏配置（games/*.yaml 和对应的 games/*.hints.md）、编辑器用的 games/schema.json 是不是最新的，
+ * 以及游戏脚本 autoscripts/<appId>/<goalId>/script.ts 的写法在不在白名单内（src/script/source.ts）。
  *
  * 用法：
  *   npm run g -- check             检查；有错误或 schema.json 过期时退出码为 1
@@ -14,7 +15,9 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { LineCounter, parseDocument } from "yaml";
 import { DEFAULTS, GAMES_DIR, gameJsonSchema, goalConfig, parseGame, stepConfig } from "./config.js";
-import { gameHintsPath } from "./paths.js";
+import { AUTOSCRIPTS_DIR, gameHintsPath } from "./paths.js";
+import { scriptPath } from "./script/load.js";
+import { checkScriptSource } from "./script/source.js";
 
 const SCHEMA_FILE = join(GAMES_DIR, "schema.json");
 
@@ -89,6 +92,23 @@ async function main() {
     console.log(`✓ ${file}：${Object.keys(game.goals).length} 个目标，共 ${steps} 步；提示 ${hints === null ? "（没有 hints.md）" : `${hintCount} 条`}`);
   }
 
+  let scripts = 0;
+  for (const app of existsSync(AUTOSCRIPTS_DIR) ? (await readdir(AUTOSCRIPTS_DIR)).sort() : []) {
+    const appDir = join(AUTOSCRIPTS_DIR, app);
+    const goals = await readdir(appDir).catch(() => [] as string[]);
+    for (const goal of goals.sort()) {
+      // 游戏脚本 script.ts：按白名单检查写法（src/script/source.ts），不执行
+      const scriptFile = scriptPath(join(appDir, goal));
+      if (existsSync(scriptFile)) {
+        scripts += 1;
+        const relScript = `autoscripts/${app}/${goal}/script.ts`;
+        const c = checkScriptSource(await readFile(scriptFile, "utf8"), relScript);
+        errors.push(...c.errors);
+        if (!c.errors.length) console.log(`✓ ${relScript}：写法在白名单内`);
+      }
+    }
+  }
+
   if (!write) {
     const current = await readFile(SCHEMA_FILE, "utf8").catch(() => "");
     if (current !== schemaText) errors.push("games/schema.json 不是最新的：运行 npm run schema");
@@ -96,7 +116,7 @@ async function main() {
 
   for (const w of warnings) console.log(`⚠ ${w}`);
   for (const e of errors) console.log(`✗ ${e}`);
-  console.log(`\n${files.length} 个配置，${errors.length} 个错误，${warnings.length} 个警告`);
+  console.log(`\n${files.length} 个配置，${scripts} 份游戏脚本，${errors.length} 个错误，${warnings.length} 个警告`);
   process.exit(errors.length ? 1 : 0);
 }
 

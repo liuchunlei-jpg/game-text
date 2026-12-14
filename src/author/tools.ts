@@ -394,12 +394,12 @@ const readFileTool = (c: AuthorCtx) =>
 
 const exec = promisify(execFile);
 
-/** 只对这一个脚本做类型检查（用项目的 tsconfig 跑一遍 tsc，只留这个文件的错误） */
+/** 只对这一个脚本做类型检查（用 autoscripts/tsconfig.json 跑一遍 tsc，只留这个文件的错误） */
 export async function typecheckScript(file: string): Promise<string[]> {
   const tsc = join(ROOT_DIR, "node_modules", ".bin", "tsc");
   const rel = relative(ROOT_DIR, file);
   try {
-    await exec(tsc, ["--noEmit", "-p", ROOT_DIR], { cwd: ROOT_DIR, maxBuffer: 16 << 20 });
+    await exec(tsc, ["--noEmit", "-p", join(ROOT_DIR, "autoscripts")], { cwd: ROOT_DIR, maxBuffer: 16 << 20 });
     return [];
   } catch (err) {
     const out = String((err as { stdout?: string }).stdout ?? "");
@@ -422,7 +422,7 @@ const writeScript = (c: AuthorCtx) =>
     },
   });
 
-/** 写完脚本后：类型检查、试着加载；返回给模型看的结果 */
+/** 写完脚本后：类型检查、试着加载（加载时按白名单检查写法，见 script/source.ts）；返回给模型看的结果 */
 async function verifyScript(app: string, goal: string): Promise<string> {
   const file = scriptPath(goalScriptDir(app, goal));
   const errors = await typecheckScript(file);

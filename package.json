@@ -6,12 +6,13 @@
     "g": "tsx src/cli.ts",
     "report": "tsx src/report.ts",
     "admin": "tsx src/admin/server.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p autoscripts",
     "schema": "tsx src/check-games.ts --write-schema"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
     "@techstark/opencv-js": "^5.0.0-release.1",
+    "acorn": "^8.19.2",
     "playwright": "^1.65.2",
     "sharp": "^0.35.6",
     "yaml": "^2.9.1",

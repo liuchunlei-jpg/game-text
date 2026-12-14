@@ -14,6 +14,9 @@ importers:
       '@techstark/opencv-js':
         specifier: ^5.0.0-release.1
         version: 5.0.0-release.1
+      acorn:
+        specifier: ^8.19.2
+        version: 8.19.2
       playwright:
         specifier: ^1.65.2
         version: 1.65.2
@@ -506,6 +509,11 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  acorn@8.19.2:
+    resolution: {integrity: sha512-UlXz1bm+5jr58+6wbIbp2doUeFW8j+aQzLQjdP5o3jymYJ4GzQcYgqEKrMXG+4GSaQ3UB6pF6TmtxQwLmLq6gA==}
+    engines: {node: '>=0.4.0'}
+    hasBin: true
+
   detect-libc@2.1.2:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
@@ -851,6 +859,8 @@ snapshots:
 
   '@typescript/typescript-win32-x64@7.0.2':
     optional: true
+
+  acorn@8.19.2: {}
 
   detect-libc@2.1.2: {}
 

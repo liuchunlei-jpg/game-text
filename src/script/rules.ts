@@ -2,8 +2,7 @@
  * 规则表：游戏脚本的推荐写法。脚本就是"看一眼画面 → 从上往下找第一条认得出的规则 → 做它 → 再看一眼"的循环，
  * 一条规则都对不上就 g.unknown()（等画面，静止太久交给 AI）；对得上但很久没动手也交给 AI（g.stalled）。
  *
- *   import { script, tap, rule, type Ctx } from "../../../src/script/rules.js";
- *
+ *   // 脚本不写 import：script、tap、tapGuide、rule 是内置的，运行器加载脚本时注入（见 source.ts 的白名单）
  *   export default script({
  *     state: { built: 0 },                       // 脚本自己的状态，每次跑复制一份
  *     rules: [
