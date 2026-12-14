@@ -42,6 +42,9 @@ export async function checkPlan(c: AuthorCtx): Promise<CheckResult> {
 /** 模板能用的阈值范围（不该认出的最小差 − 应该认出的最大差）至少这么宽 */
 const MIN_RANGE = 3;
 
+/** 应该认出的帧上像素差最多这么大；再大就不是同一个东西了（已有的模板最大的不到 30） */
+const MAX_EXPECTED_DIFF = 40;
+
 /** 第 2 段：plan 里每个画面都有模板、用到的模板都截了、没有漏认错认 */
 export async function checkTemplates(c: AuthorCtx): Promise<CheckResult> {
   const plan = await readPlan(planPath(c));
@@ -58,6 +61,15 @@ export async function checkTemplates(c: AuthorCtx): Promise<CheckResult> {
     problems.push(
       `这些模板能用的阈值范围不到 ${MIN_RANGE}，等于分不开，换一块更有区分度的重截（或者那个"不该认出"的画面上其实也有它：写进那个画面的 templates / maybe）：\n` +
         thin.map((t) => `${t.name}：应该认出的最大差 ${t.maxExpected}，不该认出的最小差 ${t.minOther}`).join("\n"),
+    );
+  // 应该认出的帧上差得很远、靠放宽阈值才"认出"的模板，在哪儿都能对上一块：再把对上的画面都写进 maybe，漏认错认就全过了。
+  // 这种模板认不了画面，不能算过
+  const loose = r.templates.filter((t) => t.maxExpected !== null && t.maxExpected > MAX_EXPECTED_DIFF);
+  if (loose.length)
+    problems.push(
+      `这些模板在应该认出的帧上像素差超过 ${MAX_EXPECTED_DIFF}，等于没对上（靠放宽阈值认出的，别的画面上随便哪块也能对上）。` +
+        `换一块每帧都不变的重截，别拿放宽阈值、写 maybe 凑；实在找不到就在回复里说明是哪个画面、为什么，留给人处理：\n` +
+        loose.map((t) => `${t.name}：应该认出的最大差 ${t.maxExpected}（阈值 ${t.threshold}）`).join("\n"),
     );
   const bad = r.templates.filter((t) => t.missed.length || t.wrong.length);
   if (bad.length || r.unknownTemplates.length || r.unlabeled.length || r.duplicated.length || r.missingFrames.length) problems.push(formatScanExpect(r));
