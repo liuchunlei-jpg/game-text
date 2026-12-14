@@ -38,7 +38,8 @@ function getByPath(obj: any, path: string): unknown {
   return path.split(".").reduce((acc, key) => acc?.[key], obj);
 }
 
-function parse(req: Request, capture: string[], account: number): Report | null {
+/** 请求是平台上报时返回它的 body（原样），不是就返回 null */
+export function reportBody(req: Request): any | null {
   if (req.method() !== "POST" || !/\/reports(\?|$)/.test(new URL(req.url()).pathname + "?")) return null;
   let body: any;
   try {
@@ -46,12 +47,21 @@ function parse(req: Request, capture: string[], account: number): Report | null 
   } catch {
     return null;
   }
-  if (!body || typeof body.type !== "string") return null;
+  return body && typeof body.type === "string" ? body : null;
+}
+
+function parse(req: Request, capture: string[], account: number): Report | null {
+  const body = reportBody(req);
+  return body ? toReport(body, capture, account) : null;
+}
+
+/** 上报 body → Report。t：收到的时间，不给就是现在 */
+export function toReport(body: any, capture: string[], account: number, t = new Date().toISOString()): Report {
   const role = body.payload?.role ?? {};
   const level = Number(role.level);
   // 只保留需要的字段，不存 cookie、设备指纹等
   return {
-    t: new Date().toISOString(),
+    t,
     type: body.type,
     level: Number.isFinite(level) && role.level !== undefined ? level : null,
     exp: role.exp ?? null,

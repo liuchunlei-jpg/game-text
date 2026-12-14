@@ -40,6 +40,8 @@ import { BIG_CHANGE, NO_CHANGE, POLL_MS, pctText, resultText, timestamp } from "
 import { runScripted, usesRunner } from "./runner.js";
 import { RunMemory, type StepRecord } from "./memory/run.js";
 import { writeReport } from "./report.js";
+import { TrackingRecorder } from "./tracking/recorder.js";
+import { writeTrackingReport } from "./tracking/report.js";
 import { capturePaths, describeSuccess, judge } from "./success.js";
 import type { Step } from "./schema.js";
 import { nextAccount, watchSignals, type Report } from "./signals.js";
@@ -158,7 +160,10 @@ async function main() {
   );
   console.log(`产物：${outDir}\n`);
 
-  let game = await openGame(config, values.profile, slot);
+  /** 打点校验的目标：录下完整的上报、规则，局结束时出打点校验报告 */
+  const tracker = config.tracking ? new TrackingRecorder(outDir, { appId: config.appId, goalId: config.goalId, url: config.url, stage: config.tracking, steps: config.steps }) : null;
+  const attachTracker: Parameters<typeof openGame>[3] = tracker ? (c, p) => tracker.attach(c, p) : undefined;
+  let game = await openGame(config, values.profile, slot, attachTracker);
   let { page, context } = game;
   let reportProgress = false;
   const capture = capturePaths(config.steps.map((s) => s.success));
@@ -290,6 +295,9 @@ async function main() {
     const st = config.steps[i];
     memory.targetLevel = config.success.levelGte ?? null;
     stepReportStart = signals.reports.length;
+    // 在刷新、换号之前：之后的上报都算这一步的
+    if (st.start === "new-account") tracker?.newAccount();
+    tracker?.enterStep(i);
     let how = "";
     if (st.start === "reload") {
       how = "系统刚刚刷新了页面（同一账号重新登录）。";
@@ -303,7 +311,7 @@ async function main() {
       nextAccount(signals);
       memory.newAccount();
       stepReportStart = signals.reports.length;
-      game = await openGame(config, undefined, slot); // 不用 --profile：全新的浏览器就是新账号
+      game = await openGame(config, undefined, slot, attachTracker); // 不用 --profile：全新的浏览器就是新账号
       ({ page, context } = game);
       watchSignals(context, onReport, capture, signals);
       guardPopups();
@@ -346,7 +354,7 @@ async function main() {
     let what: string;
     let action: Action;
     if (lvl === 2) {
-      const blocked = (label: string) => config.safety.blockKeywords.some((k) => label.includes(k));
+      const blocked = (label: string) => !config.allowPay && config.safety.blockKeywords.some((k) => label.includes(k));
       const close = st?.elements.find((e) => e.kind === "close" && !blocked(e.label));
       if (close) {
         action = { type: "click", x: Math.round(close.x / scale), y: Math.round(close.y / scale) };
@@ -797,6 +805,14 @@ async function main() {
   );
   console.log(`产物：${outDir}`);
   if (report) console.log(`回放：${report}`);
+  if (tracker) {
+    await tracker.finish();
+    const html = await writeTrackingReport(outDir).catch((err) => {
+      console.log(`生成打点校验报告失败：${(err as Error).message}`);
+      return null;
+    });
+    if (html) console.log(`打点校验报告：${html}`);
+  }
 
   if (!values.keep && !closed) await game.close();
   process.exit(0);

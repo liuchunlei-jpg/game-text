@@ -26,7 +26,7 @@ npm install
 - 游戏设置：网址、模型、屏幕方向（`browser.orientation`，默认竖屏；不写视口时竖屏 375×667、横屏 667×375）、付费拦截关键词
 - 模型默认 `deepseek-flash`（花费按峰时价格估算）；用 Claude：`model: { backend: cli, name: claude-opus-5-5 }`
 - 目标 `goals`：key 是 goalId，每个目标有名字、给 AI 的描述、成功条件、上限；`act: false` 表示不操作，只打开游戏等上报
-- 分步目标：不写 `text` + `success`，改写 `steps`，一局里按顺序做完；每步有 `id`、`name`、`text`、`success`，可选 `act`、自己的 `limits`，以及开始前系统先做的 `start`：`reload`（刷新页面，同一账号再登录）或 `new-account`（关掉浏览器，用全新的浏览器换新号）
+- 分步目标：不写 `text` + `success`，改写 `steps`，一局里按顺序做完；每步有 `id`、`name`、`text`、`success`，可选 `act`、自己的 `limits`、`allowPay: true`（这一步要做测试支付，不拦截付费操作），以及开始前系统先做的 `start`：`reload`（刷新页面，同一账号再登录）或 `new-account`（关掉浏览器，用全新的浏览器换新号）
 
 `games/<appId>.hints.md`：给 AI 的提示，按小节放：
 
@@ -49,6 +49,8 @@ npm install
 | `stepEvents` | 这些上报都出现过 | 这一步开始 | `[g_login]`（刷新后） |
 | `changed` | 上报里这个字段出现过两个不同的值 | 当前账号 | `payload.game_server_id` |
 | `forbid` | 出现就判失败并停止 | 这一步开始 | `[g_createrole]` |
+
+目标上的 `tracking: 1 | 2`：这个目标是打点校验的哪个阶段，写了才录打点、出打点校验报告（见「打点校验报告」）。
 
 ### 写法约定
 
@@ -92,6 +94,7 @@ npm run g -- play foo levelup --runs 3 --publish   # 上线验证：结果写进
 npm run g -- template scan foo <局的目录>    # 画面模板工具（写脚本用，见下面「自动脚本」）
 npm run g -- learn foo levelup              # 从演示提炼 hints（不在主流程里，给全程靠 AI 的目标用）
 npm run g -- check                          # 检查所有游戏的配置
+npm run g -- tracking-report <局的目录>      # 重新生成一局的打点校验报告（打点校验的局结束时会自动生成）
 ```
 
 参数原样传给对应的脚本（`src/steps.ts` 里的 `run`），各命令的参数见下面各节。
@@ -186,6 +189,20 @@ npm run g -- run foo levelup --max-minutes 10   # 覆盖时间上限；还有 --
 | `run.json` | 总结：appId、goalId、用途、步数、AI 调用次数、脚本 / 引导做的步数、每条规则用了几次、花费、停止原因、平台上报 |
 | `memory.json` | 本局记忆：每步记录、子目标、阶段总结 |
 | `report.html` | 逐步回看 |
+| `tracking.json`、`tracking/` | 只有打点校验的局（目标写了 `tracking`）：平台上报的内容、每条上报发出时的截图、它属于哪一步 |
+| `tracking-report/` | 打点校验报告，见下面「打点校验报告」 |
+
+### 打点校验报告
+
+目标写了 `tracking: 1`（一般校验）或 `tracking: 2`（异常检测校验，新号）的局，结束时自动出一份报告，版式照 H5 Helper 导出的报告：
+`<局目录>/tracking-report/index.html`（双击打开）和机器可读的 `data.json`。
+
+- 三页：**一般校验**、**异常检测校验**（yaml 里的每一步一行：规则、通过 / 失败 / 未检测到、截图）、**事件时间轴**（录到的每条上报、内容、当时的截图，按步骤和刷新分段）
+- 规则就是 yaml 里这一步的成功条件（`success`）拆开的每一条，判断和跑局时一样（`src/success.ts`）：全满足算通过；做到了这一步但没满足算失败；没做到算未检测到
+- 只旁听平台上报，不连任何外部服务
+- 阶段 1 的目标里 `start: new-account` 那一步起算阶段 2
+- 两个阶段分成两个目标跑的游戏（比如 hotd 的 `tracking`、`tracking-anomaly`）：阶段 2 的局出报告时自动找这款游戏最近一次阶段 1 的局合成一份
+- 重新生成：`npm run g -- tracking-report <局目录> [--stage1 <阶段 1 的局目录>]`
 
 ### npm run g -- play：跑局
 
@@ -293,6 +310,7 @@ src/
   guard.ts             硬规则守卫：付费拦截、坐标越界
   signals.ts           旁听平台上报（等级、金币、钻石、成功条件要看的字段）
   success.ts           成功条件判定
+  tracking/            打点校验报告：recorder.ts 录上报和截图，report.ts 按 yaml 的成功条件出报告
   stuck.ts             卡住检测和逐级自救
   hash.ts              画面指纹（dHash）
   guide.ts             引导标识：在截图上找图标（OpenCV 模板匹配，只比图标本身的像素）

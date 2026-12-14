@@ -94,6 +94,7 @@ export const TOOLS: Command[] = [
   { name: "run", usage: "<app> <goal> [--max-minutes N] [--keep]", run: ["src/runner.ts"] },
   { name: "check", usage: "", run: ["src/check-games.ts"] },
   { name: "learn", usage: "<app> <goal> [--force]", run: ["src/learn-demo.ts"] },
+  { name: "tracking-report", usage: "<局目录> [--stage1 <阶段 1 的局目录>]", run: ["src/tracking/report.ts"] },
   { name: "template", usage: "crop|scan|find|dry|prepare|grid …", run: ["src/script/tool.ts"] },
 ];
 
@@ -101,5 +102,6 @@ export const TOOL_TEXT: Record<string, string> = {
   run: "运行器：只按自动脚本跑一局，不调用模型（压测时多副本跑的就是它；play 对有脚本的目标也是起它）",
   check: "检查所有游戏的配置（改了 yaml、hints.md 之后）",
   learn: "从演示提炼提示（不在主流程里；给还没写脚本、要全程靠 AI 跑的目标用）",
+  "tracking-report": "打点校验报告：版式照 H5 Helper 导出的报告、规则用 yaml 的成功条件，重新生成一局的（打点校验的局结束时会自动生成）",
   template: "画面模板：从截图截模板、在录像上标定阈值（写游戏脚本时用）",
 };

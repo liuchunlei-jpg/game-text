@@ -55,6 +55,7 @@ const StepSchema = z
       .enum(["none", "reload", "new-account"])
       .default("none")
       .describe("这一步开始前系统先做的事。reload：刷新页面（同一账号再次登录）；new-account：关掉浏览器，用全新的浏览器（新账号）重新打开游戏"),
+    allowPay: z.boolean().default(false).describe("true：这一步要做测试支付，不按 safety.blockKeywords 拦截，提示词里也允许点购买、支付按钮"),
     limits: LimitsSchema.partial().prefault({}).describe("这一步自己的上限；不写就只受整个目标的上限约束"),
   })
   .describe("一局里按顺序做的一步：这一步的成功条件满足了就进入下一步");
@@ -65,6 +66,13 @@ const GoalSchema = z
     text: z.string().default("").describe("给 AI 的目标描述：只写要达成什么。有 steps 时是总的说明（可以不写），每步的描述写在步里"),
     success: SuccessSchema.optional().describe("没有 steps 时必填：这个目标的成功条件"),
     act: z.boolean().default(true).describe("没有 steps 时用：false 表示不调用 AI，只打开游戏等上报"),
+    allowPay: z.boolean().default(false).describe("没有 steps 时用：true 表示这个目标要做测试支付，不按 safety.blockKeywords 拦截"),
+    tracking: z
+      .union([z.literal(1), z.literal(2)])
+      .optional()
+      .describe(
+        "这个目标是打点校验的哪个阶段：1 一般校验，2 异常检测校验（新号）。写了才录打点，局结束时按每一步的 success 出打点校验报告；阶段 1 的目标里 start: new-account 那一步起算阶段 2",
+      ),
     steps: z.array(StepSchema).min(1).optional().describe("分步的目标：一局里按顺序做完这些步。写了 steps 就不写 success"),
     limits: LimitsSchema.prefault({}).describe("整个目标（一局）的上限"),
   })
@@ -138,6 +146,10 @@ export type Config = Omit<Game, "goals" | "hints"> & {
   goal: string;
   success: Success;
   act: boolean;
+  /** 当前这一步要做测试支付：不拦截付费操作 */
+  allowPay: boolean;
+  /** 打点校验的阶段（目标的 tracking）；没写就不录打点 */
+  tracking?: 1 | 2;
   /** 整个目标（一局）的上限 */
   limits: Goal["limits"];
   /** 游戏 hints + 目标 hints（+ 当前这一步的 hints） */
@@ -338,8 +350,8 @@ export const DEFAULTS = {
   model: ModelSchema.parse({}),
   browser: BrowserSchema.parse({}),
   limits: LimitsSchema.parse({}),
-  goal: { act: true },
-  step: { act: true, start: "none" },
+  goal: { act: true, allowPay: false },
+  step: { act: true, start: "none", allowPay: false },
 };
 
 export function goalConfig(game: Game, goalId: string): Config {
@@ -347,7 +359,7 @@ export function goalConfig(game: Game, goalId: string): Config {
   if (!g) throw new Error(`${game.appId} 没有目标 ${goalId}，可选：${Object.keys(game.goals).join("、")}`);
   const { goals: _, hints, ...rest } = game;
   const steps: GoalStep[] = g.steps ?? [
-    { id: goalId, name: g.name, text: g.text, success: g.success!, act: g.act, start: "none", limits: {}, hints: "" },
+    { id: goalId, name: g.name, text: g.text, success: g.success!, act: g.act, start: "none", allowPay: g.allowPay, limits: {}, hints: "" },
   ];
   const baseHints = [hints.trim(), g.hints.trim()].filter(Boolean).join("\n");
   const base: Config = {
@@ -357,6 +369,8 @@ export function goalConfig(game: Game, goalId: string): Config {
     goal: "",
     success: steps[0].success,
     act: steps[0].act,
+    allowPay: steps[0].allowPay,
+    tracking: g.tracking,
     limits: g.limits,
     hints: baseHints,
     steps,
@@ -386,6 +400,7 @@ export function stepConfig(config: Config, i: number): Config {
     goal,
     success: st.success,
     act: st.act,
+    allowPay: st.allowPay,
     hints: [config.baseHints, st.hints.trim()].filter(Boolean).join("\n"),
   };
 }

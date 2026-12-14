@@ -9,7 +9,7 @@ const NEAR_PX = 40;
 
 /**
  * 硬规则守卫，不只靠提示词：
- * - 支付拦截：动作目标、以及点击点附近元素的文字里出现付费关键词就拒绝
+ * - 支付拦截：动作目标、以及点击点附近元素的文字里出现付费关键词就拒绝（这一步写了 allowPay 时不拦）
  * - 坐标守卫：超出视口就拒绝
  */
 export function checkAction(step: Step, action: Action, config: Config): Verdict {
@@ -27,7 +27,7 @@ export function checkAction(step: Step, action: Action, config: Config): Verdict
         if (Math.hypot(e.x - a.x, e.y - a.y) <= NEAR_PX * config.browser.scale) texts.push(e.label);
       }
     }
-    for (const kw of config.safety.blockKeywords) {
+    for (const kw of config.allowPay ? [] : config.safety.blockKeywords) {
       const hit = texts.find((t) => t.includes(kw));
       if (hit) return { ok: false, reason: `疑似付费操作：「${hit}」含关键词「${kw}」` };
     }

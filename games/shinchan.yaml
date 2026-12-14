@@ -22,6 +22,7 @@ goals:
   # TestHub 打点校验全流程：checklist（1-6）+ 换新号的异常流程 anomaly_checklist（7-9）
   tracking:
     name: 打点校验全流程
+    tracking: 1
     text: |
       这是一次打点校验：按顺序完成下面的每一步。
     limits:

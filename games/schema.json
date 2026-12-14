@@ -186,6 +186,24 @@
             "description": "没有 steps 时用：false 表示不调用 AI，只打开游戏等上报",
             "type": "boolean"
           },
+          "allowPay": {
+            "default": false,
+            "description": "没有 steps 时用：true 表示这个目标要做测试支付，不按 safety.blockKeywords 拦截",
+            "type": "boolean"
+          },
+          "tracking": {
+            "description": "这个目标是打点校验的哪个阶段：1 一般校验，2 异常检测校验（新号）。写了才录打点，局结束时按每一步的 success 出打点校验报告；阶段 1 的目标里 start: new-account 那一步起算阶段 2",
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 1
+              },
+              {
+                "type": "number",
+                "const": 2
+              }
+            ]
+          },
           "steps": {
             "description": "分步的目标：一局里按顺序做完这些步。写了 steps 就不写 success",
             "minItems": 1,
@@ -261,6 +279,11 @@
                     "reload",
                     "new-account"
                   ]
+                },
+                "allowPay": {
+                  "default": false,
+                  "description": "true：这一步要做测试支付，不按 safety.blockKeywords 拦截，提示词里也允许点购买、支付按钮",
+                  "type": "boolean"
                 },
                 "limits": {
                   "description": "这一步自己的上限；不写就只受整个目标的上限约束",

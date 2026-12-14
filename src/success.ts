@@ -65,6 +65,26 @@ export function judge(s: Success, account: Report[], step: Report[] = account): 
   return { ok: true, reason: `成功：${met.join("，")}` };
 }
 
+/** 成功条件拆成一条一条：每条说的是什么、满足了没有（打点校验报告用）。判断和 judge 一致 */
+export function explain(s: Success, account: Report[], step: Report[] = account): { text: string; ok: boolean }[] {
+  const out: { text: string; ok: boolean }[] = [];
+  for (const t of s.forbid) {
+    const hit = step.some((r) => r.type === t);
+    out.push({ text: hit ? `出现了不该出现的上报 ${t}` : `没有出现上报 ${t}`, ok: !hit });
+  }
+  if (s.levelGte !== undefined) {
+    const level = maxLevel(account);
+    out.push({ text: `等级达到 ${s.levelGte} 级（上报的等级：${level ?? "没有"}）`, ok: level !== null && level >= s.levelGte });
+  }
+  for (const t of s.events) out.push({ text: `出现上报 ${t}`, ok: account.some((r) => r.type === t) });
+  for (const t of s.stepEvents) out.push({ text: `这一步出现上报 ${t}`, ok: step.some((r) => r.type === t) });
+  if (s.changed) {
+    const values = distinctValues(account, s.changed);
+    out.push({ text: `${s.changed} 换成另一个值（${values.join(" → ") || "没有值"}）`, ok: values.length >= 2 });
+  }
+  return out;
+}
+
 /** 给人和 AI 看的成功条件，比如「等级达到 2 级」「出现上报 g_milestone」 */
 export function describeSuccess(s: Success): string {
   const parts: string[] = [];

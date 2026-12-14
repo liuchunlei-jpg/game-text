@@ -16,8 +16,9 @@ export interface Game {
  * 默认每次新建一个干净的浏览器上下文，G123 会给它分配一个新账号；
  * 传 profileDir 则改用持久化 profile，继续同一个账号（调试用）。
  * slot：并行跑局时的第几个窗口（从 0 起），窗口按它从左到右并排摆开，不互相挡住。
+ * before：打开游戏地址之前调用（要从第一个请求听起的监听挂在这里）。
  */
-export async function openGame(config: Config, profileDir?: string, slot?: number): Promise<Game> {
+export async function openGame(config: Config, profileDir?: string, slot?: number, before?: (context: BrowserContext, page: Page) => void): Promise<Game> {
   const b = config.browser;
   const args = [
     // 窗口被挡住、不在前台时 Chromium 会降低渲染和计时器频率，动画变慢，"等画面稳定"的判断就不准（并行开好几个窗口时最明显）
@@ -54,6 +55,7 @@ export async function openGame(config: Config, profileDir?: string, slot?: numbe
 
   await context.addInitScript({ content: HIDE_VCONSOLE });
   const page = context.pages()[0] ?? (await context.newPage());
+  before?.(context, page);
   await gotoGame(page, config.url);
   return { context, page, close: closeAll };
 }
