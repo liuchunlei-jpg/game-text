@@ -65,14 +65,7 @@ goals:
           stepEvents: [g_login]
         limits: { maxMinutes: 2 }
 
-      - id: switch-server       # 6
-        name: 切换服
-        text: |
-          打开设置，找变更服务器（「サーバー変更」「サーバー選択」之类）的功能，换到另一个服务器进入游戏。
-          新服务器上如果要创建角色，就按引导完成创角。
-        success:
-          changed: payload.game_server_id
-        limits: { maxSteps: 60, maxMinutes: 15 }
+      # 6 切换服：这款游戏没有切换服的功能（设置里没有服务器入口），不测
 
       # ── 阶段 2：anomaly_checklist（换新号）：注册后不创角就刷新，刷新后再创角 ──
       - id: anomaly-register    # 7

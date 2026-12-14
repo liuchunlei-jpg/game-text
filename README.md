@@ -26,7 +26,7 @@ npm install
 - 游戏设置：网址、模型、屏幕方向（`browser.orientation`，默认竖屏；不写视口时竖屏 375×667、横屏 667×375）
 - 模型默认 `deepseek-flash`（花费按峰时价格估算）；用 Claude：`model: { backend: cli, name: claude-opus-5-5 }`
 - 目标 `goals`：key 是 goalId，每个目标有名字、给 AI 的描述、成功条件、上限；`act: false` 表示不操作，只打开游戏等上报
-- 分步目标：不写 `text` + `success`，改写 `steps`，一局里按顺序做完；每步有 `id`、`name`、`text`、`success`，可选 `act`、自己的 `limits`、`allowPay: true`（这一步要做测试支付，提示词里允许点购买、支付按钮），以及开始前系统先做的 `start`：`reload`（刷新页面，同一账号再登录）或 `new-account`（关掉浏览器，用全新的浏览器换新号）
+- 分步目标：不写 `text` + `success`，改写 `steps`，一局里按顺序做完；每步有 `id`、`name`、`text`、`success`，可选 `act`、自己的 `limits`、`optional: true`（这一步要用的功能这款游戏可能没有，比如切换服：AI 找过确认没有，或到了这一步自己的上限，就记为跳过、写明原因，接着做下一步，不算失败；打点校验报告里这一行标「跳过」和原因）、`allowPay: true`（这一步要做测试支付，提示词里允许点购买、支付按钮），以及开始前系统先做的 `start`：`reload`（刷新页面，同一账号再登录）或 `new-account`（关掉浏览器，用全新的浏览器换新号）
 
 `games/<appId>.hints.md`：给 AI 的提示，按小节放：
 

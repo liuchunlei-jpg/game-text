@@ -32,6 +32,8 @@ interface ReportItem {
   screenshot?: string;
   /** 没做到的步：要校验什么（只在页面上显示） */
   pending?: string;
+  /** 跳过的步（这款游戏没有这个功能）：原因 */
+  skipped?: string;
 }
 
 /** 一局的录制和它所在的目录 */
@@ -53,6 +55,10 @@ function stepItem(record: TrackingRecord, i: number): ReportItem {
   const st: RecordedStep = record.steps[i];
   const name = `${st.name}（${st.id}）`;
   if (st.startedAt === null) return { name, errorMessages: [], successMessages: [], pending: describeSuccess(st.success) };
+  if (st.skipped) {
+    const last = record.events.findLast((e) => e.step === i && e.screenshot);
+    return { name, errorMessages: [], successMessages: [], pending: describeSuccess(st.success), skipped: st.skipped, screenshot: last?.screenshot ?? undefined };
+  }
   const capture = capturePaths(record.steps.map((s) => s.success));
   const of = (events: RecordedEvent[]) => events.map((e) => toReport(e.body, capture, e.account, new Date(e.timestamp).toISOString()));
   const inStep = record.events.filter((e) => e.step === i);
@@ -61,7 +67,10 @@ function stepItem(record: TrackingRecord, i: number): ReportItem {
   const rules = explain(st.success, of(inAccount), of(inStep));
   const wanted = new Set([...st.success.events, ...st.success.stepEvents, ...st.success.forbid]);
   const shots = inStep.filter((e) => e.screenshot);
-  const shot = shots.findLast((e) => wanted.has(e.body.type)) ?? shots.at(-1);
+  // 条件在前面的步里就已经满足时（比如第一关过关同时发了 g_milestone 和升级），这一步自己没有上报：取前面满足条件的那条的截图
+  const levelOf = (e: RecordedEvent) => Number((e.body.payload as any)?.role?.level);
+  const earlier = inAccount.filter((e) => e.screenshot && (wanted.has(e.body.type) || (st.success.levelGte !== undefined && levelOf(e) >= st.success.levelGte)));
+  const shot = shots.findLast((e) => wanted.has(e.body.type)) ?? shots.at(-1) ?? earlier.at(-1);
   return {
     name,
     errorMessages: rules.filter((r) => !r.ok).map((r) => r.text),
@@ -95,6 +104,7 @@ function clock(ms: number): string {
 
 /** 和 H5 Helper 报告同一个判断：有错误 → 失败；有通过的规则 → 通过；都没有 → 未检测到 */
 function status(item: ReportItem): { cls: string; text: string } {
+  if (item.skipped) return { cls: "skip", text: "⏭ 跳过" };
   if (item.errorMessages.length) return { cls: "bad", text: "❌ 失败" };
   if (item.successMessages.length) return { cls: "ok", text: "✅ 通过" };
   return { cls: "warn", text: "⚠️ 未检测到" };
@@ -107,7 +117,9 @@ function tableHtml(title: string, desc: string, cls: string, items: ReportItem[]
       const rules =
         item.errorMessages.length || item.successMessages.length
           ? `<ul>${item.errorMessages.map((m) => `<li class="bad">${esc(m)}</li>`).join("")}${item.successMessages.map((m) => `<li class="ok">${esc(m)}</li>`).join("")}</ul>`
-          : `<span class="dim">没做到这一步。要校验：${esc(item.pending)}</span>`;
+          : item.skipped
+            ? `<div class="skip">没有校验，跳过了：${esc(item.skipped)}</div><span class="dim">本来要校验：${esc(item.pending)}</span>`
+            : `<span class="dim">没做到这一步。要校验：${esc(item.pending)}</span>`;
       const shot = item.screenshot ? `<img class="shot" loading="lazy" src="${esc(item.screenshot)}" alt="截图">` : "无截图";
       return `<tr><td class="name">${esc(item.name)}</td><td>${rules}</td><td><b class="${st.cls}">${st.text}</b></td><td>${shot}</td></tr>`;
     })
@@ -163,7 +175,8 @@ function renderHtml(o: {
   const count = (items: ReportItem[]) => {
     const all = items.map((i) => status(i).cls);
     if (!items.length) return "没有数据";
-    return `通过 ${all.filter((c) => c === "ok").length} · 失败 ${all.filter((c) => c === "bad").length} · 未检测到 ${all.filter((c) => c === "warn").length}`;
+    const skipped = all.filter((c) => c === "skip").length;
+    return `通过 ${all.filter((c) => c === "ok").length} · 失败 ${all.filter((c) => c === "bad").length} · 未检测到 ${all.filter((c) => c === "warn").length}${skipped ? ` · 跳过 ${skipped}` : ""}`;
   };
   return `<!doctype html>
 <html lang="zh-CN">
@@ -201,7 +214,7 @@ tbody tr:hover{background:rgba(0,0,0,.15)}
 td.name{font-weight:700;color:#111928}
 ul{margin:0;padding-left:20px}li{margin:2px 0}
 .ok{color:#15803d}.bad{color:#ef4444}.warn{color:#f97316}.dim{color:#86909c}
-b.ok{color:#16a34a}b.bad{color:#dc2626}
+b.ok{color:#16a34a}b.bad{color:#dc2626}.skip{color:#6b7280}div.skip{font-weight:600;color:#374151}
 .shot{max-width:122px;max-height:216px;border-radius:4px;cursor:pointer;object-fit:cover;display:block}
 .shot:hover{opacity:.8}
 .empty{text-align:center;color:#9ca3af;font-style:italic;padding:40px 0;background:#fff;border-radius:8px}

@@ -84,7 +84,10 @@ export function userPrompt(config: Config, sit: Situation = {}): string {
   let episodes = [...(sit.episodes ?? [])];
 
   const build = () => {
-    const parts = [`[目标]\n${config.goal.trim()}`];
+    const skippable = config.optional
+      ? "\n这一步可以跳过：这款游戏可能没有这个功能。把设置、菜单、头像 / 个人信息这些地方都找过，确认没有，动作 type 就填 skip，reason 写找过哪些地方。没找过不要跳过。"
+      : "";
+    const parts = [`[目标]\n${config.goal.trim()}${skippable}`];
     if (sit.state?.length) parts.push(`[状态]\n${sit.state.join("\n")}`);
     else if (sit.level !== undefined) {
       parts.push(
@@ -413,6 +416,8 @@ export function toAction(step: Step, config: Config): Action | null {
     }
     case "wait":
       return { type: "wait", ms: Math.min(Math.max(a.ms ?? 2000, 500), 5_000) };
+    case "skip": // 跳过这一步由 main.ts 处理，这里不操作画面
+      return { type: "wait", ms: 500 };
     case "key":
       return a.key ? { type: "key", key: a.key } : null;
   }

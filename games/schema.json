@@ -269,6 +269,11 @@
                   "description": "true：这一步要做测试支付，提示词里允许点购买、支付按钮（平时告诉 AI 不要点）",
                   "type": "boolean"
                 },
+                "optional": {
+                  "default": false,
+                  "description": "true：这一步要用的功能这款游戏可能没有（比如切换服）。AI 确认找不到，或这一步到了自己的上限，就记为跳过并写明原因，接着做下一步；不算失败",
+                  "type": "boolean"
+                },
                 "limits": {
                   "description": "这一步自己的上限；不写就只受整个目标的上限约束",
                   "default": {},

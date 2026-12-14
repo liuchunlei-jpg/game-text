@@ -254,6 +254,8 @@ async function main() {
     id: string;
     name: string;
     ok: boolean;
+    /** 可选的步没做成，跳过了（ok 为 false，但不算这一局失败） */
+    skipped?: boolean;
     reason: string;
     steps: number;
     minutes: number;
@@ -269,11 +271,12 @@ async function main() {
     events: string[];
   }[] = [];
   const stepTag = () => `第 ${config.stepIndex + 1}/${config.steps.length} 步「${config.steps[config.stepIndex].name}」`;
-  const finishStep = (ok: boolean, reason: string) => {
+  const finishStep = (ok: boolean, reason: string, skipped = false) => {
     stepResults.push({
       id: config.steps[config.stepIndex].id,
       name: config.steps[config.stepIndex].name,
       ok,
+      ...(skipped ? { skipped } : {}),
       reason,
       steps: step - stepStartStep,
       minutes: Math.round(((Date.now() - stepStartedAt) / 60000) * 10) / 10,
@@ -445,6 +448,10 @@ async function main() {
       } else {
         action = toAction(st, config);
         verdict = action ? checkAction(action, config) : { ok: false, reason: "动作缺少坐标" };
+        if (st.action.type === "skip") {
+          if (config.optional) pendingSkip = `AI 确认找不到：${st.action.reason}`;
+          else notes.push("这一步不能跳过（目标里没有写可以跳过），请继续完成。");
+        }
         const marked = await drawDecision(frame.png, frame.width, frame.height, st.elements, st.action);
         await writeFile(join(outDir, `${name}.mark.png`), marked);
         if (!verdict.ok) {
@@ -535,16 +542,20 @@ async function main() {
     return { name, hash: await dhash(frame.png) };
   };
 
-  /** 该停下的原因（成功条件以外的：浏览器关了、手动停止、上限）；没有返回 null */
-  const limitReason = (): string | null => {
+  /** 整局该停下的原因（成功条件以外的：浏览器关了、手动停止、整局的上限）；没有返回 null */
+  const runLimitReason = (): string | null => {
     const minutes = (Date.now() - startedAt) / 60000;
-    const sl = config.steps[config.stepIndex].limits;
-    const stepMinutes = (Date.now() - stepStartedAt) / 60000;
     if (closed) return "浏览器被关闭";
     if (stopRequested) return "手动停止";
     if (step >= maxSteps) return `达到步数上限 ${maxSteps}`;
     if (cost >= maxCostUsd) return `达到花费上限 $${maxCostUsd}`;
     if (minutes >= maxMinutes) return `达到时间上限 ${maxMinutes} 分钟`;
+    return null;
+  };
+  /** 这一步到了自己的上限；没有返回 null */
+  const stepLimitReason = (): string | null => {
+    const sl = config.steps[config.stepIndex].limits;
+    const stepMinutes = (Date.now() - stepStartedAt) / 60000;
     if (sl.maxSteps !== undefined && step - stepStartStep >= sl.maxSteps) return `${stepTag()}达到步数上限 ${sl.maxSteps}`;
     if (sl.maxCostUsd !== undefined && cost - stepStartCost >= sl.maxCostUsd) return `${stepTag()}达到花费上限 $${sl.maxCostUsd}`;
     if (sl.maxMinutes !== undefined && stepMinutes >= sl.maxMinutes) return `${stepTag()}达到时间上限 ${sl.maxMinutes} 分钟`;
@@ -632,7 +643,7 @@ async function main() {
           stopReason = `脚本接不住：${why}`;
           finishStep(false, stopReason);
         },
-        stop: () => stopReason || (decided() ? "成功条件有了结果" : null) || limitReason(),
+        stop: () => stopReason || (decided() ? "成功条件有了结果" : null) || (runLimitReason() ?? stepLimitReason()),
         level: () => signals.level,
         wait: (ms) => page.waitForTimeout(ms).catch(() => {}),
         log: (text) => console.log(`    【脚本】${text}`),
@@ -665,6 +676,16 @@ async function main() {
     frame = await waitStable(page);
   };
 
+  /** AI 说这一步要的功能找不到（动作 skip）：原因。下一轮循环处理 */
+  let pendingSkip: string | null = null;
+  /** 分步目标走完最后一步时的结论 */
+  const allDone = () => {
+    const skipped = stepResults.filter((r) => r.skipped).map((r) => r.name);
+    return skipped.length
+      ? `成功：${config.steps.length - skipped.length} 步完成，跳过 ${skipped.length} 步（${skipped.join("、")}）`
+      : `成功：${config.steps.length} 步全部完成`;
+  };
+
   for (;;) {
     if (!stopReason) {
       const outcome = judgeStep();
@@ -675,9 +696,25 @@ async function main() {
       }
       if (outcome) {
         finishStep(outcome.ok, outcome.reason);
-        stopReason = !multi ? outcome.reason : outcome.ok ? `成功：${config.steps.length} 步全部完成` : `${stepTag()}${outcome.reason}`;
-      } else stopReason = limitReason() ?? "";
-      if (stopReason && !outcome) finishStep(false, stopReason);
+        stopReason = !multi ? outcome.reason : outcome.ok ? allDone() : `${stepTag()}${outcome.reason}`;
+      } else {
+        const runLimit = runLimitReason();
+        // 可选的步：AI 说找不到，或到了这一步自己的上限，记为跳过，接着做下一步
+        const skip = runLimit ? null : (pendingSkip ?? (config.optional ? stepLimitReason() : null));
+        pendingSkip = null;
+        if (skip) {
+          finishStep(false, `跳过：${skip}`, true);
+          tracker?.skipStep(skip);
+          if (config.stepIndex + 1 < config.steps.length) {
+            await enterStep(config.stepIndex + 1);
+            continue;
+          }
+          stopReason = allDone();
+        } else {
+          stopReason = runLimit ?? stepLimitReason() ?? "";
+          if (stopReason) finishStep(false, stopReason);
+        }
+      }
     }
     if (stopReason) break;
 

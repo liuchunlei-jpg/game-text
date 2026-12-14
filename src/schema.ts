@@ -39,7 +39,9 @@ export const StepSchema = z.object({
   }),
   progress: z.string().describe("相对目标进展到哪里了"),
   action: z.object({
-    type: z.enum(["click", "repeat", "press", "drag", "wait", "key"]),
+    type: z
+      .enum(["click", "repeat", "press", "drag", "wait", "key", "skip"])
+      .describe("skip：只在 [目标] 里写了「这一步可以跳过」时用，表示确认游戏里没有这一步要的功能，reason 写找过哪些地方"),
     x: z.number().nullable(),
     y: z.number().nullable(),
     toX: z.number().nullable().describe("drag 的终点"),

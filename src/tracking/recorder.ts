@@ -39,6 +39,8 @@ export interface RecordedStep {
   /** 这一步在第几个账号上做的；还没做到为 null */
   account: number | null;
   startedAt: number | null;
+  /** 可选的步没做成、跳过了：原因 */
+  skipped?: string;
 }
 
 export interface TrackingRecord {
@@ -110,6 +112,12 @@ export class TrackingRecorder {
     const s = this.record.steps[i];
     s.account = this.account;
     s.startedAt = Date.now();
+    this.write();
+  }
+
+  /** 当前这一步跳过了（可选的步，功能找不到） */
+  skipStep(reason: string): void {
+    this.record.steps[this.step].skipped = reason;
     this.write();
   }
 

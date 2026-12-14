@@ -56,6 +56,10 @@ const StepSchema = z
       .default("none")
       .describe("这一步开始前系统先做的事。reload：刷新页面（同一账号再次登录）；new-account：关掉浏览器，用全新的浏览器（新账号）重新打开游戏"),
     allowPay: z.boolean().default(false).describe("true：这一步要做测试支付，提示词里允许点购买、支付按钮（平时告诉 AI 不要点）"),
+    optional: z
+      .boolean()
+      .default(false)
+      .describe("true：这一步要用的功能这款游戏可能没有（比如切换服）。AI 确认找不到，或这一步到了自己的上限，就记为跳过并写明原因，接着做下一步；不算失败"),
     limits: LimitsSchema.partial().prefault({}).describe("这一步自己的上限；不写就只受整个目标的上限约束"),
   })
   .describe("一局里按顺序做的一步：这一步的成功条件满足了就进入下一步");
@@ -143,6 +147,8 @@ export type Config = Omit<Game, "goals" | "hints"> & {
   act: boolean;
   /** 当前这一步要做测试支付：提示词里允许点购买、支付按钮 */
   allowPay: boolean;
+  /** 当前这一步可以跳过（步骤的 optional） */
+  optional: boolean;
   /** 打点校验的阶段（目标的 tracking）；没写就不录打点 */
   tracking?: 1 | 2;
   /** 整个目标（一局）的上限 */
@@ -346,7 +352,7 @@ export const DEFAULTS = {
   browser: BrowserSchema.parse({}),
   limits: LimitsSchema.parse({}),
   goal: { act: true, allowPay: false },
-  step: { act: true, start: "none", allowPay: false },
+  step: { act: true, start: "none", allowPay: false, optional: false },
 };
 
 export function goalConfig(game: Game, goalId: string): Config {
@@ -354,7 +360,7 @@ export function goalConfig(game: Game, goalId: string): Config {
   if (!g) throw new Error(`${game.appId} 没有目标 ${goalId}，可选：${Object.keys(game.goals).join("、")}`);
   const { goals: _, hints, ...rest } = game;
   const steps: GoalStep[] = g.steps ?? [
-    { id: goalId, name: g.name, text: g.text, success: g.success!, act: g.act, start: "none", allowPay: g.allowPay, limits: {}, hints: "" },
+    { id: goalId, name: g.name, text: g.text, success: g.success!, act: g.act, start: "none", allowPay: g.allowPay, optional: false, limits: {}, hints: "" },
   ];
   const baseHints = [hints.trim(), g.hints.trim()].filter(Boolean).join("\n");
   const base: Config = {
@@ -365,6 +371,7 @@ export function goalConfig(game: Game, goalId: string): Config {
     success: steps[0].success,
     act: steps[0].act,
     allowPay: steps[0].allowPay,
+    optional: steps[0].optional,
     tracking: g.tracking,
     limits: g.limits,
     hints: baseHints,
@@ -396,6 +403,7 @@ export function stepConfig(config: Config, i: number): Config {
     success: st.success,
     act: st.act,
     allowPay: st.allowPay,
+    optional: st.optional,
     hints: [config.baseHints, st.hints.trim()].filter(Boolean).join("\n"),
   };
 }
