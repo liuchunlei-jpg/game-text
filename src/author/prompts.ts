@@ -103,7 +103,29 @@ ${ex.length ? `\n## 例子（别的游戏，${ex[0].path}，已经填了第 2 �
 写完程序会检查帧有没有都归好；通过后用一两句话说一下整理出的流程就结束。`;
 }
 
-export async function templatesPrompt(config: Config): Promise<string> {
+/** split：按画面拆开，一个对话只截一个画面的模板（src/author/split.ts） */
+export async function templatesPrompt(config: Config, split = false): Promise<string> {
+  const todo = split
+    ? `这一段按画面拆开了：每个画面一个对话，同时进行。**你只负责第一条消息里指定的那一个画面**，给它截 1～2 个能认出它的模板
+（这个画面每一帧都看得到、别的画面的帧上认不出）。等着就行（wait）的画面也要有模板，脚本才知道"现在该等"。
+模板库是所有对话共用的：别的对话截的模板不能改、不能删；它正好也能认出你的画面时可以直接用（set_screen_templates 写进你的画面）。
+你截的东西别的画面上也有（比如通用的对话箭头）：在 crop_template 的 screens（那个画面每帧都有）或 maybe（有时有）里写上那个画面。`
+    : `给 plan 里每个画面截能认出它的模板，用 set_screen_templates 写进 plan：
+- templates：这个画面每一帧都看得到的模板（应该认出；别的画面的帧上不应该认出）
+- maybe：这个画面有时看得到、有时看不到的
+等着就行（wait）的画面也要有模板，脚本才知道"现在该等"。一个模板可以用在好几个画面；已有的模板（list_templates）合适就直接用。`;
+  const how = split
+    ? `做法：第一条消息里已经有这个画面的图（加了网格）。要把框的边读准、或者比较几帧上同一块变没变，用 view 的 box 放大看，别为了看图去截模板
+→ crop_template（screens 不写就是你的画面）。
+程序截完会自动在演示的所有帧上量一遍、定好阈值、写进 plan，并把结果和截下的图一起返回：
+- 「✓ 分得开」：这个模板就好了，不用再 find、set_template、scan_expect，直接结束
+- 「✗ 分不开」：按返回的说明看那几帧，换一块重截（同名覆盖），或者改 screens / maybe`
+    : `做法：view 加 grid 读坐标（要把框的边读准、或者比较几帧上同一块变没变，用 view 的 box 放大看，别为了看图去截模板）
+→ crop_template（带上 screens：这个模板在哪些画面每帧都看得到）。
+程序截完会自动在演示的所有帧上量一遍、定好阈值、写进 plan，并把结果和截下的图一起返回：
+- 「✓ 分得开」：这个模板就好了，不用再 find、set_template、scan_expect
+- 「✗ 分不开」：按返回的说明看那几帧，换一块重截，或者改 screens / maybe
+一次请求里同时截好几个画面的模板（几个 crop_template 一起调），别一个一个来。全部画面都有模板后跑一次 scan_expect 确认。`;
   return `${PIPELINE}
 
 现在是第 2 段：截模板。plan.md、plan.json 已经写好（第 1 段）。
@@ -115,10 +137,7 @@ ${await gameContext(config)}
 脚本靠模板认出"现在是哪个画面"，并且常常直接点模板的位置。
 
 ## 要做的
-给 plan 里每个画面截能认出它的模板，用 set_screen_templates 写进 plan：
-- templates：这个画面每一帧都看得到的模板（应该认出；别的画面的帧上不应该认出）
-- maybe：这个画面有时看得到、有时看不到的
-等着就行（wait）的画面也要有模板，脚本才知道"现在该等"。一个模板可以用在好几个画面；已有的模板（list_templates）合适就直接用。
+${todo}
 
 好模板：
 - 截画面上固定不变的 UI：标题字、按钮、图标、面板的边角。不截人物、背景、会变的数字和文字、动画、半透明的东西
@@ -127,15 +146,14 @@ ${await gameContext(config)}
 - 位置固定的设 region（搜索范围，比模板大一圈），又快又不容易错认
 - 要点的位置不是模板中心时设 click（相对模板左上角）
 
-做法：view 加 grid 读坐标（要把框的边读准、或者比较几帧上同一块变没变，用 view 的 box 放大看，别为了看图去截模板）
-→ crop_template（带上 screens：这个模板在哪些画面每帧都看得到）。
-程序截完会自动在演示的所有帧上量一遍、定好阈值、写进 plan，并把结果和截下的图一起返回：
-- 「✓ 分得开」：这个模板就好了，不用再 find、set_template、scan_expect
-- 「✗ 分不开」：按返回的说明看那几帧，换一块重截，或者改 screens / maybe
-一次请求里同时截好几个画面的模板（几个 crop_template 一起调），别一个一个来。全部画面都有模板后跑一次 scan_expect 确认。
+${how}
 不要改 plan 的其他部分（画面、帧、tapAreas、wait），模板名用小写字母、数字、-，note 写是什么。
 
-做完程序会用 scan_expect 检查每个画面都有模板、没有漏认错认；通过后用一两句话说一下截了哪些模板就结束。`;
+${
+  split
+    ? "做完程序会检查你的画面有模板、它的模板在演示上没有漏认错认；通过后用一句话说截了什么就结束。别去管别的画面。"
+    : "做完程序会用 scan_expect 检查每个画面都有模板、没有漏认错认；通过后用一两句话说一下截了哪些模板就结束。"
+}`;
 }
 
 /** Game 的 API（脚本能用的），给第 3 段 */
@@ -173,7 +191,7 @@ ${rules}
 ${GAME_API}
 
 ## 要做的
-按 plan 写 autoscripts/${config.appId}/${config.goalId}/script.ts（write_script），用 dry 在演示上空跑，改到对上率 ≥ ${Math.round(pass * 100)}%。
+按 plan 写 autoscripts/${config.appId}/${config.goalId}/script.ts（第一次用 write_script 写整份，之后小改用 edit_script 只换要改的那几行），用 dry 在演示上空跑，改到对上率 ≥ ${Math.round(pass * 100)}%。
 - ${single ? "这个目标只有一步：export default script({...})" : `分步目标：export const steps = { ${config.steps.map((s) => `"${s.id}": script({...})`).join(", ")} }`}
 - import 路径是 "../../../src/script/rules.js"
 - 规则从上往下，先对上的先做：更具体的、盖在上层的（弹窗、对话）放前面，泛的（战斗中、等待）放后面

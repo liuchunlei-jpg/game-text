@@ -21,7 +21,7 @@ import { loadScript, scriptPath } from "../script/load.js";
 import { seededState } from "../script/rules.js";
 import { Templates, templatesDir } from "../script/templates.js";
 import { grid, zoom } from "../author/prepare.js";
-import { READABLE, templateList, typecheckScript } from "../author/tools.js";
+import { editScriptTool, READABLE, templateList, typecheckScript } from "../author/tools.js";
 import { formatHole, type Hole } from "./holes.js";
 import { disputeCase, expectText, readCases, type Case } from "./cases.js";
 import { fixPrompt, PLAYBOOK } from "./prompts.js";
@@ -42,7 +42,35 @@ export interface Baseline {
   dry: { matched: number; total: number } | null;
   /** 有漏认/错认的模板数（加上 plan 里写了还没截的）；没有 plan 是 null */
   badTemplates: number | null;
+  /** 修改前的脚本全文和规则名（没有脚本是 null）：验收时看改动是不是只在这条漏洞附近 */
+  script: string | null;
+  rules: string[];
 }
+
+/** 脚本里所有步骤的规则名 */
+async function ruleNames(ctx: TrainCtx): Promise<string[]> {
+  const scripts = await loadScript(goalScriptDir(ctx.app, ctx.goal), ctx.goal, { fresh: true }).catch(() => null);
+  return [...(scripts?.values() ?? [])].flatMap((fn) => ((fn as unknown as { rules?: { name: string }[] }).rules ?? []).map((r) => r.name));
+}
+
+/** 原文里有多少行在新文里没了（被改、被删）：最长公共子序列之外的行数，空行不算 */
+export function changedLines(before: string, after: string): number {
+  const lines = (t: string) => t.split("\n").map((l) => l.trim()).filter(Boolean);
+  const a = lines(before);
+  const b = lines(after);
+  let prev = new Uint32Array(b.length + 1);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = new Uint32Array(b.length + 1);
+    for (let j = 1; j <= b.length; j++) cur[j] = a[i - 1] === b[j - 1] ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]);
+    prev = cur;
+  }
+  return a.length - prev[b.length];
+}
+
+/** 修一条漏洞最多动原脚本这么多行（按原脚本非空行数的比例，至少 MIN 行）、最多让这么多条原有规则消失 */
+const SCOPE_RATIO = 0.25;
+const SCOPE_MIN_LINES = 40;
+const SCOPE_MAX_GONE_RULES = 2;
 
 const exists = (p: string) =>
   access(p).then(
@@ -101,7 +129,8 @@ export async function baseline(ctx: TrainCtx): Promise<Baseline> {
       // plan 有问题：不检查这一项
     }
   }
-  return { dry: d, badTemplates: bad };
+  const script = await readFile(scriptPath(goalScriptDir(ctx.app, ctx.goal)), "utf8").catch(() => null);
+  return { dry: d, badTemplates: bad, script, rules: script === null ? [] : await ruleNames(ctx) };
 }
 
 /** 修一个洞时的用例状态 */
@@ -160,6 +189,23 @@ async function checkFix(ctx: TrainCtx, base: Baseline, cs: CaseState): Promise<C
 
   const lines: string[] = [];
   let ok = true;
+  // 改动范围：一条漏洞只该动它附近的规则。弱一点的模型常把整份脚本重写一遍、顺手改别的规则，退步了也查不出是哪一处
+  if (base.script !== null) {
+    const now = await readFile(file, "utf8");
+    const total = base.script.split("\n").filter((l) => l.trim()).length;
+    const limit = Math.max(SCOPE_MIN_LINES, Math.round(total * SCOPE_RATIO));
+    const changed = changedLines(base.script, now);
+    const have = new Set(await ruleNames(ctx));
+    const gone = base.rules.filter((n) => !have.has(n));
+    if (changed > limit) {
+      ok = false;
+      lines.push(`改动范围太大：原脚本 ${total} 行里有 ${changed} 行被改或删了（一条漏洞最多 ${limit} 行）。只改跟这条漏洞有关的规则，别的规则、注释、常量照原样放回去（read_file 看现在的脚本，用 edit_script 改回）`);
+    }
+    if (gone.length > SCOPE_MAX_GONE_RULES) {
+      ok = false;
+      lines.push(`原有的规则少了 ${gone.length} 条：${gone.join("、")}。修一条漏洞不该删、改名这么多规则，把它们放回去`);
+    }
+  }
   if (base.dry) {
     try {
       const r = await dry(ctx.app, ctx.goal, ctx.demos, { fresh: true });
@@ -592,8 +638,9 @@ const disputeCaseTool = (ctx: TrainCtx, cs: CaseState, log: (line: string) => vo
     },
   });
 
-export function fixTools(ctx: TrainCtx, existing: Set<string>, cs: CaseState, log: (line: string) => void): AgentTool[] {
-  return [checkCasesTool(ctx, cs), disputeCaseTool(ctx, cs, log), view(ctx, cs), listTemplatesTool(ctx), cropTool(ctx), setTemplateTool(ctx), removeTemplateTool(ctx, existing), addAltTool(ctx), findTool(ctx), readFileTool(ctx), writeScript(ctx), dryTool(ctx), scanTool(ctx), addHint(ctx)];
+export function fixTools(ctx: TrainCtx, existing: Set<string>, cs: CaseState, log: (line: string) => void, hasScript = true): AgentTool[] {
+  // 已有脚本时只给 edit_script（局部改）：整份重写又贵又容易顺手改坏别的规则
+  return [checkCasesTool(ctx, cs), disputeCaseTool(ctx, cs, log), view(ctx, cs), listTemplatesTool(ctx), cropTool(ctx), setTemplateTool(ctx), removeTemplateTool(ctx, existing), addAltTool(ctx), findTool(ctx), readFileTool(ctx), hasScript ? editScriptTool(ctx) : writeScript(ctx), dryTool(ctx), scanTool(ctx), addHint(ctx)];
 }
 
 // ───────────── 给模型的上下文：这一帧的模板差、规则判断、前后帧 ─────────────
@@ -917,7 +964,7 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
       llm: o.llm,
       system: await fixPrompt(o.config),
       prompt,
-      tools: fixTools(ctx, new Set(templates), cs, log),
+      tools: fixTools(ctx, new Set(templates), cs, log, base.script !== null),
       maxTurns: o.maxTurns,
       maxCostUsd: o.maxCostUsd,
       transcript: o.transcript,

@@ -23,6 +23,12 @@ export interface AuthorCtx {
   demoDir: string;
 }
 
+/** 截模板按画面拆开、几个对话同时做时（split.ts）：这个对话负责哪个画面、每个模板是哪个画面的对话截的（共用） */
+export interface ScreenScope {
+  screen: string;
+  owned: Map<string, string>;
+}
+
 export const planPath = (c: AuthorCtx) => join(goalScriptDir(c.app, c.goal), "plan.json");
 export const planMdPath = (c: AuthorCtx) => join(goalScriptDir(c.app, c.goal), "plan.md");
 
@@ -31,7 +37,7 @@ const MAX_IMAGES = 8;
 /** 给模型的图用 JPEG：PNG 截图一张上 MB，每轮都要重发整段对话，太大 */
 const jpeg = (input: Buffer | string) => sharp(input).jpeg({ quality: 82 }).toBuffer();
 
-const frameFile = (c: AuthorCtx, n: number) => join(c.demoDir, `${String(n).padStart(4, "0")}.png`);
+export const frameFile = (c: AuthorCtx, n: number) => join(c.demoDir, `${String(n).padStart(4, "0")}.png`);
 const FrameNo = z.number().int().positive().describe("演示的帧号（timeline.md 第一列）");
 const Box = z.tuple([z.number().int(), z.number().int(), z.number().int(), z.number().int()]);
 
@@ -176,7 +182,7 @@ const listTemplatesTool = (c: AuthorCtx) =>
     run: async () => templateList(c.app),
   });
 
-const cropTool = (c: AuthorCtx) =>
+const cropTool = (c: AuthorCtx, scope?: ScreenScope) =>
   tool({
     name: "crop_template",
     description:
@@ -197,6 +203,16 @@ const cropTool = (c: AuthorCtx) =>
     }),
     run: async ({ name, frame, box, screens, maybe, threshold, region, click, note }) => {
       const plan = await readPlan(planPath(c));
+      if (scope) {
+        const other = (await listTemplates(c.app)).find((t) => t.name === name);
+        if (other && scope.owned.get(name) !== scope.screen)
+          throw new Error(
+            `已经有模板「${name}」（${other.note ?? "没有说明"}），不是这个对话截的。它合适就直接用（set_screen_templates 把它写进你的画面），不合适就换个名字截`,
+          );
+        scope.owned.set(name, scope.screen);
+        // 没写 screens、plan 里也还没用到它：默认就是这个对话负责的画面
+        if (!screens && !plan.screens.some((x) => x.templates?.includes(name))) screens = [scope.screen];
+      }
       const byName = new Map(plan.screens.map((s) => [s.name, s]));
       const unknown = [...(screens ?? []), ...(maybe ?? [])].filter((n) => !byName.has(n));
       if (unknown.length) throw new Error(`plan 里没有画面「${unknown.join("、")}」，有：${plan.screens.map((x) => x.name).join("、")}`);
@@ -223,7 +239,7 @@ const cropTool = (c: AuthorCtx) =>
     },
   });
 
-const setTemplateTool = (c: AuthorCtx) =>
+const setTemplateTool = (c: AuthorCtx, scope?: ScreenScope) =>
   tool({
     name: "set_template",
     description: "改模板的参数，不重截。region、click 传 null 表示去掉",
@@ -235,18 +251,21 @@ const setTemplateTool = (c: AuthorCtx) =>
       note: z.string().optional(),
     }),
     run: async ({ name, ...p }) => {
+      if (scope && scope.owned.get(name) !== scope.screen) throw new Error(`「${name}」不是这个对话截的，别的画面在用，不能改它的参数；不合适就自己另截一个`);
       const def = await setTemplate(c.app, name, p);
       return `已改：${JSON.stringify(def)}\n${await evalTemplate(c, name, { autoThreshold: false })}`;
     },
   });
 
-const removeTemplateTool = (c: AuthorCtx) =>
+const removeTemplateTool = (c: AuthorCtx, scope?: ScreenScope) =>
   tool({
     name: "remove_template",
     description: "删掉一个模板（png 和 templates.json 里的一项），plan 里各画面对它的引用也一起去掉。别的目标的脚本可能在用，只删这次截坏的",
     input: z.object({ name: z.string() }),
     run: async ({ name }) => {
+      if (scope && scope.owned.get(name) !== scope.screen) throw new Error(`「${name}」不是这个对话截的，不能删；不想用就别写进你的画面`);
       await removeTemplate(c.app, name);
+      scope?.owned.delete(name);
       const plan = await readPlan(planPath(c));
       const from: string[] = [];
       for (const s of plan.screens) {
@@ -283,7 +302,7 @@ const findTool = (c: AuthorCtx) =>
     },
   });
 
-const setScreenTemplates = (c: AuthorCtx) =>
+const setScreenTemplates = (c: AuthorCtx, scope?: ScreenScope) =>
   tool({
     name: "set_screen_templates",
     description:
@@ -291,6 +310,7 @@ const setScreenTemplates = (c: AuthorCtx) =>
       "maybe 是有时看得到的（认没认出都不算错）。只改这两项，画面、帧、tapAreas 等不能改",
     input: z.object({ screen: z.string().describe("画面名"), templates: z.array(z.string()), maybe: z.array(z.string()).optional() }),
     run: async ({ screen, templates, maybe }) => {
+      if (scope && screen !== scope.screen) throw new Error(`这个对话只负责「${scope.screen}」，不能整个改别的画面的模板；你截的模板别的画面也看得到时，在 crop_template 的 screens / maybe 里写上那个画面`);
       const plan = await readPlan(planPath(c));
       const s = plan.screens.find((x) => x.name === screen);
       if (!s) throw new Error(`plan 里没有画面「${screen}」，有：${plan.screens.map((x) => x.name).join("、")}`);
@@ -360,15 +380,58 @@ const writeScript = (c: AuthorCtx) =>
       const file = scriptPath(goalScriptDir(c.app, c.goal));
       await mkdir(goalScriptDir(c.app, c.goal), { recursive: true });
       await writeFile(file, content.trimEnd() + "\n");
-      const errors = await typecheckScript(file);
-      if (errors.length) return `已写入，但类型检查有错：\n${errors.join("\n")}`;
-      const { loadScript } = await import("../script/load.js");
-      try {
-        await loadScript(goalScriptDir(c.app, c.goal), c.goal, { fresh: true });
-      } catch (err) {
-        return `已写入，类型检查通过，但加载出错：${(err as Error).message}`;
-      }
-      return "已写入，类型检查、加载都通过。接着用 dry 空跑";
+      const r = await verifyScript(c.app, c.goal);
+      return r.endsWith("都通过。") ? `${r}接着用 dry 空跑；之后小改用 edit_script` : r;
+    },
+  });
+
+/** 写完脚本后：类型检查、试着加载；返回给模型看的结果 */
+async function verifyScript(app: string, goal: string): Promise<string> {
+  const file = scriptPath(goalScriptDir(app, goal));
+  const errors = await typecheckScript(file);
+  if (errors.length) return `已写入，但类型检查有错：\n${errors.join("\n")}`;
+  const { loadScript } = await import("../script/load.js");
+  try {
+    await loadScript(goalScriptDir(app, goal), goal, { fresh: true });
+  } catch (err) {
+    return `已写入，类型检查通过，但加载出错：${(err as Error).message}`;
+  }
+  return "已写入，类型检查、加载都通过。";
+}
+
+/** 按顺序做几处替换；每处的 old 在当时的文本里必须正好出现一次，有一处不行就整个不改 */
+export function applyEdits(src: string, edits: { old: string; new: string }[]): string {
+  let out = src;
+  for (const [i, e] of edits.entries()) {
+    if (e.old === e.new) throw new Error(`第 ${i + 1} 处：old 和 new 一样`);
+    const n = e.old ? out.split(e.old).length - 1 : 0;
+    if (n !== 1)
+      throw new Error(
+        `第 ${i + 1} 处：old 在脚本里${n ? `出现了 ${n} 次，多带几行上下文让它只出现一次` : "找不到（要和脚本里的文字一字不差，包括缩进、引号、全角半角）；先 read_file 看现在的脚本"}。一处都没改。`,
+      );
+    out = out.replace(e.old, () => e.new);
+  }
+  return out;
+}
+
+/** 局部改 script.ts（author 写规则、train 修洞共用）：改一条规则不用把整份脚本重写一遍 */
+export const editScriptTool = (c: { app: string; goal: string }) =>
+  tool({
+    name: "edit_script",
+    description:
+      `局部改 autoscripts/${c.app}/${c.goal}/script.ts：edits 里每一处把 old 换成 new（old 要和脚本里的文字一字不差，并且只出现一次；加新规则就拿它前面那一行当 old，new 里写那一行加上新规则）。` +
+      "几处一起改放在同一次调用里；有一处对不上就整个不改。改完做类型检查、试着加载，返回错误。已有脚本时用它，别用 write_script 整份重写",
+    input: z.object({
+      edits: z
+        .array(z.object({ old: z.string().min(1).describe("脚本里现有的一段文字，只出现一次"), new: z.string().describe("换成这段；空字符串就是删掉") }))
+        .min(1),
+    }),
+    run: async ({ edits }) => {
+      const file = scriptPath(goalScriptDir(c.app, c.goal));
+      const src = await readFile(file, "utf8").catch(() => null);
+      if (src === null) throw new Error("还没有 script.ts，先用 write_script 写");
+      await writeFile(file, applyEdits(src, edits).trimEnd() + "\n");
+      return `${await verifyScript(c.app, c.goal)}（改了 ${edits.length} 处）`;
     },
   });
 
@@ -392,12 +455,12 @@ export function planTools(c: AuthorCtx): AgentTool[] {
   return [view(c), writePlan(c)];
 }
 
-export function templateTools(c: AuthorCtx): AgentTool[] {
-  return [view(c), listTemplatesTool(c), cropTool(c), setTemplateTool(c), removeTemplateTool(c), findTool(c), setScreenTemplates(c), scanExpectTool(c)];
+export function templateTools(c: AuthorCtx, scope?: ScreenScope): AgentTool[] {
+  return [view(c), listTemplatesTool(c), cropTool(c, scope), setTemplateTool(c, scope), removeTemplateTool(c, scope), findTool(c), setScreenTemplates(c, scope), scanExpectTool(c)];
 }
 
 export function ruleTools(c: AuthorCtx): AgentTool[] {
-  return [view(c), listTemplatesTool(c), findTool(c), readFileTool(c), writeScript(c), dryTool(c)];
+  return [view(c), listTemplatesTool(c), findTool(c), readFileTool(c), writeScript(c), editScriptTool(c), dryTool(c)];
 }
 
 export const demoName = (c: AuthorCtx) => basename(c.demoDir);

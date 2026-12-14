@@ -11,11 +11,12 @@
  *
  * 用法：
  *   npm run g -- author <app> <goal> [--demo <局的目录>] [--from plan|templates|rules] [--to plan|templates|rules]
- *                                    [--force] [--max-cost 5] [--max-turns 60] [--pass 0.9]
+ *                                    [--force] [--max-cost 5] [--max-turns 60] [--pass 0.9] [--whole] [--parallel 6]
  *   --demo       依据的演示，默认 runs/<app>/<goal>/demos/ 下最新的、有帧的一局
  *   --from/--to  只跑其中几段（比如 plan.md 人改过了，--from templates 接着做）
  *   --force      已有 plan.json / script.ts 时照样重写（默认不覆盖）
  *   --max-cost   每段的花费上限（美元），--max-turns 每段最多几次请求
+ *   --whole      截模板不按画面拆开，整段一个对话（默认拆开：每个画面一个小对话，--parallel 个同时跑，默认 6）
  */
 import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
@@ -31,6 +32,7 @@ import { scriptPath } from "../script/load.js";
 import { checkPlan, checkRules, checkTemplates } from "./checks.js";
 import { prepare } from "./prepare.js";
 import { planPrompt, rulesPrompt, templatesPrompt } from "./prompts.js";
+import { splitTemplates } from "./split.js";
 import { planPath, planTools, ruleTools, templateList, templateTools, type AuthorCtx } from "./tools.js";
 
 const STAGES = ["plan", "templates", "rules"] as const;
@@ -67,6 +69,8 @@ async function main() {
       "max-cost": { type: "string", default: "5" },
       "max-turns": { type: "string", default: "60" },
       pass: { type: "string", default: "0.9" },
+      whole: { type: "boolean", default: false },
+      parallel: { type: "string", default: "6" },
     },
   });
   const [app, goal] = positionals;
@@ -147,7 +151,9 @@ async function main() {
       result = await runAgent({ ...common, system: await planPrompt(config), prompt, tools: planTools(c), check: () => checkPlan(c) });
     } else if (stage === "templates") {
       const prompt = `第 1 段写好的 plan：\n\nplan.md：\n${await readText(join(goalScriptDir(app, goal), "plan.md"))}\n\nplan.json：\n${await readText(planPath(c))}\n\n时间线：\n${await readText(prep.timeline)}\n\n这款游戏已有的模板（list_templates 的结果，不用再查）：\n${await templateList(app)}\n\n请截模板。`;
-      result = await runAgent({ ...common, system: await templatesPrompt(config), prompt, tools: templateTools(c), check: () => checkTemplates(c) });
+      result = values.whole
+        ? await runAgent({ ...common, system: await templatesPrompt(config), prompt, tools: templateTools(c), check: () => checkTemplates(c) })
+        : await splitTemplates({ c, config, llm, maxCostUsd: maxCost, maxTurns, parallel: Number(values.parallel), transcriptPrefix: join(outDir, `${i + 1}-templates`) });
     } else {
       const prompt = `plan.md：\n${await readText(join(goalScriptDir(app, goal), "plan.md"))}\n\nplan.json（已填好模板）：\n${await readText(planPath(c))}\n\n时间线：\n${await readText(prep.timeline)}\n\n已有的模板（list_templates 的结果，不用再查）：\n${await templateList(app)}\n\n请写规则表。`;
       result = await runAgent({ ...common, system: await rulesPrompt(config, pass), prompt, tools: ruleTools(c), check: () => checkRules(c, pass) });

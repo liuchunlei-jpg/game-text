@@ -150,7 +150,8 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
     const notes: string[] = [];
     const extra = turns > 0 && o.note ? await o.note(turns) : null;
     if (extra) notes.push(extra);
-    if (turns > 0 && o.maxTurns >= 12 && BUDGET_NOTICES.includes(left))
+    // 轮数少的对话（按画面拆开的小对话）只在最后提醒一次
+    if (turns > 0 && BUDGET_NOTICES.includes(left) && o.maxTurns >= (left > 3 ? 20 : 8))
       notes.push(
         left > 3
           ? `还剩 ${left} 次请求。别再探索新的方向：把现在最有把握的改法做完、跑检查。`
