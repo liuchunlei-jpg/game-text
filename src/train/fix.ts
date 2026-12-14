@@ -12,18 +12,18 @@ import sharp from "sharp";
 import { z } from "zod";
 import type { BetaContentBlockParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import type { Config } from "../config.js";
-import type { Llm } from "../llm/client.js";
+import { emptyUsage, type Llm } from "../llm/client.js";
 import { image, runAgent, text, tool, type AgentTool, type CheckResult, type RunResult } from "../llm/loop.js";
 import { autoScriptDir, gameHintsPath, goalScriptDir, ROOT_DIR, runsDir } from "../paths.js";
 import { dry, formatDry, formatFrame, formatScanExpect, readPlan, runFrames, scanExpect, checkCase } from "../script/check.js";
-import { cropTemplate, findText, listTemplates, removeTemplate, setTemplate, TEMPLATE_NAME } from "../script/edit.js";
+import { addAlt, cropTemplate, findText, listTemplates, removeTemplate, setTemplate, TEMPLATE_NAME } from "../script/edit.js";
 import { loadScript, scriptPath } from "../script/load.js";
 import { Templates, templatesDir } from "../script/templates.js";
-import { grid } from "../author/prepare.js";
+import { grid, zoom } from "../author/prepare.js";
 import { READABLE, typecheckScript } from "../author/tools.js";
 import { formatHole, type Hole } from "./holes.js";
 import { readCases, type Case } from "./cases.js";
-import { fixPrompt } from "./prompts.js";
+import { fixPrompt, PLAYBOOK } from "./prompts.js";
 
 export interface TrainCtx {
   app: string;
@@ -221,31 +221,69 @@ async function restore(app: string, snap: string): Promise<void> {
 
 /** 帧的写法：「局目录名/NNNN」，只认这一轮跑过的局 */
 function framePath(ctx: TrainCtx, ref: string): string {
-  const m = /^([^/\\]+)\/(\d{4})$/.exec(ref.trim());
+  // 只看最后两段：模型常写成「demos/<局>/NNNN」或带上更长的路径
+  const m = /(?:^|[/\\])([^/\\]+)[/\\](\d{4})(?:\.png)?$/.exec(ref.trim());
   if (!m) throw new Error(`帧要写成「局目录名/NNNN」，比如 ${basename(ctx.runDirs[0] ?? "20261211-120000-1-run")}/0012：${ref}`);
-  const dir = ctx.runDirs.find((d) => basename(d) === m[1]);
-  if (!dir) throw new Error(`这一轮没有局「${m[1]}」，有：${ctx.runDirs.map((d) => basename(d)).join("、") || "（没有）"}`);
+  // 这一轮跑的局，加上 dry 用的演示局
+  const dirs = [...ctx.runDirs, ...ctx.demos];
+  const dir = dirs.find((d) => basename(d) === m[1]);
+  if (!dir) throw new Error(`没有局「${m[1]}」，能看的有：${dirs.map((d) => basename(d)).join("、") || "（没有）"}`);
   return join(dir, `${m[2]}.png`);
 }
 
 const jpegImage = async (file: string) => image(await jpeg(file), "image/jpeg");
 
+const Box = z.tuple([z.number().int(), z.number().int(), z.number().int(), z.number().int()]);
+
 const view = (ctx: TrainCtx) =>
   tool({
     name: "view",
-    description: `看这一轮跑局的截图，一次最多 ${MAX_IMAGES} 张。frames 写成「局目录名/NNNN」（比如 20261211-120000-1-run/0012）。grid: true 时加坐标网格（每 100 像素一条线），读坐标用。`,
+    description:
+      `看图，一次最多 ${MAX_IMAGES} 张：跑局的截图（frames，写成「局目录名/NNNN」，比如 20261211-120000-1-run/0012）、已有的模板（templates）。` +
+      "grid: true 时截图上加坐标网格，读坐标用。box: [x, y, 宽, 高] 只看截图的这一块并放大（对 frames 里每一张都截同一块），" +
+      "看清小按钮、读精确坐标用；加 grid 时是标着原截图坐标的细网格。只是看，不会存成模板。",
     input: z.object({
-      frames: z.array(z.string()).min(1),
+      frames: z.array(z.string()).optional(),
+      frame: z.string().optional().describe("只看一帧时也可以写这个"),
+      templates: z.array(z.string()).optional().describe("模板名"),
       grid: z.boolean().optional().describe("加坐标网格"),
+      box: Box.optional().describe("只看这一块并放大（截图像素）"),
     }),
-    run: async ({ frames, grid: withGrid }) => {
-      if (frames.length > MAX_IMAGES) throw new Error(`一次最多看 ${MAX_IMAGES} 张`);
+    run: async ({ frames: many = [], frame, templates = [], grid: withGrid, box }) => {
+      const frames = frame ? [...many, frame] : many;
+      if (frames.length + templates.length > MAX_IMAGES) throw new Error(`一次最多看 ${MAX_IMAGES} 张`);
+      if (!frames.length && !templates.length) throw new Error('frames、templates 至少给一个，比如 {"frames":["局目录名/0012"],"box":[x,y,宽,高],"grid":true}');
       const out: Awaited<ReturnType<AgentTool["run"]>> = [];
       for (const ref of frames) {
+        if (box) {
+          const zm = await zoom(framePath(ctx, ref), box, withGrid);
+          out.push(text(`帧 ${ref} 的 [${zm.box.join(", ")}]，放大 ${zm.scale.toFixed(1)} 倍${withGrid ? "（网格标的是原截图坐标）" : ""}`), image(await jpeg(zm.png), "image/jpeg"));
+          continue;
+        }
         const file = withGrid ? await grid(framePath(ctx, ref)) : framePath(ctx, ref);
         out.push(text(`帧 ${ref}${withGrid ? "（加了网格）" : ""}`), await jpegImage(file));
       }
+      const defs = templates.length ? await listTemplates(ctx.app) : [];
+      for (const n of templates) {
+        const d = defs.find((t) => t.name === n);
+        if (!d) throw new Error(`没有模板「${n}」`);
+        const png = await readFile(join(templatesDir(autoScriptDir(ctx.app)), d.file));
+        out.push(text(`模板 ${n}（${JSON.stringify({ threshold: d.threshold, region: d.region, click: d.click, source: d.source?.box })}）`), image(png));
+      }
       return out;
+    },
+  });
+
+/** 只能删这次对话里新截的模板：已有的模板别的目标可能在用 */
+const removeTemplateTool = (ctx: TrainCtx, existing: Set<string>) =>
+  tool({
+    name: "remove_template",
+    description: "删掉这次对话里新截的模板（截坏了、不用了）。修改前就有的模板不能删",
+    input: z.object({ name: z.string() }),
+    run: async ({ name }) => {
+      if (existing.has(name)) throw new Error(`「${name}」是修改前就有的模板，别的目标可能在用，不能删；不想用就别在脚本里引用它`);
+      await removeTemplate(ctx.app, name);
+      return `已删除 ${name}`;
     },
   });
 
@@ -299,8 +337,35 @@ const findTool = (ctx: TrainCtx) =>
   tool({
     name: "find",
     description: "在这一轮的某一帧上找模板：每个模板找到的所有位置和像素差；没找到时给最像的一处",
-    input: z.object({ frame: z.string(), names: z.array(z.string()).optional().describe("只找这些；不写就找全部") }),
-    run: async ({ frame, names }) => findText(ctx.app, framePath(ctx, frame), names),
+    input: z.object({
+      frame: z.string().optional().describe("局目录名/NNNN"),
+      frames: z.array(z.string()).optional().describe("一次找几帧"),
+      names: z.array(z.string()).optional().describe("只找这些；不写就找全部"),
+    }),
+    run: async ({ frame, frames = [], names }) => {
+      const refs = frame ? [frame, ...frames] : frames;
+      if (!refs.length) throw new Error('要给 frame，比如 {"frame":"局目录名/0012","names":["模板名"]}');
+      const out: string[] = [];
+      for (const ref of refs) out.push(`帧 ${ref}：\n${await findText(ctx.app, framePath(ctx, ref), names)}`);
+      return out.join("\n\n");
+    },
+  });
+
+const addAltTool = (ctx: TrainCtx) =>
+  tool({
+    name: "add_alt",
+    description:
+      "给已有的模板加一张图（alts：动画的另一个相位，比如呼吸、闪光的光环）。阈值、搜索范围、点击位置不变，哪张像都算认出。" +
+      "从这一轮的某一帧上截：不给 box 就截这个模板在那一帧上最像的一处（和原图一样大）。模板认得慢、动画帧漏认时用它，别放宽阈值。",
+    input: z.object({
+      name: z.string().describe("已有的模板名"),
+      frame: z.string().describe("局目录名/NNNN：模板漏认的那一帧"),
+      box: Box.optional().describe("[x, y, 宽, 高]（截图像素）；不给就自动对准"),
+    }),
+    run: async ({ name, frame, box }) => {
+      const r = await addAlt(ctx.app, name, framePath(ctx, frame), box);
+      return [text(`已给 ${name} 加 ${r.file}（截 ${frame} 的 [${r.box.join(", ")}]），现在有 ${1 + (r.def.alts?.length ?? 0)} 张图`), image(r.png)];
+    },
   });
 
 const readFileTool = (ctx: TrainCtx) =>
@@ -392,8 +457,8 @@ export async function appendHint(app: string, goal: string, text: string): Promi
   return `已写进 games/${app}.hints.md 的「## ${goal}」：${line}`;
 }
 
-function fixTools(ctx: TrainCtx): AgentTool[] {
-  return [view(ctx), listTemplatesTool(ctx), cropTool(ctx), setTemplateTool(ctx), findTool(ctx), readFileTool(ctx), writeScript(ctx), dryTool(ctx), scanTool(ctx), addHint(ctx)];
+function fixTools(ctx: TrainCtx, existing: Set<string>): AgentTool[] {
+  return [view(ctx), listTemplatesTool(ctx), cropTool(ctx), setTemplateTool(ctx), removeTemplateTool(ctx, existing), addAltTool(ctx), findTool(ctx), readFileTool(ctx), writeScript(ctx), dryTool(ctx), scanTool(ctx), addHint(ctx)];
 }
 
 // ───────────── 给模型的上下文：这一帧的模板差、规则判断、前后帧 ─────────────
@@ -505,6 +570,8 @@ export interface FixOptions {
   maxTurns: number;
   maxCostUsd: number;
   log?: (line: string) => void;
+  /** 之前修这个洞没通过的几次：改了什么、验收怎么说的 */
+  previous?: string[];
 }
 
 export interface FixOutcome {
@@ -514,6 +581,35 @@ export interface FixOutcome {
   restored: boolean;
   /** 脚本/模板/hints 真的改了（没改动的不算修好） */
   changed: boolean;
+}
+
+/** 程序自动加 alts 最多几张 */
+const MAX_AUTO_ALTS = 3;
+
+/**
+ * 认得慢的洞先由程序修：从漏认的帧里按差从小到大挑，已经认得出的跳过，截最像的一处加成 alts。
+ * 返回加了哪些（没加返回空数组）；验收由调用方做。
+ */
+async function autoAlts(ctx: TrainCtx, hole: Hole): Promise<string[]> {
+  const s = hole.slow;
+  if (!s) return [];
+  const added: string[] = [];
+  for (const m of [...s.misses].sort((a, b) => a.diff - b.diff)) {
+    if (added.length >= MAX_AUTO_ALTS) break;
+    const t = await Templates.load(templatesDir(autoScriptDir(ctx.app)));
+    if (!t.has(s.template)) break;
+    const img = await t.image(await readFile(m.png));
+    let now: number;
+    try {
+      now = t.search(img, s.template, { threshold: Infinity })[0]?.diff ?? Infinity;
+    } finally {
+      img.delete();
+    }
+    if (now <= t.def(s.template).threshold) continue; // 前面加的那张已经认得出这一帧
+    const r = await addAlt(ctx.app, s.template, m.png);
+    added.push(`${m.ref}（差 ${m.diff}）→ ${r.file}`);
+  }
+  return added;
 }
 
 export async function fixHole(o: FixOptions): Promise<FixOutcome> {
@@ -541,6 +637,39 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
       }
     }
 
+    // 认得慢：先让程序加 alts，验收通过就不用模型；没通过还原，把结果告诉模型
+    let autoNote = "";
+    if (hole.slow) {
+      const log = o.log ?? console.log;
+      const added = await autoAlts(ctx, hole).catch((err) => {
+        log(`【自动】加 alts 出错：${(err as Error).message}`);
+        return [] as string[];
+      });
+      if (added.length) {
+        log(`【自动】给模板 ${hole.slow.template} 加 alts：${added.join("、")}`);
+        const check = await checkFix(ctx, base, cases, required, caseBefore);
+        log(`【检查】${check.ok ? "通过" : "没通过"}\n${check.report.replace(/^/gm, "    ")}`);
+        if (check.ok) {
+          const result: RunResult = { ok: true, reason: "程序自动加 alts，验收通过", turns: 0, usage: emptyUsage(), finalText: `给 ${hole.slow.template} 加了 alts：${added.join("、")}`, check };
+          return { result, check, restored: false, changed: true };
+        }
+        await restore(ctx.app, snap);
+        autoNote = `程序先试过自动给 ${hole.slow.template} 加 alts（${added.join("、")}），验收没通过，已经还原：\n${check.report}`;
+      }
+    }
+
+    // 一直没改动就提前停（还没动手时 12 轮，改过之后 6 轮），避免模型一直看/查不做事
+    const fingerprint = async () =>
+      (
+        await Promise.all([
+          readFile(scriptPath(goalScriptDir(ctx.app, ctx.goal)), "utf8").catch(() => ""),
+          readFile(join(templatesDir(autoScriptDir(ctx.app)), "templates.json"), "utf8").catch(() => ""),
+          readFile(gameHintsPath(ctx.app), "utf8").catch(() => ""),
+        ])
+      ).join("\n");
+    let lastFingerprint = await fingerprint();
+    let lastChangedTurn = 0;
+
     const diagnostics: string[] = [];
     for (const f of hole.frames) {
       const fired = /按规则「(.+?)」/.exec(f.why ?? "")?.[1];
@@ -550,6 +679,9 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
     const prompt: BetaContentBlockParam[] = [
       text(
         `这一轮跑出来的漏洞：\n\n${formatHole(hole, 0)}\n\n` +
+          `## 这类漏洞怎么修\n${PLAYBOOK[hole.kind]}\n\n` +
+          (autoNote ? `## 程序已经试过的\n${autoNote}\n\n` : "") +
+          (o.previous?.length ? `## 之前修这个洞没通过（别再走同一条路）\n${o.previous.map((p, i) => `第 ${i + 1} 次：${p}`).join("\n\n")}\n\n` : "") +
           `## 帧的脚本判断\n\n${diagnostics.join("\n\n") || "（这一条没有帧）"}\n\n` +
           `## 现在的脚本 autoscripts/${ctx.app}/${ctx.goal}/script.ts\n\`\`\`ts\n${script}\n\`\`\`\n` +
           (planMd ? `\n## plan.md\n${planMd}\n` : "") +
@@ -580,11 +712,22 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
       llm: o.llm,
       system: await fixPrompt(o.config),
       prompt,
-      tools: fixTools(ctx),
+      tools: fixTools(ctx, new Set(templates)),
       maxTurns: o.maxTurns,
       maxCostUsd: o.maxCostUsd,
       transcript: o.transcript,
       check: () => checkFix(ctx, base, cases, required, caseBefore),
+      stopReason: async (turn) => {
+        const fp = await fingerprint();
+        if (fp !== lastFingerprint) {
+          lastFingerprint = fp;
+          lastChangedTurn = turn;
+          return null;
+        }
+        // 动手前要先看图、查原因，给 12 轮；改过之后连续 6 轮没再改就停
+        const limit = lastChangedTurn === 0 ? 12 : 6;
+        return turn - lastChangedTurn >= limit ? `连续 ${limit} 轮没有改动脚本/模板，提前停下` : null;
+      },
       maxChecks: 2,
       log: o.log,
     });

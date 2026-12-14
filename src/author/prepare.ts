@@ -128,6 +128,40 @@ async function sheet(frames: RunFrame[], scale: number, file: string): Promise<v
     .toFile(file);
 }
 
+/**
+ * 截图的一块放大看（box 是截图像素 [x, y, 宽, 高]，超出截图的部分截掉），给模型看清小按钮、读精确坐标用。
+ * 长边放大到约 800 像素（最多 4 倍）；grid 时加细网格，标的是原截图的坐标。返回 PNG 和实际截的范围。
+ */
+export async function zoom(png: string, box: [number, number, number, number], withGrid = false): Promise<{ png: Buffer; box: [number, number, number, number]; scale: number }> {
+  const { width: W = 0, height: H = 0 } = await sharp(png).metadata();
+  const x = Math.max(0, Math.min(W - 1, Math.round(box[0])));
+  const y = Math.max(0, Math.min(H - 1, Math.round(box[1])));
+  const w = Math.max(1, Math.min(W - x, Math.round(box[0] + box[2]) - x));
+  const h = Math.max(1, Math.min(H - y, Math.round(box[1] + box[3]) - y));
+  const scale = Math.max(1, Math.min(4, 800 / Math.max(w, h)));
+  const ow = Math.round(w * scale);
+  const oh = Math.round(h * scale);
+  let out = await sharp(png).extract({ left: x, top: y, width: w, height: h }).resize(ow, oh, { kernel: "nearest" }).png().toBuffer();
+  if (withGrid) {
+    // 网格间隔：长边上大约 4～10 条线
+    const step = [5, 10, 20, 25, 50, 100, 200].find((s) => Math.max(w, h) / s <= 10) ?? 200;
+    const lines: string[] = [];
+    for (let gy = Math.ceil(y / step) * step; gy <= y + h; gy += step) {
+      const py = Math.round((gy - y) * scale);
+      lines.push(`<line x1="0" y1="${py}" x2="${ow}" y2="${py}" stroke="#00ff00" stroke-width="1"/><text x="3" y="${Math.max(14, py - 3)}" font-size="16" font-weight="bold" font-family="Helvetica, Arial, sans-serif" fill="#00ff00" stroke="#000" stroke-width="3" paint-order="stroke">${gy}</text>`);
+    }
+    for (let gx = Math.ceil(x / step) * step; gx <= x + w; gx += step) {
+      const px = Math.round((gx - x) * scale);
+      lines.push(`<line x1="${px}" y1="0" x2="${px}" y2="${oh}" stroke="#00ffff" stroke-width="1"/><text x="${px + 3}" y="${oh - 4}" font-size="16" font-weight="bold" font-family="Helvetica, Arial, sans-serif" fill="#00ffff" stroke="#000" stroke-width="3" paint-order="stroke">${gx}</text>`);
+    }
+    out = await sharp(out)
+      .composite([{ input: Buffer.from(`<svg width="${ow}" height="${oh}">${lines.join("")}</svg>`), top: 0, left: 0 }])
+      .png()
+      .toBuffer();
+  }
+  return { png: out, box: [x, y, w, h], scale };
+}
+
 /** 截图加坐标网格（每 step 像素一条线，标上数），给模型读坐标、框模板用。写到 <局的目录>/author/grid-NNNN.png */
 export async function grid(png: string, step = 100): Promise<string> {
   const { width: W = 750, height: H = 1334 } = await sharp(png).metadata();

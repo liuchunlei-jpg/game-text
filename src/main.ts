@@ -30,7 +30,7 @@ import { parseArgs } from "node:util";
 import { decide, makeBackend, toAction, type Decision, type Situation } from "./brain.js";
 import { act, describeAction, openGame, scaleAction, type Action } from "./browser.js";
 import { loadConfig, stepConfig } from "./config.js";
-import { drawDecision, frameDiff, grab, waitStable, type Frame } from "./frames.js";
+import { drawDecision, frameDiff, grab, regionDiff, waitStable, type Frame } from "./frames.js";
 import { checkAction, type Verdict } from "./guard.js";
 import { Guides } from "./guide.js";
 import { dhash } from "./hash.js";
@@ -42,7 +42,7 @@ import type { Step } from "./schema.js";
 import { nextAccount, watchSignals, type Report } from "./signals.js";
 import { StuckDetector, type StuckSign } from "./stuck.js";
 import { autoScriptDir, goalScriptDir, ROOT_DIR, runsDir } from "./paths.js";
-import { Game, ScriptStop, type Host, type ScriptFn } from "./script/game.js";
+import { Game, LOCAL_CHANGE, ScriptStop, type Host, type ScriptFn } from "./script/game.js";
 import { loadScript } from "./script/load.js";
 import { formatRuleHits } from "./script/rules.js";
 import { Templates, templatesDir } from "./script/templates.js";
@@ -563,8 +563,14 @@ async function main() {
           autoSteps += 1;
           const after = await waitStable(page);
           const diff = failed ? 0 : await frameDiff(frame, after);
+          // 整屏没怎么变：再看点的那块（开盲盒、勾选框这类只改一小块）
+          const region = (info as { region?: [number, number, number, number] }).region;
+          const local = !failed && region && diff < NO_CHANGE ? await regionDiff(frame.png, after.png, region).catch(() => undefined) : undefined;
           const animating = !frame.stable && !after.stable && diff < BIG_CHANGE;
-          const result = resultText({ blocked: failed, macro: null, action, diff, animating });
+          const result =
+            local !== undefined && local >= LOCAL_CHANGE
+              ? `整屏只变化 ${pctText(diff)}，但点的那块变化 ${pctText(local)}：点中了，只改了这一块`
+              : `${resultText({ blocked: failed, macro: null, action, diff, animating })}${local !== undefined ? `（点的那块变化 ${pctText(local)}）` : ""}`;
           const shown = scaleAction(action, scale);
           const rec: StepRecord = {
             step,
@@ -586,9 +592,9 @@ async function main() {
           memory.add(rec);
           stuck.progress(step);
           console.log(`#${name} [script] ${label} | ${describeAction(action)} | ${result} | Lv${signals.level ?? "?"} | 不调用 AI`);
-          await writeStep(step, { step, auto: "script", hash, script: { label, ...info }, action, diff, result, record: rec });
+          await writeStep(step, { step, auto: "script", hash, script: { label, ...info }, action, diff, ...(local !== undefined ? { local } : {}), result, record: rec });
           frame = after;
-          return { diff };
+          return { diff, ...(local !== undefined ? { local } : {}) };
         },
         ai: async (why) => {
           frame = await waitStable(page);

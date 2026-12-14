@@ -1,6 +1,6 @@
 /**
  * 规则表：游戏脚本的推荐写法。脚本就是"看一眼画面 → 从上往下找第一条认得出的规则 → 做它 → 再看一眼"的循环，
- * 一条规则都对不上就 g.unknown()（等画面，静止太久交给 AI）。
+ * 一条规则都对不上就 g.unknown()（等画面，静止太久交给 AI）；对得上但很久没动手也交给 AI（g.stalled）。
  *
  *   import { script, tap, rule, type Ctx } from "../../../src/script/rules.js";
  *
@@ -134,6 +134,17 @@ export function script<S extends object>(def: { state: S; rules: Rule<S>[] }): S
         g.hitRule(UNKNOWN_RULE);
         try {
           await g.unknown(v);
+        } finally {
+          g.rule = null;
+        }
+        continue;
+      }
+      // 规则一直对得上却很久没动手（只在等）：多半认错了画面，交给 AI 看一眼
+      const stall = await g.stalled(v, fired.name);
+      if (stall) {
+        g.hitRule(UNKNOWN_RULE);
+        try {
+          await g.ai(stall);
         } finally {
           g.rule = null;
         }

@@ -155,6 +155,24 @@ export async function drawDecision(
   return sharp(png).composite([{ input: Buffer.from(svg) }]).png().toBuffer();
 }
 
+/**
+ * 两张截图某一块里变化像素的占比（0～1）。box 是截图像素 [x, y, 宽, 高]，超出截图的部分截掉。
+ * 点击只改一小块的场合（开盲盒、勾选框、对话框的▽消失）整屏变化很小，要看点的那块有没有变。
+ */
+export async function regionDiff(a: Buffer, b: Buffer, box: [number, number, number, number], pixelDelta = DEFAULT_STABLE.pixelDelta): Promise<number> {
+  const ma = await sharp(a).metadata();
+  const mb = await sharp(b).metadata();
+  const W = Math.min(ma.width ?? 0, mb.width ?? 0);
+  const H = Math.min(ma.height ?? 0, mb.height ?? 0);
+  const x = Math.max(0, Math.min(W - 1, Math.round(box[0])));
+  const y = Math.max(0, Math.min(H - 1, Math.round(box[1])));
+  const w = Math.max(1, Math.min(W - x, Math.round(box[0] + box[2]) - x));
+  const h = Math.max(1, Math.min(H - y, Math.round(box[1] + box[3]) - y));
+  if (W <= 0 || H <= 0) return 0;
+  const cut = (png: Buffer) => sharp(png).extract({ left: x, top: y, width: w, height: h }).greyscale().raw().toBuffer();
+  return changedRatio(await cut(a), await cut(b), pixelDelta);
+}
+
 /** 两张截图之间变化像素的占比（0～1），用来判断动作执行后画面有没有变化。 */
 export async function frameDiff(a: Frame, b: Frame, opts: Partial<StableOptions> = {}): Promise<number> {
   const o = { ...DEFAULT_STABLE, ...opts };

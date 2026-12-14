@@ -25,7 +25,7 @@ import { llmFromEnv, type Llm } from "../llm/client.js";
 import { goalScriptDir, ROOT_DIR, runsDir } from "../paths.js";
 import { scriptPath } from "../script/load.js";
 import { fixHole, demosFor, type TrainCtx } from "./fix.js";
-import { collectCases, readCases } from "./cases.js";
+import { collectCases, collectSlowCases, readCases } from "./cases.js";
 import { detectHoles, formatHoles, trailingClean, type Hole, type TrainRun } from "./holes.js";
 import { checkCase } from "../script/check.js";
 import { playRuns, playOne, runDirsIn, writeVerifyReport } from "./verify.js";
@@ -38,6 +38,12 @@ const exists = (p: string) =>
     () => true,
     () => false,
   );
+
+/** 一次没通过的修复，留给下次看：模型最后说的话 + 验收报告，各截一段 */
+function attemptText(finalText: string, report: string): string {
+  const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
+  return `模型说：${cut(finalText.trim() || "（没说）", 600)}\n验收：${cut(report.trim(), 800)}`;
+}
 
 function timestamp(d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, "0");
@@ -56,6 +62,8 @@ interface FixRecord {
   reason: string;
   turns: number;
   costUsd: number;
+  /** 没通过时：模型说改了什么、验收报告（下次修同一个洞时给模型看） */
+  attempt?: string;
 }
 
 interface RoundRecord {
@@ -124,7 +132,7 @@ async function main() {
       "max-cost": { type: "string", default: "5" },
       "max-fix-cost": { type: "string", default: "2" },
       "max-fixes": { type: "string", default: "5" },
-      "max-turns": { type: "string", default: "20" },
+      "max-turns": { type: "string", default: "30" },
       "no-guides": { type: "boolean", default: false },
       "no-fix": { type: "boolean", default: false },
       from: { type: "string" },
@@ -150,7 +158,7 @@ async function main() {
     !(maxFixCost > 0)
   ) {
     console.error(
-      "用法：npm run g -- train <app> <goal> [--runs 3] [--ok 3] [--rounds 1] [--parallel CPU 核数] [--max-cost 5] [--max-fix-cost 2] [--max-fixes 5] [--max-turns 20] [--no-guides] [--no-fix]\n" +
+      "用法：npm run g -- train <app> <goal> [--runs 3] [--ok 3] [--rounds 1] [--parallel CPU 核数] [--max-cost 5] [--max-fix-cost 2] [--max-fixes 5] [--max-turns 30] [--no-guides] [--no-fix]\n" +
         "      npm run g -- train <app> <goal> --continue [--session <训练的目录>]\n" +
         "      npm run g -- train <app> <goal> --from <含局的目录> [--no-fix]",
     );
@@ -251,10 +259,15 @@ async function main() {
     const { runs, holes } = await detectHoles(app, goal, dirs);
     lastHoles = holes;
     if (!values["no-fix"]) {
-      const added = await collectCases(app, goal, dirs).catch((err) => {
-        console.log(`收集用例失败：${(err as Error).message}`);
-        return 0;
-      });
+      const added =
+        (await collectCases(app, goal, dirs).catch((err) => {
+          console.log(`收集用例失败：${(err as Error).message}`);
+          return 0;
+        })) +
+        (await collectSlowCases(app, goal, holes).catch((err) => {
+          console.log(`收集认得慢的用例失败：${(err as Error).message}`);
+          return 0;
+        }));
       if (added) console.log(`用例：新增 ${added} 条（autoscripts/${app}/${goal}/cases.json）`);
     }
     const trailing = trailingClean(runs);
@@ -378,7 +391,8 @@ async function main() {
       const transcript = join(fixDir, `${roundNo}-${i + 1}-${slug(hole.title)}.json`);
       console.log(`\n【漏洞 ${i + 1}/${picked.length}】${hole.title}（${hole.count} 次），最多 $${budget.toFixed(2)}`);
       try {
-        const out = await fixHole({ ctx: await ctxOf(app, goal, dirs), hole, llm, config, transcript, maxTurns, maxCostUsd: budget });
+        const previous = [...rounds.flatMap((r) => r.fixes ?? [])].filter((f) => f.key === hole.key && !f.ok && f.attempt).map((f) => f.attempt!);
+        const out = await fixHole({ ctx: await ctxOf(app, goal, dirs), hole, llm, config, transcript, maxTurns, maxCostUsd: budget, previous });
         sessionCost += out.result.usage.costUsd;
         invocationCost += out.result.usage.costUsd;
         const ok = !out.restored;
@@ -392,6 +406,7 @@ async function main() {
           reason: skipped ? "没有改动" : out.result.reason,
           turns: out.result.turns,
           costUsd: out.result.usage.costUsd,
+          ...(out.restored ? { attempt: attemptText(out.result.finalText, out.check.report) } : {}),
         });
         console.log(
           out.restored

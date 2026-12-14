@@ -80,6 +80,48 @@ export async function setTemplate(
   return def;
 }
 
+/**
+ * 从截图上截一块，加成模板的另一张图（alts：动画的另一个相位，比如呼吸的光环）。阈值、搜索范围、点击位置不变。
+ * 不给 box 就截这个模板在这张图上最像的那一处（同样大小）。返回新图的文件名、截下来的 png 和用的框。
+ */
+export async function addAlt(
+  app: string,
+  name: string,
+  png: string,
+  box?: [number, number, number, number],
+): Promise<{ def: TemplateDef; file: string; png: Buffer; box: [number, number, number, number] }> {
+  const { dir, file } = await load(app);
+  const def = file?.templates.find((t) => t.name === name);
+  if (!file || !def) throw new Error(`没有模板「${name}」`);
+  if (!box) {
+    const t = await Templates.load(dir);
+    const img = await t.image(await sharp(png).png().toBuffer());
+    try {
+      const best = t.search(img, name, { threshold: Infinity })[0];
+      if (!best) throw new Error(`「${name}」在这张图上一处都比不了（搜索范围超出截图？）`);
+      const base = await sharp(join(dir, def.file)).metadata();
+      // 缩放过的命中按原图大小截，中心不变
+      const w = base.width ?? best.w;
+      const h = base.height ?? best.h;
+      box = [Math.round(best.x + best.w / 2 - w / 2), Math.round(best.y + best.h / 2 - h / 2), w, h];
+    } finally {
+      img.delete();
+    }
+  }
+  const meta = await sharp(png).metadata();
+  const [x, y, w, h] = box.map(Math.round) as [number, number, number, number];
+  if (x < 0 || y < 0 || x + w > (meta.width ?? 0) || y + h > (meta.height ?? 0)) throw new Error(`框 [${x}, ${y}, ${w}, ${h}] 超出截图（${meta.width}×${meta.height}）`);
+  const cut = await sharp(png).extract({ left: x, top: y, width: w, height: h }).png().toBuffer();
+  const used = new Set([def.file, ...(def.alts ?? [])]);
+  let k = 1;
+  while (used.has(`${name}-alt${k}.png`)) k += 1;
+  const altFile = `${name}-alt${k}.png`;
+  await writeFile(join(dir, altFile), cut);
+  def.alts = [...(def.alts ?? []), altFile];
+  await save(dir, file);
+  return { def, file: altFile, png: cut, box: [x, y, w, h] };
+}
+
 export async function removeTemplate(app: string, name: string): Promise<void> {
   const { dir, file } = await load(app);
   const def = file?.templates.find((t) => t.name === name);

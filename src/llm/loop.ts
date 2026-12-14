@@ -64,6 +64,8 @@ export interface RunOptions {
   check?: () => Promise<CheckResult>;
   /** 检查不通过时最多让模型再改几次 */
   maxChecks?: number;
+  /** 每轮请求前调用；返回停止原因就停下（比如连续几轮没有改文件） */
+  stopReason?: (turn: number) => string | null | Promise<string | null>;
   log?: (line: string) => void;
 }
 
@@ -128,6 +130,10 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
   for (;;) {
     if (turns >= o.maxTurns) return done(false, `到了轮数上限 ${o.maxTurns}`);
     if (usage.costUsd >= o.maxCostUsd) return done(false, `到了花费上限 $${o.maxCostUsd}`);
+    if (o.stopReason) {
+      const why = await o.stopReason(turns);
+      if (why) return done(false, why);
+    }
     turns += 1;
 
     let msg: BetaMessage | null = null;

@@ -11,6 +11,7 @@ import sharp from "sharp";
 import { z } from "zod";
 import { goalScriptDir, autoScriptDir } from "../paths.js";
 import { Templates, templatesDir } from "../script/templates.js";
+import type { Hole } from "./holes.js";
 
 const Box = z.tuple([z.number(), z.number(), z.number(), z.number()]);
 
@@ -144,6 +145,48 @@ export async function collectCases(app: string, goal: string, runDirs: string[])
         source: `${runName}/${num}`,
         ...(rule ? { rule } : {}),
         note: j.decision?.step?.screen?.name,
+      });
+      ids.add(id);
+      added += 1;
+    }
+  }
+  if (added) await writeCases(app, goal, cases);
+  return added;
+}
+
+/**
+ * 认得慢的洞：漏认的帧存成用例，期望点在这个模板的框里（往外放 10 像素）。
+ * 修好（加了 alts）之后这些帧就该由这条规则接住。同一帧已有用例就跳过。返回新增条数。
+ */
+export async function collectSlowCases(app: string, goal: string, holes: Hole[]): Promise<number> {
+  const cases = await readCases(app, goal);
+  const ids = new Set(cases.map((c) => c.id));
+  const dir = join(goalScriptDir(app, goal), "cases");
+  let added = 0;
+  for (const h of holes) {
+    if (!h.slow) continue;
+    for (const m of h.slow.misses) {
+      const [runName, num] = m.ref.split("/");
+      const id = `${runName}-${num}`;
+      if (ids.has(id) || !(await exists(m.png))) continue;
+      let goalStep = goal;
+      try {
+        goalStep = JSON.parse(await readFile(m.png.replace(/\.png$/, ".json"), "utf8")).goalStep ?? goal;
+      } catch {
+        // 没有帧记录：按目标名
+      }
+      await mkdir(dir, { recursive: true });
+      const image = `cases/${id}.jpg`;
+      await sharp(m.png).jpeg({ quality: 80 }).toFile(join(goalScriptDir(app, goal), image));
+      const [x, y, w, hh] = m.box;
+      cases.push({
+        id,
+        goalStep,
+        image,
+        expect: { kind: "tap", box: [x - 10, y - 10, w + 20, hh + 20] },
+        source: m.ref,
+        ...(h.rule ? { rule: h.rule } : {}),
+        note: `${h.slow.template} 漏认（差 ${m.diff}，阈值 ${h.slow.threshold}）`,
       });
       ids.add(id);
       added += 1;

@@ -4,6 +4,7 @@
  * 看这些：
  * - 交给了 AI 的帧，以及 AI 在那里做了什么（run.json 的 goalSteps[].aiFrames + 每帧 json 的 decision）
  * - 命中了规则、但画面几乎没变的帧（点歪了、阈值太松）
+ * - 认得慢：模板最后认出来了，但前面几帧同一个画面上它差一点没认出（动画、呼吸的光环），中间被别的规则接住、点了没反应
  * - 脚本里定义过、这一轮一次都没用上的规则
  * - 脚本怎么结束的（走完了但没成功、出错）
  * - 整局没成功的（停下的原因）
@@ -14,14 +15,17 @@
 import { access, readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { dhash, hamming } from "../hash.js";
-import { goalScriptDir } from "../paths.js";
+import { autoScriptDir, goalScriptDir } from "../paths.js";
 import { loadScript } from "../script/load.js";
 import { UNKNOWN_RULE } from "../script/rules.js";
+import { responded, tapRegion } from "../script/game.js";
+import { regionDiff } from "../frames.js";
+import { Templates, templatesDir } from "../script/templates.js";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- 存档 JSON 按可选字段读 */
 type Json = any;
 
-export type HoleKind = "ai" | "fail" | "no-change" | "ended" | "unused";
+export type HoleKind = "ai" | "fail" | "no-change" | "slow" | "ended" | "unused";
 
 export interface HoleFrame {
   /** 「局目录名/NNNN」 */
@@ -36,6 +40,14 @@ export interface HoleFrame {
   ai?: string;
 }
 
+/** 认得慢的模板：在哪几帧漏认了、最像的一处差多少（程序自动加 alts 用） */
+export interface SlowInfo {
+  template: string;
+  threshold: number;
+  /** box：这一帧上最像的一处（截图像素），加 alts 就截这一块 */
+  misses: { ref: string; png: string; diff: number; box: [number, number, number, number] }[];
+}
+
 export interface Hole {
   kind: HoleKind;
   key: string;
@@ -44,6 +56,8 @@ export interface Hole {
   /** 涉及哪条规则（交给 AI 的 why 里也会写）；同一条规则的洞合并 */
   rule?: string;
   frames: HoleFrame[];
+  /** 认得慢的洞才有 */
+  slow?: SlowInfo;
   /** 出现了几次（几帧、几局、几条规则） */
   count: number;
 }
@@ -72,18 +86,33 @@ const NO_CHANGE = 0.03;
 const MAX_FRAMES = 4;
 /** 失败、脚本结束时附最后几帧 */
 const TAIL_FRAMES = 3;
+/** 认得慢：往前最多看几帧 */
+const SLOW_LOOKBACK = 8;
+/** 认得慢：前后两帧画面变化不超过它算同一个画面（帧 json 的 diff 是这一帧动手后的变化） */
+const SLOW_SAME_SCREEN = 0.25;
+/** 认得慢：最像的一处差不超过阈值的几倍才算"差一点没认出"（再大就是根本不是这个画面） */
+const SLOW_MISS_RATIO = 3.5;
+/** 认得慢：最像的一处离最后认出的位置不超过这么多像素 */
+const SLOW_NEAR_PX = 40;
+/** 认得慢：漏认的帧必须是卡着的——别的规则点了没反应：整屏变化 < NO_CHANGE，或点的那块变化低于它 */
+const SLOW_STUCK_LOCAL = 0.1;
+/** 认得慢：一局里至少漏认几帧才算 */
+const SLOW_MIN_MISSES = 2;
+/** 认得慢：一个模板最多记几帧漏认 */
+const SLOW_MAX_MISSES = 8;
 
-const KIND_ORDER: HoleKind[] = ["ai", "fail", "no-change", "ended", "unused"];
+const KIND_ORDER: HoleKind[] = ["ai", "fail", "no-change", "slow", "ended", "unused"];
 export const KIND_TEXT: Record<HoleKind, string> = {
   ai: "交给 AI",
   fail: "整局失败",
   "no-change": "点了没反应",
+  slow: "认得慢",
   ended: "脚本提前结束",
   unused: "没用上的规则",
 };
 
 /** 选洞时的权重：按影响，不按类型一刀切 */
-const KIND_WEIGHT: Record<HoleKind, number> = { ai: 3, fail: 5, "no-change": 1, ended: 2, unused: 0.5 };
+const KIND_WEIGHT: Record<HoleKind, number> = { ai: 3, fail: 5, "no-change": 1, slow: 1, ended: 2, unused: 0.5 };
 export const holeScore = (h: Hole) => h.count * KIND_WEIGHT[h.kind];
 
 /** 同一个画面在不同局里的描述名可能不同（建筑面板叫了三种名字）：用首帧指纹合并，差 ≤ 40 位算同一画面 */
@@ -172,7 +201,8 @@ async function mergeByRule(holes: Hole[]): Promise<Hole[]> {
   const out: Hole[] = [];
   const clusters: { rule: string; hash: string; hole: Hole }[] = [];
   for (const h of holes) {
-    if (!h.rule || !h.frames.length) {
+    // 认得慢的洞带着漏认的帧（自动加 alts 用），不和别的洞合并
+    if (!h.rule || !h.frames.length || h.kind === "slow") {
       out.push(h);
       continue;
     }
@@ -201,6 +231,25 @@ async function mergeByRule(holes: Hole[]): Promise<Hole[]> {
     same.hole.title = `规则「${h.rule}」的问题`;
   }
   return out;
+}
+
+/**
+ * 这一步点的那块变了多少：新的局记在 json 的 local 里；老的局没有，用这一帧和下一帧的截图现算。
+ * 算不了（不是点击、没有下一帧）返回 null
+ */
+async function localChange(dir: string, n: number, j: Json): Promise<number | null> {
+  if (typeof j.local === "number") return j.local;
+  const box = Array.isArray(j.script?.box) ? (j.script.box as [number, number, number, number]) : null;
+  const x = j.record?.x;
+  const y = j.record?.y;
+  if (!box && (typeof x !== "number" || typeof y !== "number")) return null;
+  const region = Array.isArray(j.script?.region) ? (j.script.region as [number, number, number, number]) : tapRegion({ box, x, y });
+  const id = (k: number) => join(dir, `${String(k).padStart(4, "0")}.png`);
+  try {
+    return await regionDiff(await readFile(id(n)), await readFile(id(n + 1)), region);
+  } catch {
+    return null;
+  }
 }
 
 export async function detectHoles(app: string, goal: string, runDirs: string[]): Promise<Detection> {
@@ -232,6 +281,9 @@ export async function detectHoles(app: string, goal: string, runDirs: string[]):
     const g = groupOf(hole);
     for (const f of frames) pushFrame(g, f);
   };
+
+  // 认得慢要在漏认的帧上重新比模板（用现在的模板）
+  const tpl = await Templates.load(templatesDir(autoScriptDir(app))).catch(() => null);
 
   for (const dir of runDirs) {
     const name = basename(dir);
@@ -285,6 +337,8 @@ export async function detectHoles(app: string, goal: string, runDirs: string[]):
     const noChange = new Map<string, number[]>();
     for (const [n, j] of frames) {
       if (j?.auto !== "script" || typeof j.diff !== "number" || j.diff >= NO_CHANGE) continue;
+      // 整屏没怎么变，但点的那块变了（开盲盒、勾选框）：点中了，不是漏洞
+      if (responded(j.diff, await localChange(dir, n, j))) continue;
       const rule = j.script?.rule ?? j.script?.label ?? "（脚本）";
       const list = noChange.get(rule) ?? [];
       list.push(n);
@@ -304,6 +358,67 @@ export async function detectHoles(app: string, goal: string, runDirs: string[]):
           },
           await refOf(n),
         );
+      }
+    }
+
+    // ── 认得慢：模板最后认出来了，但前面几帧同一个画面上差一点没认出（动画相位不同），中间被别的规则接住、点了没反应 ──
+    if (tpl) {
+      const nums = [...frames.keys()].sort((a, b) => a - b);
+      for (const n of nums) {
+        const j = frames.get(n);
+        const tname: unknown = j?.script?.template;
+        if (j?.auto !== "script" || typeof tname !== "string" || !tpl.has(tname) || !Array.isArray(j.script.box)) continue;
+        if (frames.get(n - 1)?.script?.template === tname) continue; // 只看连续认出的第一帧
+        const [bx, by, bw, bh] = j.script.box as number[];
+        const hx = bx + bw / 2;
+        const hy = by + bh / 2;
+        const threshold = tpl.def(tname).threshold;
+        const misses: SlowInfo["misses"] = [];
+        for (let k = n - 1; k >= Math.max(0, n - SLOW_LOOKBACK); k--) {
+          const p = frames.get(k);
+          if (!p || p.script?.template === tname) break;
+          if (typeof p.diff === "number" && p.diff > SLOW_SAME_SCREEN) break; // 这一帧之后画面大变：不是同一个画面了
+          // 别的规则在这帧点了有反应（对话翻页）：这一帧本来就该它管，不是漏认
+          if (typeof p.diff === "number" && p.diff >= NO_CHANGE) {
+            const local = await localChange(dir, k, p);
+            if (local === null || local >= SLOW_STUCK_LOCAL) break;
+          }
+          const png = join(dir, `${String(k).padStart(4, "0")}.png`);
+          let best: { diff: number; cx: number; cy: number; x: number; y: number; w: number; h: number } | undefined;
+          try {
+            const img = await tpl.image(await readFile(png));
+            try {
+              best = tpl.search(img, tname, { threshold: Infinity })[0];
+            } finally {
+              img.delete();
+            }
+          } catch {
+            break;
+          }
+          // 认出来了却没用它（更前面的规则先接住）是顺序问题，不算认得慢；差太多、位置不对就不是这个画面
+          if (!best || best.diff <= threshold || best.diff > threshold * SLOW_MISS_RATIO) break;
+          if (Math.hypot(best.cx - hx, best.cy - hy) > SLOW_NEAR_PX) break;
+          misses.unshift({ ref: `${name}/${String(k).padStart(4, "0")}`, png, diff: best.diff, box: [best.x, best.y, best.w, best.h] });
+        }
+        if (misses.length < SLOW_MIN_MISSES) continue;
+        const rule = j.script?.rule ?? j.script?.label;
+        const hole = {
+          kind: "slow" as const,
+          key: `slow|${tname}`,
+          title: `模板「${tname}」认得慢`,
+          detail:
+            `规则「${rule}」用的模板「${tname}」（阈值 ${threshold}）最后认出来了，但前面同一个画面上漏认了：` +
+            `${misses.map((m) => `${m.ref} 差 ${m.diff}`).join("、")}，那几帧被别的规则接住、点了没反应（卡着）。` +
+            `多半是动画（呼吸、闪光、缩放），模板只截了一个相位：把漏认帧上的同一块加成 alts，别放宽阈值。`,
+          ...(rule ? { rule } : {}),
+        };
+        const g = groupOf(hole);
+        g.hole.slow ??= { template: tname, threshold, misses: [] };
+        for (const m of misses) {
+          g.hole.count += 1;
+          if (g.hole.slow.misses.length < SLOW_MAX_MISSES) g.hole.slow.misses.push(m);
+          pushFrame(g, await refOf(Number(m.ref.slice(-4))));
+        }
       }
     }
 

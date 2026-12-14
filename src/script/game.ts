@@ -38,8 +38,11 @@ export interface Host {
   settle(): Promise<Frame>;
   /** 立即截一帧（不等稳定），作为当前画面 */
   grab(): Promise<Frame>;
-  /** 执行一个动作（视口 CSS 像素）并记一步：截图、json、记忆、日志；返回动作前后的画面变化 */
-  act(action: Action, label: string, info: object): Promise<{ diff: number }>;
+  /**
+   * 执行一个动作（视口 CSS 像素）并记一步：截图、json、记忆、日志；返回动作前后的画面变化。
+   * info.region（截图像素 [x, y, 宽, 高]）给了时，整屏变化小于 NO_CHANGE 还要算这块的变化（local）
+   */
+  act(action: Action, label: string, info: object): Promise<{ diff: number; local?: number }>;
   /** 问 AI 做一步（对着当前画面），记一步 */
   ai(why: string): Promise<void>;
   /** 应该停下的原因（成功条件有结果、收到停止、到上限）；没有返回 null */
@@ -56,14 +59,40 @@ export interface Host {
 
 /** 同一个目标连续点了几次画面都没反应，就交给 AI 看一眼 */
 const MAX_NO_CHANGE = 4;
-/** 动作后画面变化低于它算没反应 */
-const NO_CHANGE = 0.03;
+/** 动作后整屏变化低于它算没反应（还要看点的那块，见 LOCAL_CHANGE） */
+export const NO_CHANGE = 0.03;
+/**
+ * 整屏没怎么变时，点的那块变化超过它也算有反应：开盲盒、勾选框这类点击只改一小块，整屏只变 2%～3%。
+ * 实测（shinchan）：开盲盒那块 67%～71%，对话框▽没点到 0%～5%
+ */
+export const LOCAL_CHANGE = 0.3;
+/** 点模板时，看模板框四周放出这么多像素 */
+const TAP_REGION_PAD = 10;
+/** 点坐标、引导标识时，看以点击点为中心这么大的方块 */
+const TAP_REGION_SIZE = 120;
+
+/** 点击后要看有没有变化的那块（截图像素）：模板框放大一点；没有框就以点击点为中心取一块 */
+export function tapRegion(at: { box?: [number, number, number, number] | null; x: number; y: number }): [number, number, number, number] {
+  if (at.box) return [at.box[0] - TAP_REGION_PAD, at.box[1] - TAP_REGION_PAD, at.box[2] + 2 * TAP_REGION_PAD, at.box[3] + 2 * TAP_REGION_PAD];
+  const h = TAP_REGION_SIZE / 2;
+  return [at.x - h, at.y - h, TAP_REGION_SIZE, TAP_REGION_SIZE];
+}
+
+/** 点了有没有反应：整屏变了，或者点的那块变了 */
+export const responded = (diff: number, local?: number | null) => diff >= NO_CHANGE || (typeof local === "number" && local >= LOCAL_CHANGE);
 /** 认不出的画面静止多久（游戏在等操作）就交给 AI */
 const UNKNOWN_STILL_MS = 6000;
 /** 认不出的画面最多等多久（一直在动：加载、过场）就交给 AI */
 const UNKNOWN_MAX_MS = 60_000;
 /** 两帧指纹差不超过它算画面没动（原地循环的动画、打字） */
 const STILL_HASH_DIST = 16;
+/**
+ * 规则一直对得上、却一直不动手（规则里只在 sleep、等计数）时的保护：
+ * 画面静止这么久还没动过手，交给 AI（认错了画面、没见过的弹窗，比如把商店的白面板认成吹气框）
+ */
+const STALL_STILL_MS = 30_000;
+/** 画面一直在动（战斗、动画）时放宽到这么久没动手才交给 AI */
+const STALL_MAX_MS = 180_000;
 
 /** 一帧画面：按需匹配模板，结果缓存 */
 export class View {
@@ -135,6 +164,11 @@ export class Game {
   private unknownSince = 0;
   private stillHash: string | null = null;
   private stillSince = 0;
+  /** 上一次动手（点、拖、交给 AI）的时间；0 = 还没开始算 */
+  private actedAt = 0;
+  /** 没动手期间画面静止的起点和指纹 */
+  private idleHash: string | null = null;
+  private idleStillSince = 0;
   /** 脚本自己的计数（g.count("建造")），给日志和脚本判断用 */
   readonly counts = new Map<string, number>();
   /** 规则表（rules.ts）：正在做的规则，点击的步骤记下它 */
@@ -191,11 +225,12 @@ export class Game {
     const s = this.host.scale;
     const action: Action = { type: "click", x: Math.round(x / s), y: Math.round(y / s) };
     const key = this.rule ?? label;
-    const { diff } = await this.host.act(action, label, this.withRule(info));
-    this.afterAction(key, diff);
+    const region = tapRegion({ box: "cx" in t ? [t.x, t.y, t.w, t.h] : null, x, y });
+    const { diff, local } = await this.host.act(action, label, this.withRule({ ...info, region }));
+    this.afterAction(key, diff, local);
     if ((this.noChange.get(key) ?? 0) >= MAX_NO_CHANGE) {
       this.noChange.set(key, 0);
-      await this.ai(`脚本连续 ${MAX_NO_CHANGE} 次按规则「${key}」点「${label}」画面都没反应`);
+      await this.ai(`脚本连续 ${MAX_NO_CHANGE} 次按规则「${key}」点「${label}」画面都没反应（整屏和点的那块都没变）`);
     }
     return diff;
   }
@@ -210,9 +245,10 @@ export class Game {
     return diff;
   }
 
-  private afterAction(key: string, diff: number): void {
-    this.noChange.set(key, diff < NO_CHANGE ? (this.noChange.get(key) ?? 0) + 1 : 0);
+  private afterAction(key: string, diff: number, local?: number): void {
+    this.noChange.set(key, responded(diff, local) ? 0 : (this.noChange.get(key) ?? 0) + 1);
     this.unknownSince = 0;
+    this.markActed();
     this.view?.dispose();
     this.view = null;
   }
@@ -244,6 +280,7 @@ export class Game {
     this.check();
     this.unknownSince = 0;
     await this.host.ai(why);
+    this.markActed();
     this.view?.dispose();
     this.view = null;
   }
@@ -270,6 +307,30 @@ export class Game {
 
   private now(): number {
     return this.host.now?.() ?? Date.now();
+  }
+
+  private markActed(): void {
+    this.actedAt = this.now();
+    this.idleHash = null;
+    this.idleStillSince = 0;
+  }
+
+  /**
+   * 规则表每一圈对上规则后调用：规则一直对得上、却很久没动手，返回交给 AI 的原因；没事返回 null。
+   * 画面静止 STALL_STILL_MS 没动手，或者画面在动但 STALL_MAX_MS 没动手。
+   */
+  async stalled(v: View, rule: string): Promise<string | null> {
+    const now = this.now();
+    if (!this.actedAt) this.actedAt = now;
+    const h = await v.hash();
+    if (!this.idleHash || hamming(h, this.idleHash) > STILL_HASH_DIST) {
+      this.idleHash = h;
+      this.idleStillSince = now;
+    }
+    if (now - this.idleStillSince >= STALL_STILL_MS && now - this.actedAt >= STALL_STILL_MS)
+      return `规则「${rule}」一直对得上，但画面 ${STALL_STILL_MS / 1000} 秒没动、脚本也没动手（可能认错了画面）`;
+    if (now - this.actedAt >= STALL_MAX_MS) return `规则「${rule}」一直对得上，但 ${STALL_MAX_MS / 1000} 秒没动手`;
+    return null;
   }
 
   /** 计数：g.count("建造") 加一并返回新值；g.counts.get("建造") 只读 */
