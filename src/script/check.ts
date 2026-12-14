@@ -165,7 +165,7 @@ export async function dry(
   app: string,
   goal: string,
   dirs: string[],
-  opts: { step?: string; tolerance?: number; plan?: string | null; log?: (line: string) => void; fresh?: boolean } = {},
+  opts: { step?: string; tolerance?: number; plan?: string | null; log?: (line: string) => void; fresh?: boolean; /** 开跑时的脚本状态（盖在初始状态上） */ state?: object } = {},
 ): Promise<DryResult> {
   const tol = opts.tolerance ?? DEFAULT_TOLERANCE;
   const config = await loadConfig(app, goal);
@@ -267,6 +267,7 @@ export async function dry(
       guides,
     };
     g = new Game(host);
+    g.seedState = opts.state ?? null;
     let end: string;
     try {
       await fn(g);
@@ -531,10 +532,11 @@ const moveText = (m: ScriptMove): string =>
  * 把用例的一帧交给脚本，看它做什么，和期望比：
  * - tap：脚本要主动点，且点在期望区域里
  * - wait：脚本不能点（等着）
+ * 用例记了当时的脚本状态（c.state）就从那个状态开跑，靠 when 状态条件的规则才判得对。
  */
 export async function checkCase(app: string, goal: string, c: Case, opts: { fresh?: boolean } = {}): Promise<CaseCheck> {
   const png = resolve(goalScriptDir(app, goal), c.image);
-  const r = await dry(app, goal, [png], { plan: null, step: c.goalStep, fresh: opts.fresh });
+  const r = await dry(app, goal, [png], { plan: null, step: c.goalStep, fresh: opts.fresh, state: c.state });
   const step = r.steps.find((s) => s.step === c.goalStep) ?? r.steps[0];
   const f = step?.frames[0];
   if (!f) return { ok: false, detail: "没有跑出这一帧", move: { kind: "ended" } };

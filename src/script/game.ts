@@ -43,8 +43,8 @@ export interface Host {
    * info.region（截图像素 [x, y, 宽, 高]）给了时，整屏变化小于 NO_CHANGE 还要算这块的变化（local）
    */
   act(action: Action, label: string, info: object): Promise<{ diff: number; local?: number }>;
-  /** 问 AI 做一步（对着当前画面），记一步 */
-  ai(why: string): Promise<void>;
+  /** 问 AI 做一步（对着当前画面），记一步；info.state 是这一刻的脚本状态（记进帧里，train 的用例用） */
+  ai(why: string, info?: { state?: object }): Promise<void>;
   /** 应该停下的原因（成功条件有结果、收到停止、到上限）；没有返回 null */
   stop(): string | null;
   /** 上报的等级 */
@@ -176,7 +176,22 @@ export class Game {
   /** 规则表：每条规则用了几次（含认不出画面的次数） */
   readonly ruleHits = new Map<string, number>();
 
+  /** 规则表：脚本自己的状态（rules.ts 的 s），活的引用；每一步动手时抄一份记进帧里 */
+  state: object | null = null;
+  /** 规则表：开跑时用它盖在初始状态上（train 的用例单帧复查时，还原这一帧当时的状态） */
+  seedState: object | null = null;
+
   constructor(private readonly host: Host) {}
+
+  /** 这一刻脚本状态的副本（只留能存成 JSON 的）；没有状态返回 undefined */
+  private stateCopy(): object | undefined {
+    if (!this.state) return undefined;
+    try {
+      return JSON.parse(JSON.stringify(this.state)) as object;
+    } catch {
+      return undefined;
+    }
+  }
 
   /** 成功条件有结果、收到停止、到上限就抛 ScriptStop */
   check(): void {
@@ -279,7 +294,8 @@ export class Game {
   async ai(why: string): Promise<void> {
     this.check();
     this.unknownSince = 0;
-    await this.host.ai(why);
+    const state = this.stateCopy();
+    await this.host.ai(why, state ? { state } : undefined);
     this.markActed();
     this.view?.dispose();
     this.view = null;
@@ -351,7 +367,8 @@ export class Game {
   }
 
   private withRule(info: object): object {
-    return this.rule ? { ...info, rule: this.rule } : info;
+    const state = this.stateCopy();
+    return { ...info, ...(this.rule ? { rule: this.rule } : {}), ...(state ? { state } : {}) };
   }
 }
 

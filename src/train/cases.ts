@@ -32,6 +32,13 @@ export const CaseSchema = z.object({
   rule: z.string().optional(),
   /** 画面名，给人看 */
   note: z.string().optional(),
+  /** 这一帧当时的脚本状态（规则表的 s）：复查时从它开跑；老的用例没有，从初始状态开跑 */
+  state: z.record(z.string(), z.unknown()).optional(),
+  /**
+   * 修漏洞的模型认为这条期望不对（AI 当时点错了）：验收、预检都不再用它，等人确认。
+   * 人看过后：同意就把这条用例删掉，不同意就去掉这个字段。
+   */
+  disputed: z.object({ reason: z.string(), at: z.string() }).optional(),
 });
 export type Case = z.infer<typeof CaseSchema>;
 
@@ -97,8 +104,44 @@ async function tapBox(app: string, png: string, x: number, y: number): Promise<[
   }
 }
 
+/** 期望的文字说明（给模型和日志看） */
+export function expectText(c: Case): string {
+  if (c.expect.kind === "wait") return "等着，不点";
+  if (c.expect.loose) return "动手点就行（等价选项，不限位置）";
+  return `点在 [${c.expect.box.map((n) => Math.round(n)).join(", ")}]（x, y, 宽, 高）里`;
+}
+
+/** 把一条用例标成有争议（见 CaseSchema.disputed）；没有这条用例返回 false */
+export async function disputeCase(app: string, goal: string, id: string, reason: string): Promise<boolean> {
+  const cases = await readCases(app, goal);
+  const c = cases.find((x) => x.id === id);
+  if (!c) return false;
+  c.disputed = { reason, at: new Date().toISOString() };
+  await writeCases(app, goal, cases);
+  return true;
+}
+
 /**
- * 从这一轮的局里收集用例：AI 动手后画面确实变了的帧。
+ * AI 这一步是不是真的起了作用。AI 的操作要当成用例的期望，光看“画面变了”不够：点错了画面也会变，动画自己也在变。
+ * - 这一步前后画面都在动（main.ts 的结果里写着没法判断）：不算
+ * - 下一步还是 AI：看它对这一步的判断（prevExpectMet），只有 yes 才算
+ * - 下一步是脚本、引导接手了，或者这是最后一步：没有别的依据，按画面变了算
+ */
+async function aiStepWorked(runDir: string, num: string, j: Record<string, any>): Promise<boolean> {
+  if (typeof j.result === "string" && j.result.includes("没法从画面判断")) return false;
+  const nextFile = join(runDir, `${String(Number(num) + 1).padStart(4, "0")}.json`);
+  let next: Record<string, any> | null = null;
+  try {
+    next = JSON.parse(await readFile(nextFile, "utf8"));
+  } catch {
+    // 没有下一步
+  }
+  const met: unknown = next?.decision?.step?.prevExpectMet;
+  return typeof met === "string" ? met === "yes" : true;
+}
+
+/**
+ * 从这一轮的局里收集用例：AI 动手后确实起了作用的帧（画面变了，而且 aiStepWorked）。
  * 只收点击/连点/长按（记期望区域）和等待（记“等着”）；拖动/按键暂不收。
  * 同一帧已有用例就跳过。返回新增条数。
  */
@@ -124,6 +167,7 @@ export async function collectCases(app: string, goal: string, runDirs: string[])
       if (ids.has(id)) continue;
       const png = join(runDir, `${num}.png`);
       if (!(await exists(png))) continue;
+      if (!(await aiStepWorked(runDir, num, j))) continue;
 
       let expect: Case["expect"];
       if (a.type === "wait") expect = { kind: "wait" };
@@ -145,6 +189,7 @@ export async function collectCases(app: string, goal: string, runDirs: string[])
         source: `${runName}/${num}`,
         ...(rule ? { rule } : {}),
         note: j.decision?.step?.screen?.name,
+        ...(j.scriptState && typeof j.scriptState === "object" ? { state: j.scriptState } : {}),
       });
       ids.add(id);
       added += 1;
@@ -170,8 +215,11 @@ export async function collectSlowCases(app: string, goal: string, holes: Hole[])
       const id = `${runName}-${num}`;
       if (ids.has(id) || !(await exists(m.png))) continue;
       let goalStep = goal;
+      let state: Record<string, unknown> | undefined;
       try {
-        goalStep = JSON.parse(await readFile(m.png.replace(/\.png$/, ".json"), "utf8")).goalStep ?? goal;
+        const fj = JSON.parse(await readFile(m.png.replace(/\.png$/, ".json"), "utf8"));
+        goalStep = fj.goalStep ?? goal;
+        if (fj.script?.state && typeof fj.script.state === "object") state = fj.script.state;
       } catch {
         // 没有帧记录：按目标名
       }
@@ -187,6 +235,7 @@ export async function collectSlowCases(app: string, goal: string, holes: Hole[])
         source: m.ref,
         ...(h.rule ? { rule: h.rule } : {}),
         note: `${h.slow.template} 漏认（差 ${m.diff}，阈值 ${h.slow.threshold}）`,
+        ...(state ? { state } : {}),
       });
       ids.add(id);
       added += 1;

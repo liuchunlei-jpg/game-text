@@ -391,7 +391,7 @@ async function main() {
   };
 
   /** 问 AI 做一步，对着当前画面 frame：name、hash 是这一帧（已经记了步数、存了截图）；why：为什么要问 AI */
-  const aiStep = async (why: string, name: string, hash: string): Promise<void> => {
+  const aiStep = async (why: string, name: string, hash: string, scriptState?: object): Promise<void> => {
       const situation: Situation = {
         recent: memory.recentLines(RECENT_STEPS),
         stable: frame.stable,
@@ -507,6 +507,8 @@ async function main() {
         frame: { stable: frame.stable, ms: frame.ms },
         hash,
         why,
+        // 脚本交给 AI 时它自己的状态（train 的用例复查这一帧时还原用）
+        ...(scriptState ? { scriptState } : {}),
         situation,
         decision,
         error,
@@ -596,10 +598,10 @@ async function main() {
           frame = after;
           return { diff, ...(local !== undefined ? { local } : {}) };
         },
-        ai: async (why) => {
+        ai: async (why, info) => {
           frame = await waitStable(page);
           const { name, hash } = await newStep();
-          await aiStep(why, name, hash);
+          await aiStep(why, name, hash, info?.state);
         },
         stop: () => stopReason || (decided() ? "成功条件有了结果" : null) || limitReason(),
         level: () => signals.level,

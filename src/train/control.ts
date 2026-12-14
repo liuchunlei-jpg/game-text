@@ -26,7 +26,7 @@ import { goalScriptDir, ROOT_DIR, runsDir } from "../paths.js";
 import { scriptPath } from "../script/load.js";
 import { fixHole, demosFor, type TrainCtx } from "./fix.js";
 import { collectCases, collectSlowCases, readCases } from "./cases.js";
-import { detectHoles, formatHoles, trailingClean, type Hole, type TrainRun } from "./holes.js";
+import { detectHoles, formatHoles, sameHole, trailingClean, type Hole, type HoleId, type TrainRun } from "./holes.js";
 import { checkCase } from "../script/check.js";
 import { playRuns, playOne, runDirsIn, writeVerifyReport } from "./verify.js";
 
@@ -52,8 +52,10 @@ function timestamp(d = new Date()): string {
 
 interface FixRecord {
   hole: { kind: string; title: string; count: number };
-  /** 洞的 key（跨轮统计失败次数用） */
+  /** 洞的 key、规则、首帧指纹：跨轮认同一个洞用（holes.ts 的 sameHole；key 里的画面名每局不一样，光比 key 认不出） */
   key: string;
+  rule?: string;
+  hash?: string;
   /** 修改留下了（验收通过） */
   ok: boolean;
   restored: boolean;
@@ -64,6 +66,8 @@ interface FixRecord {
   costUsd: number;
   /** 没通过时：模型说改了什么、验收报告（下次修同一个洞时给模型看） */
   attempt?: string;
+  /** 模型标成有争议的用例 id（期望不对，等人确认：autoscripts/<app>/<goal>/cases.json 的 disputed） */
+  disputed?: string[];
 }
 
 interface RoundRecord {
@@ -271,7 +275,8 @@ async function main() {
       if (added) console.log(`用例：新增 ${added} 条（autoscripts/${app}/${goal}/cases.json）`);
     }
     const trailing = trailingClean(runs);
-    streak += trailing;
+    // 这一轮全干净才接着上一轮累加；中间有不干净的局，连续就从它后面重新数
+    streak = trailing === runs.length ? streak + trailing : trailing;
     totalRuns += runs.length;
     totalClean += runs.filter((r) => r.clean).length;
     // --from 分析的是以前跑过的局：花费早就花过了，不算进这次调用（不然接着看几遍就重复算）
@@ -329,14 +334,16 @@ async function main() {
     console.log(`\n━━ 第 ${roundNo} 轮：修 ${picked.length} 个漏洞（共 ${fixable.length} 个可修）━━`);
     let broke = false;
     let changed = false;
-    // 跨轮统计同一个洞失败了几次，连续 2 次没修好就交给人
-    const failures = new Map<string, number>();
-    for (const r of rounds) for (const f of r.fixes ?? []) if (!f.ok) failures.set(f.key || f.hole?.title || "", (failures.get(f.key || f.hole?.title || "") ?? 0) + 1);
+    // 跨轮统计同一个洞真的修过、没修好几次（包括这一轮前面的），累计 2 次就交给人；"已经交给人工"的跳过记录不算
+    const idOf = (f: FixRecord): HoleId => ({ kind: f.hole?.kind as Hole["kind"], key: f.key || f.hole?.title || "", rule: f.rule, hash: f.hash });
+    const failedBefore = (hole: Hole) => rounds.flatMap((r) => r.fixes ?? []).filter((f) => !f.ok && !f.skipped && sameHole(idOf(f), hole));
+    /** 修复记录里认洞用的几样 */
+    const ident = (hole: Hole) => ({ key: hole.key, ...(hole.rule ? { rule: hole.rule } : {}), ...(hole.hash ? { hash: hole.hash } : {}) });
     for (const [i, hole] of picked.entries()) {
-      if ((failures.get(hole.key) ?? 0) >= 2) {
+      if (failedBefore(hole).length >= 2) {
         record.fixes.push({
           hole: { kind: hole.kind, title: hole.title, count: hole.count },
-          key: hole.key,
+          ...ident(hole),
           ok: false,
           restored: false,
           skipped: true,
@@ -348,9 +355,12 @@ async function main() {
         continue;
       }
 
-      // 修之前先看用例：脚本已经接得住就不修了（图像指纹合并的洞也可以靠这个跳过）
-      const cases = await readCases(app, goal).catch(() => []);
-      const req = cases.filter((c) => hole.frames.some((f) => f.ref === c.source) || (hole.rule && c.rule === hole.rule));
+      // 修之前先看用例：脚本已经接得住就不修了。
+      // 只在脚本比这些局新的时候才能这么跳（这一轮前面的修复改过脚本，或者 --from 分析的是以前的局）：
+      // 局就是现在这份脚本跑的，洞却出现了，说明单帧用例测不出它（时序、点的具体位置、别的规则先动了手），照常修
+      const newer = changed || !ran;
+      const cases = !newer ? [] : await readCases(app, goal).catch(() => []);
+      const req = cases.filter((c) => !c.disputed && (hole.frames.some((f) => f.ref === c.source) || (hole.rule && c.rule === hole.rule)));
       if (req.length) {
         let passed = true;
         for (const c of req) {
@@ -367,7 +377,7 @@ async function main() {
         if (passed) {
           record.fixes.push({
             hole: { kind: hole.kind, title: hole.title, count: hole.count },
-            key: hole.key,
+            ...ident(hole),
             ok: true,
             restored: false,
             skipped: true,
@@ -391,7 +401,7 @@ async function main() {
       const transcript = join(fixDir, `${roundNo}-${i + 1}-${slug(hole.title)}.json`);
       console.log(`\n【漏洞 ${i + 1}/${picked.length}】${hole.title}（${hole.count} 次），最多 $${budget.toFixed(2)}`);
       try {
-        const previous = [...rounds.flatMap((r) => r.fixes ?? [])].filter((f) => f.key === hole.key && !f.ok && f.attempt).map((f) => f.attempt!);
+        const previous = failedBefore(hole).flatMap((f) => (f.attempt ? [f.attempt] : []));
         const out = await fixHole({ ctx: await ctxOf(app, goal, dirs), hole, llm, config, transcript, maxTurns, maxCostUsd: budget, previous });
         sessionCost += out.result.usage.costUsd;
         invocationCost += out.result.usage.costUsd;
@@ -399,7 +409,7 @@ async function main() {
         const skipped = ok && !out.changed;
         record.fixes.push({
           hole: { kind: hole.kind, title: hole.title, count: hole.count },
-          key: hole.key,
+          ...ident(hole),
           ok,
           restored: out.restored,
           skipped,
@@ -407,7 +417,9 @@ async function main() {
           turns: out.result.turns,
           costUsd: out.result.usage.costUsd,
           ...(out.restored ? { attempt: attemptText(out.result.finalText, out.check.report) } : {}),
+          ...(out.disputed.length ? { disputed: out.disputed } : {}),
         });
+        if (out.disputed.length) console.log(`有争议的用例（等人确认，cases.json 里的 disputed）：${out.disputed.join("、")}`);
         console.log(
           out.restored
             ? `✗ 验收没通过，已还原：${out.result.reason}（${out.result.turns} 轮，$${out.result.usage.costUsd.toFixed(2)}）`
@@ -415,23 +427,19 @@ async function main() {
               ? `【跳过】模型没有改动（${out.result.turns} 轮，$${out.result.usage.costUsd.toFixed(2)}）`
               : `✓ 修改留下：${out.result.ok ? "" : "模型没说完，但"}验收通过（${out.result.turns} 轮，$${out.result.usage.costUsd.toFixed(2)}）`,
         );
-        if (out.restored) {
-          failures.set(hole.key, (failures.get(hole.key) ?? 0) + 1);
-          continue;
-        }
+        if (out.restored) continue;
         if (!out.changed) continue;
         changed = true;
       } catch (err) {
         record.fixes.push({
           hole: { kind: hole.kind, title: hole.title, count: hole.count },
-          key: hole.key,
+          ...ident(hole),
           ok: false,
           restored: true,
           reason: (err as Error).message,
           turns: 0,
           costUsd: 0,
         });
-        failures.set(hole.key, (failures.get(hole.key) ?? 0) + 1);
         console.log(`✗ 修这个洞时出错，已还原：${(err as Error).message}`);
         continue;
       }

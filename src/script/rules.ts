@@ -108,15 +108,28 @@ async function match(v: View, see: See): Promise<Hit | GuideHit | null> {
   return null;
 }
 
+/**
+ * 初始状态上盖一份记下来的状态（帧里存的是 JSON）：只盖初始状态里有的、而且本来就是 JSON 存得下的字段
+ * （Map、Set、Date 这类存不下，保持初始值）；脚本后来新加的字段也保持初始值。
+ */
+export function seededState<S extends object>(initial: S, seed: object | null | undefined): S {
+  const s = structuredClone(initial) as Record<string, unknown>;
+  if (!seed) return s as S;
+  const plain = (v: unknown) => v === null || typeof v !== "object" || Array.isArray(v) || Object.getPrototypeOf(v) === Object.prototype;
+  for (const [k, v] of Object.entries(seed)) if (k in s && plain(s[k])) s[k] = structuredClone(v);
+  return s as S;
+}
+
 /** 规则表 → 脚本函数 */
-export function script<S extends object>(def: { state: S; rules: Rule<S>[] }): ScriptFn & { rules: Rule<S>[] } {
+export function script<S extends object>(def: { state: S; rules: Rule<S>[] }): ScriptFn & { rules: Rule<S>[]; state: S } {
   const seen = new Set<string>();
   for (const r of def.rules) {
     if (seen.has(r.name)) throw new Error(`规则重名：${r.name}`);
     seen.add(r.name);
   }
   const fn = async (g: Game) => {
-    const s = structuredClone(def.state);
+    const s = seededState(def.state, g.seedState);
+    g.state = s;
     for (;;) {
       const v = await g.look();
       let fired: Rule<S> | null = null;
@@ -158,5 +171,5 @@ export function script<S extends object>(def: { state: S; rules: Rule<S>[] }): S
       }
     }
   };
-  return Object.assign(fn, { rules: def.rules });
+  return Object.assign(fn, { rules: def.rules, state: def.state });
 }

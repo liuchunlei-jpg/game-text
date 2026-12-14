@@ -18,11 +18,12 @@ import { autoScriptDir, gameHintsPath, goalScriptDir, ROOT_DIR, runsDir } from "
 import { dry, formatDry, formatFrame, formatScanExpect, readPlan, runFrames, scanExpect, checkCase } from "../script/check.js";
 import { addAlt, cropTemplate, findText, listTemplates, removeTemplate, setTemplate, TEMPLATE_NAME } from "../script/edit.js";
 import { loadScript, scriptPath } from "../script/load.js";
+import { seededState } from "../script/rules.js";
 import { Templates, templatesDir } from "../script/templates.js";
 import { grid, zoom } from "../author/prepare.js";
 import { READABLE, typecheckScript } from "../author/tools.js";
 import { formatHole, type Hole } from "./holes.js";
-import { readCases, type Case } from "./cases.js";
+import { disputeCase, expectText, readCases, type Case } from "./cases.js";
 import { fixPrompt, PLAYBOOK } from "./prompts.js";
 
 export interface TrainCtx {
@@ -103,8 +104,46 @@ export async function baseline(ctx: TrainCtx): Promise<Baseline> {
   return { dry: d, badTemplates: bad };
 }
 
+/** 修一个洞时的用例状态 */
+interface CaseState {
+  cases: Case[];
+  /** 这个洞的用例：修完必须通过 */
+  required: Set<string>;
+  /** 修改前每条用例的结果 */
+  before: Map<string, { ok: boolean; detail: string }>;
+  /** 有争议的用例（id → 理由）：以前标的和这次对话里模型标的，验收不看 */
+  disputed: Map<string, string>;
+  /** 这次对话里新标的（还原之后要重新标上） */
+  newlyDisputed: Map<string, string>;
+}
+
+/** 跑验收要看的用例：这个洞的（必须通过）和修改前通过的（不能退步）；有争议的不看 */
+async function runCases(ctx: TrainCtx, cs: CaseState, opts: { verbose?: boolean } = {}): Promise<{ ok: boolean; lines: string[] }> {
+  let ok = true;
+  const lines: string[] = [];
+  for (const c of cs.cases) {
+    if (cs.disputed.has(c.id)) continue;
+    const req = cs.required.has(c.id);
+    if (!(req || cs.before.get(c.id)?.ok)) continue;
+    const kind = req ? "这个洞的用例" : "以前通过的用例";
+    try {
+      const r = await checkCase(ctx.app, ctx.goal, c, { fresh: true });
+      if (!r.ok) {
+        ok = false;
+        lines.push(`${kind} ${c.id} 没通过：${r.detail}（期望：${expectText(c)}）`);
+      } else if (req || opts.verbose) {
+        lines.push(`${kind} ${c.id} 通过：${r.detail}`);
+      }
+    } catch (err) {
+      ok = false;
+      lines.push(`${kind} ${c.id} 检查出错：${(err as Error).message}`);
+    }
+  }
+  return { ok, lines };
+}
+
 /** 程序验收：类型、加载、dry 不退步、scan 不漏认错认变多、用例通过/不退步 */
-async function checkFix(ctx: TrainCtx, base: Baseline, cases: Case[], required: Set<string>, before: Map<string, boolean>): Promise<CheckResult> {
+async function checkFix(ctx: TrainCtx, base: Baseline, cs: CaseState): Promise<CheckResult> {
   const file = scriptPath(goalScriptDir(ctx.app, ctx.goal));
   try {
     await access(file);
@@ -152,29 +191,18 @@ async function checkFix(ctx: TrainCtx, base: Baseline, cases: Case[], required: 
     }
   }
 
-  let caseOk = true;
-  for (const c of cases) {
-    if (!(required.has(c.id) || before.get(c.id))) continue;
-    try {
-      const r = await checkCase(ctx.app, ctx.goal, c, { fresh: true });
-      if (!r.ok) {
-        caseOk = false;
-        lines.push(`用例 ${c.id} 没通过：${r.detail}`);
-      } else if (required.has(c.id)) {
-        lines.push(`这个洞的用例 ${c.id} 通过：${r.detail}`);
-      }
-    } catch (err) {
-      caseOk = false;
-      lines.push(`用例 ${c.id} 检查出错：${(err as Error).message}`);
-    }
-  }
-  ok = ok && caseOk;
+  const cr = await runCases(ctx, cs);
+  lines.push(...cr.lines);
+  ok = ok && cr.ok;
 
   return { ok, report: lines.join("\n") };
 }
 
-/** 清掉没有任何脚本、plan 用到的模板（模板是所有目标共用的，脚本里出现名字才算用到） */
-async function removeUnusedTemplates(app: string): Promise<string[]> {
+/**
+ * 清掉这次修复里新截的（only）、没有任何脚本和 plan 用到的模板。
+ * 修改前就有的不动：模板是所有目标共用的，"用没用到"又只是看脚本里有没有出现带引号的名字，拼出来的名字认不出。
+ */
+async function removeUnusedTemplates(app: string, only: (name: string) => boolean): Promise<string[]> {
   const root = autoScriptDir(app);
   const texts: string[] = [];
   for (const d of await readdir(root, { withFileTypes: true }).catch(() => [] as { isDirectory(): boolean; name: string }[])) {
@@ -187,6 +215,7 @@ async function removeUnusedTemplates(app: string): Promise<string[]> {
   const all = texts.join("\n");
   const removed: string[] = [];
   for (const t of await listTemplates(app)) {
+    if (!only(t.name)) continue;
     const used = [`"${t.name}"`, `'${t.name}'`, `\`${t.name}\``].some((q) => all.includes(q));
     if (!used) {
       await removeTemplate(app, t.name);
@@ -235,24 +264,25 @@ const jpegImage = async (file: string) => image(await jpeg(file), "image/jpeg");
 
 const Box = z.tuple([z.number().int(), z.number().int(), z.number().int(), z.number().int()]);
 
-const view = (ctx: TrainCtx) =>
+const view = (ctx: TrainCtx, cs: CaseState) =>
   tool({
     name: "view",
     description:
-      `看图，一次最多 ${MAX_IMAGES} 张：跑局的截图（frames，写成「局目录名/NNNN」，比如 20261211-120000-1-run/0012）、已有的模板（templates）。` +
+      `看图，一次最多 ${MAX_IMAGES} 张：跑局的截图（frames，写成「局目录名/NNNN」，比如 20261211-120000-1-run/0012）、已有的模板（templates）、用例的截图（cases，写用例 id）。` +
       "grid: true 时截图上加坐标网格，读坐标用。box: [x, y, 宽, 高] 只看截图的这一块并放大（对 frames 里每一张都截同一块），" +
       "看清小按钮、读精确坐标用；加 grid 时是标着原截图坐标的细网格。只是看，不会存成模板。",
     input: z.object({
       frames: z.array(z.string()).optional(),
       frame: z.string().optional().describe("只看一帧时也可以写这个"),
       templates: z.array(z.string()).optional().describe("模板名"),
+      cases: z.array(z.string()).optional().describe("用例 id：看用例的截图（以前几轮的帧只能这样看）"),
       grid: z.boolean().optional().describe("加坐标网格"),
       box: Box.optional().describe("只看这一块并放大（截图像素）"),
     }),
-    run: async ({ frames: many = [], frame, templates = [], grid: withGrid, box }) => {
+    run: async ({ frames: many = [], frame, templates = [], cases: caseIds = [], grid: withGrid, box }) => {
       const frames = frame ? [...many, frame] : many;
-      if (frames.length + templates.length > MAX_IMAGES) throw new Error(`一次最多看 ${MAX_IMAGES} 张`);
-      if (!frames.length && !templates.length) throw new Error('frames、templates 至少给一个，比如 {"frames":["局目录名/0012"],"box":[x,y,宽,高],"grid":true}');
+      if (frames.length + templates.length + caseIds.length > MAX_IMAGES) throw new Error(`一次最多看 ${MAX_IMAGES} 张`);
+      if (!frames.length && !templates.length && !caseIds.length) throw new Error('frames、templates、cases 至少给一个，比如 {"frames":["局目录名/0012"],"box":[x,y,宽,高],"grid":true}');
       const out: Awaited<ReturnType<AgentTool["run"]>> = [];
       for (const ref of frames) {
         if (box) {
@@ -262,6 +292,11 @@ const view = (ctx: TrainCtx) =>
         }
         const file = withGrid ? await grid(framePath(ctx, ref)) : framePath(ctx, ref);
         out.push(text(`帧 ${ref}${withGrid ? "（加了网格）" : ""}`), await jpegImage(file));
+      }
+      for (const id of caseIds) {
+        const c = cs.cases.find((x) => x.id === id);
+        if (!c) throw new Error(`没有用例「${id}」`);
+        out.push(text(`用例 ${id}（来自 ${c.source}${c.note ? `，${c.note}` : ""}）：期望${expectText(c)}`), await jpegImage(resolve(goalScriptDir(ctx.app, ctx.goal), c.image)));
       }
       const defs = templates.length ? await listTemplates(ctx.app) : [];
       for (const n of templates) {
@@ -457,8 +492,38 @@ export async function appendHint(app: string, goal: string, text: string): Promi
   return `已写进 games/${app}.hints.md 的「## ${goal}」：${line}`;
 }
 
-function fixTools(ctx: TrainCtx, existing: Set<string>): AgentTool[] {
-  return [view(ctx), listTemplatesTool(ctx), cropTool(ctx), setTemplateTool(ctx), removeTemplateTool(ctx, existing), addAltTool(ctx), findTool(ctx), readFileTool(ctx), writeScript(ctx), dryTool(ctx), scanTool(ctx), addHint(ctx)];
+const checkCasesTool = (ctx: TrainCtx, cs: CaseState) =>
+  tool({
+    name: "check_cases",
+    description:
+      "用现在的脚本和模板跑用例：每条用例是一张截图 + 期望（点在哪个区域里 / 等着）。跑这个洞的用例（验收要求通过）和修改前通过的用例（不能退步）。改完脚本或模板后用它确认，不用等程序验收",
+    input: z.object({}),
+    run: async () => {
+      const r = await runCases(ctx, cs, { verbose: true });
+      return `${r.lines.join("\n") || "没有要看的用例"}\n\n${r.ok ? "用例都通过" : "有用例没通过"}`;
+    },
+  });
+
+const disputeCaseTool = (ctx: TrainCtx, cs: CaseState, log: (line: string) => void) =>
+  tool({
+    name: "dispute_case",
+    description:
+      "这个洞的某条用例期望不对时用：用例的期望来自 AI 当时的操作，AI 也会点错（点了不相干的按钮、画面变了但没往前走）。" +
+      "标了之后验收不再看这条，留给人确认。只能标这个洞的用例，而且要先看过那一帧和它后面一帧、确认 AI 的操作确实不对；" +
+      "只是脚本现在点的位置和期望不一样、但 AI 那样点也对，不算",
+    input: z.object({ id: z.string().describe("用例 id"), reason: z.string().min(10).describe("为什么期望不对：AI 点了什么、之后画面怎样、正确的操作是什么") }),
+    run: async ({ id, reason }) => {
+      if (!cs.required.has(id)) throw new Error(`「${id}」不是这个洞的用例，不能标。这个洞的用例：${[...cs.required].join("、") || "（没有）"}`);
+      if (!(await disputeCase(ctx.app, ctx.goal, id, reason))) throw new Error(`没有用例「${id}」`);
+      cs.disputed.set(id, reason);
+      cs.newlyDisputed.set(id, reason);
+      log(`【用例】模型认为 ${id} 的期望不对，已标成有争议，等人确认：${reason}`);
+      return `已把 ${id} 标成有争议，验收不再看它。脚本仍然要接住这个画面：按你认为正确的操作写规则`;
+    },
+  });
+
+function fixTools(ctx: TrainCtx, existing: Set<string>, cs: CaseState, log: (line: string) => void): AgentTool[] {
+  return [checkCasesTool(ctx, cs), disputeCaseTool(ctx, cs, log), view(ctx, cs), listTemplatesTool(ctx), cropTool(ctx), setTemplateTool(ctx), removeTemplateTool(ctx, existing), addAltTool(ctx), findTool(ctx), readFileTool(ctx), writeScript(ctx), dryTool(ctx), scanTool(ctx), addHint(ctx)];
 }
 
 // ───────────── 给模型的上下文：这一帧的模板差、规则判断、前后帧 ─────────────
@@ -498,19 +563,32 @@ async function frameJson(png: string): Promise<Record<string, any> | null> {
 interface RuleLike {
   name: string;
   see?: string | string[] | ((v: unknown) => unknown);
-  when?: unknown;
+  when?: (s: object) => boolean;
 }
 
 /** 按这一帧的模板差，逐条说规则为什么没成立；when 依赖脚本状态，只能标出来 */
-async function ruleProbe(ctx: TrainCtx, goalStep: string, diffs: TemplateDiff[], fired?: string): Promise<string> {
+async function ruleProbe(ctx: TrainCtx, goalStep: string, diffs: TemplateDiff[], fired?: string, recorded?: object | null): Promise<string> {
   const scripts = await loadScript(goalScriptDir(ctx.app, ctx.goal), ctx.goal, { fresh: true }).catch(() => null);
   const fn = scripts?.get(goalStep) ?? [...(scripts?.values() ?? [])][0];
-  const rules = (fn as unknown as { rules?: RuleLike[] } | undefined)?.rules;
+  const def = fn as unknown as { rules?: RuleLike[]; state?: object } | undefined;
+  const rules = def?.rules;
   if (!rules?.length) return "（这一步不是规则表脚本，不逐条检查）";
   const map = new Map(diffs.map((d) => [d.name, d]));
-  return rules
+  // 帧里记了当时的脚本状态：盖在现在脚本的初始状态上，when 就能算出来
+  const state = recorded && def?.state ? seededState(def.state, recorded) : null;
+  const whenText = (r: RuleLike): string => {
+    if (!r.when) return "";
+    if (!state) return "；有 when 状态条件（这一帧没记当时的脚本状态，无法还原是否满足）";
+    try {
+      return r.when(state) ? "；when 状态条件满足" : "；when 状态条件不满足（按当时的状态，这条规则不会用）";
+    } catch (err) {
+      return `；when 状态条件算不出来（${(err as Error).message}）`;
+    }
+  };
+  const head = state ? `当时的脚本状态：${JSON.stringify(recorded)}\n` : "";
+  return head + rules
     .map((r, i) => {
-      const when = r.when ? "；有 when 状态条件（录像里没有当时的脚本状态，无法还原是否满足）" : "";
+      const when = whenText(r);
       if (!r.see) return `${i + 1}. ${r.name}：没有 see，只看 when${when}`;
       if (typeof r.see === "function") return `${i + 1}. ${r.name}：自定义 see（脚本代码，无法从录像还原）${when}`;
       const names = Array.isArray(r.see) ? r.see : [r.see];
@@ -546,7 +624,7 @@ export async function frameContext(ctx: TrainCtx, f: Hole["frames"][number], fir
     `模板差（这一帧）：`,
     templateLines,
     `规则为什么没接住：`,
-    await ruleProbe(ctx, j?.goalStep ?? ctx.goal, diffs, fired),
+    await ruleProbe(ctx, j?.goalStep ?? ctx.goal, diffs, fired, j?.scriptState ?? j?.script?.state ?? null),
   ].join("\n");
 }
 
@@ -581,8 +659,12 @@ export interface FixOutcome {
   restored: boolean;
   /** 脚本/模板/hints 真的改了（没改动的不算修好） */
   changed: boolean;
+  /** 这次模型标成有争议的用例 id（等人确认） */
+  disputed: string[];
 }
 
+/** 第一条消息里最多列几条用例 */
+const MAX_CASES_SHOWN = 8;
 /** 程序自动加 alts 最多几张 */
 const MAX_AUTO_ALTS = 3;
 
@@ -616,6 +698,11 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
   const { ctx, hole } = o;
   const base = await baseline(ctx);
   const snap = await snapshot(ctx.app);
+  /** 这次对话里模型标成有争议的用例（id → 理由）：cases.json 跟着快照一起还原，还原后要重新标上，不然下一轮又拿它验收 */
+  const newlyDisputed = new Map<string, string>();
+  const redispute = async () => {
+    for (const [id, reason] of newlyDisputed) await disputeCase(ctx.app, ctx.goal, id, reason);
+  };
   try {
     const script = await readFile(scriptPath(goalScriptDir(ctx.app, ctx.goal)), "utf8").catch(() => "（还没有 script.ts）");
     const planMd = await readFile(join(goalScriptDir(ctx.app, ctx.goal), "plan.md"), "utf8").catch(() => null);
@@ -627,31 +714,56 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
     // 用例：这个洞的用例必须通过；修改前通过的用例不能退步。
     // 修改前先跑一遍，知道哪些本来就过（这个洞的用例通常是不过的）。
     const cases = await readCases(ctx.app, ctx.goal).catch(() => [] as Case[]);
-    const required = new Set(cases.filter((c) => hole.frames.some((f) => f.ref === c.source) || (hole.rule && c.rule === hole.rule)).map((c) => c.id));
-    const caseBefore = new Map<string, boolean>();
+    // 有争议的用例（模型认为 AI 当时点错了，等人确认）不看。
+    const cs: CaseState = {
+      cases,
+      required: new Set(cases.filter((c) => !c.disputed && (hole.frames.some((f) => f.ref === c.source) || (hole.rule && c.rule === hole.rule))).map((c) => c.id)),
+      before: new Map(),
+      disputed: new Map(cases.flatMap((c) => (c.disputed ? [[c.id, c.disputed.reason] as const] : []))),
+      newlyDisputed,
+    };
     for (const c of cases) {
+      if (c.disputed) continue;
       try {
-        caseBefore.set(c.id, (await checkCase(ctx.app, ctx.goal, c, { fresh: true })).ok);
-      } catch {
-        caseBefore.set(c.id, false);
+        const r = await checkCase(ctx.app, ctx.goal, c, { fresh: true });
+        cs.before.set(c.id, { ok: r.ok, detail: r.detail });
+      } catch (err) {
+        cs.before.set(c.id, { ok: false, detail: `检查出错：${(err as Error).message}` });
       }
     }
+    const log = o.log ?? console.log;
+    const requiredCases = cases.filter((c) => cs.required.has(c.id));
+    const caseNote = requiredCases.length
+      ? `## 这个洞的用例（验收要求都通过）\n` +
+        `每条用例是一张截图 + 期望：用现在的脚本单独跑这一帧，脚本要做出期望的动作。期望来自 AI 当时的操作。\n` +
+        requiredCases
+          .slice(0, MAX_CASES_SHOWN)
+          .map((c) => `- ${c.id}（帧 ${c.source}${c.note ? `，${c.note}` : ""}）：期望${expectText(c)}；现在：${cs.before.get(c.id)?.detail ?? "?"}`)
+          .join("\n") +
+        (requiredCases.length > MAX_CASES_SHOWN ? `\n- ……还有 ${requiredCases.length - MAX_CASES_SHOWN} 条，用 check_cases 看` : "") +
+        `\n改完用 check_cases 确认。看过截图确认 AI 当时点错了（期望不对）才用 dispute_case。\n` +
+        (requiredCases.some((c) => cs.before.get(c.id)?.ok)
+          ? `注意：上面「现在」已经通过的用例，说明单独看这一帧脚本的动作是对的，可真跑时还是出了这个洞。` +
+            `问题不在认不认得出，多半在时序（动画没放完就点、等得不够或太久）、点的具体位置（期望区域是放宽过的）、` +
+            `或者前面别的规则先动了手：看交给 AI 的原因和前后帧，别只盯着让用例通过。\n`
+          : "") +
+        `\n`
+      : "";
 
     // 认得慢：先让程序加 alts，验收通过就不用模型；没通过还原，把结果告诉模型
     let autoNote = "";
     if (hole.slow) {
-      const log = o.log ?? console.log;
       const added = await autoAlts(ctx, hole).catch((err) => {
         log(`【自动】加 alts 出错：${(err as Error).message}`);
         return [] as string[];
       });
       if (added.length) {
         log(`【自动】给模板 ${hole.slow.template} 加 alts：${added.join("、")}`);
-        const check = await checkFix(ctx, base, cases, required, caseBefore);
+        const check = await checkFix(ctx, base, cs);
         log(`【检查】${check.ok ? "通过" : "没通过"}\n${check.report.replace(/^/gm, "    ")}`);
         if (check.ok) {
           const result: RunResult = { ok: true, reason: "程序自动加 alts，验收通过", turns: 0, usage: emptyUsage(), finalText: `给 ${hole.slow.template} 加了 alts：${added.join("、")}`, check };
-          return { result, check, restored: false, changed: true };
+          return { result, check, restored: false, changed: true, disputed: [] };
         }
         await restore(ctx.app, snap);
         autoNote = `程序先试过自动给 ${hole.slow.template} 加 alts（${added.join("、")}），验收没通过，已经还原：\n${check.report}`;
@@ -682,6 +794,7 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
           `## 这类漏洞怎么修\n${PLAYBOOK[hole.kind]}\n\n` +
           (autoNote ? `## 程序已经试过的\n${autoNote}\n\n` : "") +
           (o.previous?.length ? `## 之前修这个洞没通过（别再走同一条路）\n${o.previous.map((p, i) => `第 ${i + 1} 次：${p}`).join("\n\n")}\n\n` : "") +
+          caseNote +
           `## 帧的脚本判断\n\n${diagnostics.join("\n\n") || "（这一条没有帧）"}\n\n` +
           `## 现在的脚本 autoscripts/${ctx.app}/${ctx.goal}/script.ts\n\`\`\`ts\n${script}\n\`\`\`\n` +
           (planMd ? `\n## plan.md\n${planMd}\n` : "") +
@@ -712,11 +825,11 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
       llm: o.llm,
       system: await fixPrompt(o.config),
       prompt,
-      tools: fixTools(ctx, new Set(templates)),
+      tools: fixTools(ctx, new Set(templates), cs, log),
       maxTurns: o.maxTurns,
       maxCostUsd: o.maxCostUsd,
       transcript: o.transcript,
-      check: () => checkFix(ctx, base, cases, required, caseBefore),
+      check: () => checkFix(ctx, base, cs),
       stopReason: async (turn) => {
         const fp = await fingerprint();
         if (fp !== lastFingerprint) {
@@ -732,26 +845,46 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
       log: o.log,
     });
 
-    // 到了轮数/花费上限时模型没机会说"做完了"，程序自己再验一次
-    const check = result.check ?? (await checkFix(ctx, base, cases, required, caseBefore));
+    // 只有最后一次验收通过才直接用它（之后模型没再改）。其余情况——到了轮数/花费上限、连续几轮没改动、
+    // 验收没过后模型又接着改——result.check 没有或者是旧的，按现在的文件再验一次
+    const check = result.check?.ok ? result.check : await checkFix(ctx, base, cs);
     const restored = !check.ok;
-    if (restored) await restore(ctx.app, snap);
-    else {
-      // 模型为了看画面顺手截的 tmp-* 模板不留在共用模板里（修改前就有的不动）
+    if (restored) {
+      await restore(ctx.app, snap);
+      await redispute();
+    } else {
+      // 清掉这次新截、最后没用上的模板（包括为了看画面顺手截的 tmp-*）；修改前就有的一个都不动。
+      // 清之前留一份模板目录：清完要再验一次，验不过（名字是脚本里拼出来的，没认出在用）就放回去
       const old = new Set(before.map((t) => t.name));
-      for (const t of await listTemplates(ctx.app)) if (!old.has(t.name) && /^tmp[-_]/i.test(t.name)) await removeTemplate(ctx.app, t.name);
-      // 没有任何脚本、plan 用到的模板也清掉（用例是图片，不受影响）
-      const removed = await removeUnusedTemplates(ctx.app).catch(() => [] as string[]);
-      if (removed.length) (o.log ?? console.log)(`【模板】清掉没用到的：${removed.join("、")}`);
+      const tdir = templatesDir(autoScriptDir(ctx.app));
+      const keep = join(snap, "templates-before-cleanup");
+      await cp(tdir, keep, { recursive: true });
+      const removed: string[] = [];
+      for (const t of await listTemplates(ctx.app)) {
+        if (old.has(t.name) || !/^tmp[-_]/i.test(t.name)) continue;
+        await removeTemplate(ctx.app, t.name);
+        removed.push(t.name);
+      }
+      removed.push(...(await removeUnusedTemplates(ctx.app, (n) => !old.has(n)).catch(() => [] as string[])));
+      if (removed.length) {
+        const again = await checkFix(ctx, base, cs);
+        if (again.ok) log(`【模板】清掉这次新截、没用到的：${removed.join("、")}`);
+        else {
+          await rm(tdir, { recursive: true, force: true });
+          await cp(keep, tdir, { recursive: true });
+          log(`【模板】清掉 ${removed.join("、")} 之后验收不过，已经放回去`);
+        }
+      }
     }
     const scriptAfter = await readFile(scriptPath(goalScriptDir(ctx.app, ctx.goal)), "utf8").catch(() => "");
     const templatesAfter = JSON.stringify(await listTemplates(ctx.app));
     const hintsAfter = await readFile(gameHintsPath(ctx.app), "utf8").catch(() => "");
     const changed = !restored && (scriptAfter !== script || templatesAfter !== templatesBefore || hintsAfter !== hintsBefore);
-    return { result, check, restored, changed };
+    return { result, check, restored, changed, disputed: [...newlyDisputed.keys()] };
   } catch (err) {
-    // 模型调用失败、进程出错：改了什么都不留
+    // 模型调用失败、进程出错：改了什么都不留（标的争议用例除外）
     await restore(ctx.app, snap);
+    await redispute().catch(() => {});
     throw err;
   } finally {
     await rm(snap, { recursive: true, force: true });

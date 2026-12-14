@@ -56,6 +56,8 @@ export interface Hole {
   /** 涉及哪条规则（交给 AI 的 why 里也会写）；同一条规则的洞合并 */
   rule?: string;
   frames: HoleFrame[];
+  /** 首帧截图的指纹：跨轮认同一个洞用（见 sameHole）；没有帧就没有 */
+  hash?: string;
   /** 认得慢的洞才有 */
   slow?: SlowInfo;
   /** 出现了几次（几帧、几局、几条规则） */
@@ -162,7 +164,7 @@ interface Group {
 }
 
 /** 同类画面合并：AI 洞按首帧指纹归组，避免同一块面板在不同局里被描述成几个画面、占掉修复名额 */
-async function mergeByScreen(holes: Hole[]): Promise<Hole[]> {
+function mergeByScreen(holes: Hole[]): Hole[] {
   const out: Hole[] = [];
   const clusters: { hash: string; hole: Hole }[] = [];
   for (const h of holes) {
@@ -170,17 +172,12 @@ async function mergeByScreen(holes: Hole[]): Promise<Hole[]> {
       out.push(h);
       continue;
     }
-    let hash: string | null = null;
-    try {
-      hash = await dhash(await readFile(h.frames[0].png));
-    } catch {
-      // 截图读不了：不合并
-    }
+    const hash = h.hash;
     if (!hash) {
       out.push(h);
       continue;
     }
-    const same = clusters.find((c) => hamming(c.hash, hash!) <= MERGE_HASH_DIST);
+    const same = clusters.find((c) => hamming(c.hash, hash) <= MERGE_HASH_DIST);
     if (!same) {
       clusters.push({ hash, hole: h });
       out.push(h);
@@ -197,7 +194,7 @@ async function mergeByScreen(holes: Hole[]): Promise<Hole[]> {
 }
 
 /** 同一条规则、画面也相同才合并：点不动和交给 AI 往往是同一个根因；通用规则（吹气框）在不同画面上不能混 */
-async function mergeByRule(holes: Hole[]): Promise<Hole[]> {
+function mergeByRule(holes: Hole[]): Hole[] {
   const out: Hole[] = [];
   const clusters: { rule: string; hash: string; hole: Hole }[] = [];
   for (const h of holes) {
@@ -206,17 +203,12 @@ async function mergeByRule(holes: Hole[]): Promise<Hole[]> {
       out.push(h);
       continue;
     }
-    let hash: string | null = null;
-    try {
-      hash = await dhash(await readFile(h.frames[0].png));
-    } catch {
-      // 截图读不了：不合并
-    }
+    const hash = h.hash;
     if (!hash) {
       out.push(h);
       continue;
     }
-    const same = clusters.find((c) => c.rule === h.rule && hamming(c.hash, hash!) <= MERGE_HASH_DIST);
+    const same = clusters.find((c) => c.rule === h.rule && hamming(c.hash, hash) <= MERGE_HASH_DIST);
     if (!same) {
       clusters.push({ rule: h.rule, hash, hole: h });
       out.push(h);
@@ -231,6 +223,22 @@ async function mergeByRule(holes: Hole[]): Promise<Hole[]> {
     same.hole.title = `规则「${h.rule}」的问题`;
   }
   return out;
+}
+
+/** 跨轮认洞要用的几样（修复记录里存这些） */
+export type HoleId = Pick<Hole, "kind" | "key" | "rule" | "hash">;
+
+/**
+ * 两个洞（不同轮里的）是不是同一个。key 一样当然是；
+ * 交给 AI 的洞 key 里带着 AI 现起的画面名，同一个画面每局叫法不一样，所以再看首帧指纹：
+ * 指纹相近（和同一轮里合并同类画面的标准一样），而且涉及的规则不冲突，也算同一个。
+ */
+export function sameHole(a: HoleId, b: HoleId): boolean {
+  if (a.kind !== b.kind) return false;
+  if (a.key === b.key) return true;
+  if (a.kind !== "ai" || !a.hash || !b.hash) return false;
+  if (a.rule && b.rule && a.rule !== b.rule) return false;
+  return hamming(a.hash, b.hash) <= MERGE_HASH_DIST;
 }
 
 /**
@@ -454,8 +462,12 @@ export async function detectHoles(app: string, goal: string, runDirs: string[]):
         title: `整局没成功：${runs[runs.length - 1].stopReason}`,
         detail: `这一局${runs[runs.length - 1].stopReason}，${runs[runs.length - 1].llmCalls} 次 AI 调用、${runs[runs.length - 1].steps} 步。看最后几帧脚本在做什么。`,
       };
+      // 一局失败算一次，尾帧只是附图（不然一局记成好几次，排序时永远在最前）
       add(hole);
-      for (const n of tail) add(hole, await refOf(n));
+      addFrames(
+        hole,
+        await Promise.all(tail.map((n) => refOf(n))),
+      );
     }
   }
 
@@ -480,7 +492,16 @@ export async function detectHoles(app: string, goal: string, runDirs: string[]):
     });
   }
 
-  const merged = await mergeByRule(await mergeByScreen([...groups.values()].map((g) => ({ ...g.hole, frames: g.frames }))));
+  const found = [...groups.values()].map((g): Hole => ({ ...g.hole, frames: g.frames }));
+  for (const h of found) {
+    if (!h.frames.length) continue;
+    try {
+      h.hash = await dhash(await readFile(h.frames[0].png));
+    } catch {
+      // 截图读不了：没有指纹，不合并、跨轮只按 key 认
+    }
+  }
+  const merged = mergeByRule(mergeByScreen(found));
   const holes = merged.sort((a, b) => holeScore(b) - holeScore(a) || b.count - a.count || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
   return { runs, holes };
 }
