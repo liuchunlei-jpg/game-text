@@ -12,6 +12,8 @@
  * 一行是 yaml 里的一步：规则是这一步的成功条件拆开的每一条，全满足算通过；做到了但没满足算失败；没做到算未检测到。
  * 两个阶段分成两个目标跑的游戏（tracking: 1 和 tracking: 2 各一局）：给阶段 2 的局出报告时，
  * 自动找同一款游戏最近一次阶段 1 的局合成一份；也可以用 --stage1 指定。
+ * 步骤表下面还有一张「上报细则」表：一行是一种事件，按 games/tracking-rules.json 逐条查字段（少字段、类型不对）、
+ * 时间和顺序、重复、缺失、字段一致（detail.ts）；细则只写进报告，不影响这一局算不算成功。没有规则文件就没有这张表。
  * 打点校验的局结束时由 main.ts 自动生成；这个命令用来重新生成。不连任何外部服务。
  */
 import { existsSync } from "node:fs";
@@ -21,6 +23,7 @@ import { parseArgs } from "node:util";
 import { RUNS_DIR } from "../paths.js";
 import { toReport } from "../signals.js";
 import { capturePaths, describeSuccess, explain } from "../success.js";
+import { loadTrackingRules, validateRecord, type DetailResult } from "./detail.js";
 import { TRACKING_FILE, type RecordedEvent, type RecordedStep, type TrackingRecord } from "./recorder.js";
 
 const OUT_DIR = "tracking-report";
@@ -133,10 +136,69 @@ function tableHtml(title: string, desc: string, cls: string, items: ReportItem[]
   );
 }
 
+/** 一个阶段的「上报细则」：一行是规则文件里的一种事件，把这个阶段里这种事件的每一条的结果合在一起 */
+function eventItems(n: 1 | 2, sources: Source[], details: DetailResult[], shotOf: Map<RecordedEvent, string>): ReportItem[] {
+  const d0 = details[0];
+  if (!d0) return [];
+  const tally = (list: string[]) => {
+    const count = new Map<string, number>();
+    for (const m of list) count.set(m, (count.get(m) ?? 0) + 1);
+    return [...count].map(([m, k]) => (k > 1 ? `${m}（${k} 条）` : m));
+  };
+  return d0.targets.map((type): ReportItem => {
+    if (d0.serverOnly.includes(type)) return { name: type, errorMessages: [], successMessages: [], skipped: "服务端发的事件，浏览器里看不到" };
+    const errors: string[] = [];
+    const passed: string[] = [];
+    let shot: string | undefined;
+    let badShot: string | undefined;
+    let seen = 0;
+    sources.forEach((src, k) => {
+      for (const e of src.record.events) {
+        if (e.body.type !== type || src.record.steps[e.step]?.stage !== n) continue;
+        const c = details[k]?.checks.get(e);
+        if (!c) continue;
+        seen++;
+        errors.push(...c.errors);
+        passed.push(...c.passed);
+        shot = shotOf.get(e) ?? shot;
+        if (c.errors.length) badShot ??= shotOf.get(e);
+      }
+      errors.push(...(details[k]?.missing ?? []).filter((m) => m.stage === n && m.type === type).map((m) => m.message));
+    });
+    return {
+      name: seen > 1 ? `${type}（${seen} 条）` : type,
+      errorMessages: tally(errors),
+      successMessages: seen && !errors.length && !passed.length ? ["录到了，规则文件里没有针对它的检查"] : tally(passed),
+      screenshot: badShot ?? shot,
+      pending: "这个阶段没有录到这个事件",
+    };
+  });
+}
+
+function eventTableHtml(items: ReportItem[]): string {
+  if (!items.length) return "";
+  const rows = items
+    .map((item) => {
+      const st = status(item);
+      const rules =
+        item.errorMessages.length || item.successMessages.length
+          ? `<ul>${item.errorMessages.map((m) => `<li class="bad">${esc(m)}</li>`).join("")}${item.successMessages.map((m) => `<li class="ok">${esc(m)}</li>`).join("")}</ul>`
+          : `<span class="dim">${esc(item.skipped ? `不校验：${item.skipped}` : item.pending)}</span>`;
+      const shot = item.screenshot ? `<img class="shot" loading="lazy" src="${esc(item.screenshot)}" alt="截图">` : "无截图";
+      return `<tr><td class="name">${esc(item.name)}</td><td>${rules}</td><td><b class="${st.cls}">${st.text}</b></td><td>${shot}</td></tr>`;
+    })
+    .join("");
+  return (
+    `<div class="panel" style="margin-top:16px"><div class="ptitle"><i></i>上报细则</div>` +
+    `<div class="pnote">按规则文件（games/tracking-rules.json）逐条检查这个阶段录到的上报：字段、时间和顺序、重复、缺失、字段一致。同一种事件有几条时结果合在一行；哪一条出的错看「事件时间轴」。</div>` +
+    `<table><thead><tr><th style="width:240px">事件名称</th><th>规则</th><th style="width:150px">通过</th><th style="width:160px">截图</th></tr></thead><tbody>${rows}</tbody></table></div>`
+  );
+}
+
 /** 时间轴：每一局按时间列出录到的每条上报，中间插入「第 N 步」「刷新」的分隔 */
-function timelineHtml(sources: Source[], shotOf: Map<RecordedEvent, string>): string {
+function timelineHtml(sources: Source[], shotOf: Map<RecordedEvent, string>, details: DetailResult[]): string {
   const out: string[] = [];
-  for (const { dir, record } of sources) {
+  for (const [k, { dir, record }] of sources.entries()) {
     out.push(`<div class="mark stage">${esc(record.goalId)} <span class="dim">${esc(dir)}</span></div>`);
     type Row = { at: number; html: string };
     const rows: Row[] = [];
@@ -147,15 +209,22 @@ function timelineHtml(sources: Source[], shotOf: Map<RecordedEvent, string>): st
     for (const e of record.events) {
       const level = (e.body.payload as any)?.role?.level;
       const shot = shotOf.get(e);
+      const check = details[k]?.checks.get(e);
+      const checked = check
+        ? `<ul>${check.errors.map((m) => `<li class="bad">${esc(m)}</li>`).join("")}</ul>` +
+          (check.passed.length ? `<details><summary>通过的规则 ${check.passed.length} 条</summary><ul>${check.passed.map((m) => `<li class="ok">${esc(m)}</li>`).join("")}</ul></details>` : "")
+        : "";
       rows.push({
         at: e.timestamp,
         html:
-          `<div class="ev"><i class="dot"></i><div class="evmain"><div><span class="time">${esc(clock(e.timestamp))}</span> <b>${esc(e.body.type)}</b>` +
-          `${level !== undefined ? ` <span class="tag">等级 ${esc(level)}</span>` : ""}</div>` +
+          `<div class="ev"><i class="dot${check ? (check.errors.length ? " bad" : " ok") : ""}"></i><div class="evmain"><div><span class="time">${esc(clock(e.timestamp))}</span> <b>${esc(e.body.type)}</b>` +
+          `${level !== undefined ? ` <span class="tag">等级 ${esc(level)}</span>` : ""}</div>${checked}` +
           `<details><summary>payload</summary><pre>${esc(JSON.stringify(e.body.payload, null, 2))}</pre></details></div>` +
           `${shot ? `<img class="shot" loading="lazy" src="${esc(shot)}" alt="截图">` : ""}</div>`,
       });
     }
+    for (const m of details[k]?.missing ?? [])
+      rows.push({ at: m.timestamp, html: `<div class="ev"><i class="dot bad"></i><div class="evmain"><b class="bad">缺 ${esc(m.type)}</b> <span class="bad">${esc(m.message)}</span></div></div>` });
     // 稳定排序：同一时刻步骤、刷新的分隔排在上报前面（它们先放进去的）
     out.push(...rows.sort((a, b) => a.at - b.at).map((r) => r.html));
   }
@@ -168,6 +237,9 @@ function renderHtml(o: {
   generateTime: string;
   stage1: ReportItem[];
   stage2: ReportItem[];
+  events1: ReportItem[];
+  events2: ReportItem[];
+  details: DetailResult[];
   sources: Source[];
   shotOf: Map<RecordedEvent, string>;
   notes: Record<1 | 2, string>;
@@ -220,7 +292,7 @@ b.ok{color:#16a34a}b.bad{color:#dc2626}.skip{color:#6b7280}div.skip{font-weight:
 .empty{text-align:center;color:#9ca3af;font-style:italic;padding:40px 0;background:#fff;border-radius:8px}
 .mark{margin:14px 0 6px;font-weight:600;color:#111928}.mark.sub{font-weight:500;color:#4b5563;margin-top:8px}.mark.stage{font-size:16px;color:#000;margin-top:20px}.mark.stage .dim{font-size:12px;font-weight:400}
 .ev{display:flex;gap:12px;background:#fff;border-radius:6px;padding:10px 12px;margin-bottom:6px;align-items:flex-start}
-.ev .dot{flex:0 0 10px;height:10px;border-radius:50%;margin-top:6px;background:#d1d5db}
+.ev .dot{flex:0 0 10px;height:10px;border-radius:50%;margin-top:6px;background:#d1d5db}.ev .dot.ok{background:#22c55e}.ev .dot.bad{background:#ef4444}
 .evmain{flex:1;min-width:0}
 .time{font-family:Menlo,monospace;color:#3b82f6}
 .tag{font-size:12px;border:1px solid #d1d5db;border-radius:3px;padding:0 4px;color:#6b7280}.tag.bad{border-color:#fca5a5;color:#dc2626}
@@ -241,9 +313,9 @@ pre{margin:4px 0;white-space:pre-wrap;word-break:break-all;font:11px/1.5 Menlo,m
 <button data-tab="stage2">异常检测校验<small>${esc(count(o.stage2))}</small></button>
 <button data-tab="timeline">事件时间轴</button>
 </div>
-<div class="tab on" id="stage1">${tableHtml("一般校验", "基础事件校验，检查游戏中基本的打点事件是否正确触发和传递。", "green", o.stage1, o.notes[1])}</div>
-<div class="tab" id="stage2">${tableHtml("异常检测校验", "高级异常检测校验，检查游戏中可能出现的异常情况和边界条件。", "orange", o.stage2, o.notes[2])}</div>
-<div class="tab" id="timeline">${timelineHtml(o.sources, o.shotOf)}</div>
+<div class="tab on" id="stage1">${tableHtml("一般校验", "基础事件校验，检查游戏中基本的打点事件是否正确触发和传递。", "green", o.stage1, o.notes[1])}${eventTableHtml(o.events1)}</div>
+<div class="tab" id="stage2">${tableHtml("异常检测校验", "高级异常检测校验，检查游戏中可能出现的异常情况和边界条件。", "orange", o.stage2, o.notes[2])}${eventTableHtml(o.events2)}</div>
+<div class="tab" id="timeline">${timelineHtml(o.sources, o.shotOf, o.details)}</div>
 </div>
 <div id="viewer"><img alt=""></div>
 <script>
@@ -323,18 +395,33 @@ export async function writeTrackingReport(runDir: string, stage1Dir?: string): P
   const stage1 = await items(1);
   const stage2 = await items(2);
 
+  // 上报细则：有规则文件才查
+  const rule = await loadTrackingRules();
+  const details = rule ? sources.map((s) => validateRecord(s.record, rule)) : [];
+  const events1 = stage1.length ? eventItems(1, sources, details, shotOf) : [];
+  const events2 = stage2.length ? eventItems(2, sources, details, shotOf) : [];
+
   const generateTime = new Date().toLocaleString("zh-CN");
   const plain = ({ pending: _, ...item }: ReportItem) => item;
   const firstStage2 = sources.flatMap((s) => s.record.steps).find((s) => s.stage === 2 && s.startedAt !== null);
   const data = {
     reportData: stage1.map(plain),
     reportDataStage2: stage2.map(plain),
+    eventReportData: events1.map(plain),
+    eventReportDataStage2: events2.map(plain),
     url: record.url,
     generateTime,
     reportId: crypto.randomUUID(),
     extraReportData: {
       trackingEventsData: sources.flatMap((s) =>
-        s.record.events.map((e) => ({ event: e.body, timestamp: e.timestamp, screenshot: shotOf.get(e) ?? null, goalStep: s.record.steps[e.step]?.id })),
+        s.record.events.map((e) => ({
+          event: e.body,
+          timestamp: e.timestamp,
+          screenshot: shotOf.get(e) ?? null,
+          goalStep: s.record.steps[e.step]?.id,
+          errorMessages: details[sources.indexOf(s)]?.checks.get(e)?.errors ?? [],
+          successMessages: details[sources.indexOf(s)]?.checks.get(e)?.passed ?? [],
+        })),
       ),
       refreshEventsData: sources.flatMap((s) => s.record.refreshes.map((r) => ({ timestamp: r.timestamp }))),
       enterSecondStageTime: firstStage2?.startedAt ?? null,
@@ -342,7 +429,7 @@ export async function writeTrackingReport(runDir: string, stage1Dir?: string): P
   };
   await writeFile(join(out, "data.json"), JSON.stringify(data, null, 2));
   const html = join(out, "index.html");
-  await writeFile(html, renderHtml({ url: record.url, generateTime, stage1, stage2, sources, shotOf, notes }));
+  await writeFile(html, renderHtml({ url: record.url, generateTime, stage1, stage2, events1, events2, details, sources, shotOf, notes }));
   return html;
 }
 

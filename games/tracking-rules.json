@@ -1,0 +1,1110 @@
+{
+  "anomaly_checklist": [
+    {
+      "action": "exist",
+      "appended_rules": [
+        "validation_schemas",
+        "validation_anomaly"
+      ],
+      "condition": [
+        "g_register"
+      ],
+      "name": "註册"
+    },
+    {
+      "action": "exist",
+      "appended_rules": [
+        "validation_schemas",
+        "validation_anomaly"
+      ],
+      "condition": [
+        "g_register",
+        "g_login"
+      ],
+      "name": "刷新"
+    },
+    {
+      "action": "exist",
+      "appended_rules": [
+        "validation_schemas",
+        "validation_anomaly"
+      ],
+      "condition": [
+        "g_createrole"
+      ],
+      "name": "创角"
+    }
+  ],
+  "checklist": [
+    {
+      "action": "exist",
+      "appended_rules": [
+        "validation_logic",
+        "validation_schemas",
+        "validation_properties",
+        "validation_duplicated"
+      ],
+      "condition": [
+        "g_createrole"
+      ],
+      "name": "创角"
+    },
+    {
+      "action": "exist",
+      "appended_rules": [
+        "validation_logic",
+        "validation_schemas",
+        "validation_properties",
+        "validation_duplicated"
+      ],
+      "condition": [
+        "g_milestone"
+      ],
+      "name": "完成第一个任务"
+    },
+    {
+      "action": "exist",
+      "appended_rules": [
+        "validation_logic",
+        "validation_schemas",
+        "validation_properties",
+        "validation_duplicated"
+      ],
+      "condition": [
+        "g_levelup"
+      ],
+      "name": "升级"
+    },
+    {
+      "action": "exist",
+      "appended_rules": [
+        "validation_logic",
+        "validation_schemas",
+        "validation_properties",
+        "validation_duplicated"
+      ],
+      "condition": [
+        "p_paysucceed"
+      ],
+      "name": "支付"
+    },
+    {
+      "action": "exist",
+      "appended_rules": [
+        "validation_logic",
+        "validation_schemas",
+        "validation_properties",
+        "validation_duplicated"
+      ],
+      "condition": [
+        "g_register",
+        "g_login"
+      ],
+      "name": "刷新"
+    },
+    {
+      "action": "changed",
+      "appended_rules": [
+        "validation_schemas",
+        "validation_duplicated"
+      ],
+      "condition": "payload.game_server_id",
+      "name": "切换服"
+    }
+  ],
+  "game_targets": [
+    "g_init",
+    "g_register",
+    "g_createrole",
+    "g_login",
+    "g_payrequest",
+    "g_payend",
+    "g_milestone",
+    "g_click",
+    "g_levelup",
+    "g_cryptopay"
+  ],
+  "platform_targets": [
+    "p_paystart",
+    "p_paysucceed"
+  ],
+  "validation_anomaly": {
+    "first_login": {
+      "timing_constraints": [
+        {
+          "forward_error": "請確保在獲取平台 ID 時立即觸發 g_register 事件",
+          "from": "g_init",
+          "max_interval": "30s",
+          "min_interval": "100ms",
+          "reverse_error": "g_register 事件缺失",
+          "to": "g_register",
+          "type": "all"
+        }
+      ],
+      "unexpected_targets": [
+        "g_createrole"
+      ]
+    },
+    "non_first_login": {
+      "timing_constraints": [
+        {
+          "forward_error": "請確保在獲取平台 ID 時立即觸發 g_login 事件",
+          "from": "g_init",
+          "max_interval": "30s",
+          "min_interval": "100ms",
+          "reverse_error": "g_login 事件缺失",
+          "to": "g_login",
+          "type": "all"
+        },
+        {
+          "forward_error": "請確保g_createrole是在玩家點擊或是事件播放完後上報",
+          "from": "g_login",
+          "max_interval": "1m",
+          "min_interval": "100ms",
+          "reverse_error": "刷新後g_createrole 事件缺失",
+          "to": "g_createrole",
+          "type": "all"
+        }
+      ],
+      "unexpected_targets": [
+        "g_register"
+      ]
+    }
+  },
+  "validation_duplicated": {
+    "no_duplicated_targets": {
+      "global": [
+        "g_register",
+        "g_createrole"
+      ],
+      "session": [
+        "g_login"
+      ]
+    }
+  },
+  "validation_logic": {
+    "common": {
+      "timing_constraints": [
+        {
+          "forward_error": "g_init需要遊戲最一開始上報",
+          "from": "p_game_loaded",
+          "max_interval": "20s",
+          "strict": true,
+          "to": "g_init",
+          "type": "forward"
+        },
+        {
+          "from": "g_payrequest",
+          "max_interval": "1m",
+          "reverse_error": "g_payrequest 事件缺失",
+          "to": "p_paysucceed",
+          "type": "reverse"
+        },
+        {
+          "forward_error": "g_payend 事件缺失",
+          "from": "p_paysucceed",
+          "max_interval": "30s",
+          "reverse_error": "p_paysucceed 事件缺失",
+          "to": "g_payend",
+          "type": "all"
+        }
+      ]
+    },
+    "first_login": {
+      "timing_constraints": [
+        {
+          "forward_error": "請確保在獲取平台 ID 時立即觸發 g_register 事件",
+          "from": "g_init",
+          "max_interval": "30s",
+          "min_interval": "100ms",
+          "reverse_error": "g_register 事件缺失",
+          "to": "g_register",
+          "type": "all"
+        },
+        {
+          "forward_error": "請確保g_createrole是在玩家點擊或是事件播放完後上報",
+          "from": "g_register",
+          "max_interval": "1m",
+          "min_interval": "100ms",
+          "reverse_error": "g_createrole 事件缺失",
+          "strict": true,
+          "to": "g_createrole",
+          "type": "all"
+        }
+      ],
+      "unexpected_targets": [
+        "g_login"
+      ]
+    },
+    "non_first_login": {
+      "timing_constraints": [
+        {
+          "forward_error": "請確保在獲取平台 ID 時立即觸發 g_login 事件",
+          "from": "g_init",
+          "max_interval": "30s",
+          "min_interval": "100ms",
+          "reverse_error": "g_login 事件缺失",
+          "to": "g_login",
+          "type": "all"
+        }
+      ],
+      "unexpected_targets": [
+        "g_register",
+        "g_createrole"
+      ]
+    }
+  },
+  "validation_properties": {
+    "consistency_columns": {
+      "game_server_id": [
+        "custom.raw_custom.game_server_id",
+        "game_server_id"
+      ],
+      "role_id": [
+        "custom.raw_custom.role_id",
+        "role.id"
+      ]
+    },
+    "targets": [
+      "g_register",
+      "g_createrole",
+      "g_login",
+      "g_levelup",
+      "g_payend",
+      "g_payrequest",
+      "p_paysucceed"
+    ]
+  },
+  "validation_schemas": {
+    "gActionResisterWithoutItemSchema": {
+      "syntax": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "patternProperties": {
+          "^item$": {
+            "type": "object"
+          }
+        },
+        "properties": {
+          "custom": {
+            "type": "object"
+          },
+          "game_server_id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "game_user_id": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string"
+          },
+          "role": {
+            "additionalProperties": true,
+            "properties": {
+              "custom": {
+                "patternProperties": {
+                  "^.*$": {
+                    "anyOf": [
+                      {
+                        "type": [
+                          "string",
+                          "number"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "reg_server_id"
+                ],
+                "type": "object"
+              },
+              "exp": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "id": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "level": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "power": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "vip_exp": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "vip_level": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "virtual_balance": {
+                "patternProperties": {
+                  "^.*$": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "level",
+              "exp",
+              "vip_level",
+              "vip_exp",
+              "virtual_balance",
+              "custom"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "game_server_id",
+          "game_user_id",
+          "custom"
+        ],
+        "type": "object"
+      },
+      "targets": [
+        "g_register"
+      ]
+    },
+    "gActionSchema": {
+      "syntax": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "custom": {
+            "type": "object"
+          },
+          "game_server_id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "game_user_id": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string"
+          },
+          "item": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "properties": {
+              "custom": {
+                "patternProperties": {
+                  "^.*$": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "name",
+              "count",
+              "price",
+              "balance",
+              "desc",
+              "content",
+              "referer",
+              "payment_type",
+              "custom"
+            ],
+            "type": "object"
+          },
+          "role": {
+            "additionalProperties": true,
+            "properties": {
+              "custom": {
+                "patternProperties": {
+                  "^.*$": {
+                    "anyOf": [
+                      {
+                        "type": [
+                          "string",
+                          "number"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "reg_server_id"
+                ],
+                "type": "object"
+              },
+              "exp": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "id": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "level": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "power": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "vip_exp": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "vip_level": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "virtual_balance": {
+                "patternProperties": {
+                  "^.*$": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "level",
+              "exp",
+              "vip_level",
+              "vip_exp",
+              "virtual_balance",
+              "custom"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "game_server_id",
+          "game_user_id",
+          "role",
+          "custom",
+          "item"
+        ],
+        "type": "object"
+      },
+      "targets": [
+        "g_milestone",
+        "g_register",
+        "g_createrole",
+        "g_login"
+      ]
+    },
+    "gActionWithoutItemSchema": {
+      "syntax": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "patternProperties": {
+          "^item$": {
+            "type": "object"
+          }
+        },
+        "properties": {
+          "custom": {
+            "type": "object"
+          },
+          "game_server_id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "game_user_id": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string"
+          },
+          "role": {
+            "additionalProperties": true,
+            "properties": {
+              "custom": {
+                "patternProperties": {
+                  "^.*$": {
+                    "anyOf": [
+                      {
+                        "type": [
+                          "string",
+                          "number"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "reg_server_id"
+                ],
+                "type": "object"
+              },
+              "exp": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "id": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "level": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "power": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "vip_exp": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "vip_level": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "virtual_balance": {
+                "patternProperties": {
+                  "^.*$": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "level",
+              "exp",
+              "vip_level",
+              "vip_exp",
+              "virtual_balance",
+              "custom"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "game_server_id",
+          "game_user_id",
+          "role",
+          "custom"
+        ],
+        "type": "object"
+      },
+      "targets": [
+        "g_createrole",
+        "g_login"
+      ]
+    },
+    "gClickSchema": {
+      "syntax": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "patternProperties": {
+          "^item$": {
+            "type": "object"
+          }
+        },
+        "properties": {
+          "custom": {
+            "properties": {
+              "click": {
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "game_server_id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "game_user_id": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string"
+          },
+          "role": {
+            "additionalProperties": true,
+            "properties": {
+              "custom": {
+                "patternProperties": {
+                  "^.*$": {
+                    "anyOf": [
+                      {
+                        "type": [
+                          "string",
+                          "number"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "reg_server_id"
+                ],
+                "type": "object"
+              },
+              "exp": {
+                "type": "string"
+              },
+              "id": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "level": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "power": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "vip_exp": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "vip_level": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "virtual_balance": {
+                "patternProperties": {
+                  "^.*$": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "level",
+              "exp",
+              "vip_level",
+              "vip_exp",
+              "virtual_balance",
+              "custom"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "game_server_id",
+          "game_user_id",
+          "role",
+          "custom"
+        ],
+        "type": "object"
+      },
+      "targets": [
+        "g_click"
+      ]
+    },
+    "levelupSchema": {
+      "syntax": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "custom": {
+            "patternProperties": {
+              "^.*$": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "game_server_id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "game_user_id": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string"
+          },
+          "role": {
+            "additionalProperties": true,
+            "properties": {
+              "custom": {
+                "patternProperties": {
+                  "^.*$": {
+                    "anyOf": [
+                      {
+                        "type": [
+                          "string",
+                          "number"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "reg_server_id"
+                ],
+                "type": "object"
+              },
+              "exp": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "id": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "level": {
+                "minLength": 1,
+                "pattern": "^([2-9]|[1-9][0-9]+)$",
+                "type": "string"
+              },
+              "power": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "vip_exp": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "vip_level": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "virtual_balance": {
+                "patternProperties": {
+                  "^.*$": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "level",
+              "exp",
+              "vip_level",
+              "vip_exp",
+              "virtual_balance",
+              "custom"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "game_server_id",
+          "game_user_id",
+          "role",
+          "custom"
+        ],
+        "type": "object"
+      },
+      "targets": [
+        "g_levelup"
+      ]
+    },
+    "milestoneSchema": {
+      "syntax": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "patternProperties": {
+          "^item$": {
+            "type": "object"
+          }
+        },
+        "properties": {
+          "custom": {
+            "properties": {
+              "milestone": {
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "game_server_id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "game_user_id": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string"
+          },
+          "role": {
+            "additionalProperties": true,
+            "properties": {
+              "custom": {
+                "patternProperties": {
+                  "^.*$": {
+                    "anyOf": [
+                      {
+                        "type": [
+                          "string",
+                          "number"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "reg_server_id"
+                ],
+                "type": "object"
+              },
+              "exp": {
+                "type": "string"
+              },
+              "id": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "level": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "power": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "vip_exp": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "vip_level": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "virtual_balance": {
+                "patternProperties": {
+                  "^.*$": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "level",
+              "exp",
+              "vip_level",
+              "vip_exp",
+              "virtual_balance",
+              "custom"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "game_server_id",
+          "game_user_id",
+          "role",
+          "custom"
+        ],
+        "type": "object"
+      },
+      "targets": [
+        "g_milestone"
+      ]
+    },
+    "pActionSchema": {
+      "syntax": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "custom": {
+            "additionalProperties": true,
+            "properties": {
+              "amt": {
+                "type": "number"
+              },
+              "currency": {
+                "type": "string"
+              },
+              "is_app_first": {
+                "type": "boolean"
+              },
+              "is_plt_first": {
+                "type": "boolean"
+              },
+              "order_no": {
+                "type": "string"
+              },
+              "qty": {
+                "type": "number"
+              },
+              "raw_custom": {
+                "additionalProperties": true,
+                "properties": {
+                  "ctwid": {
+                    "type": "string"
+                  },
+                  "game_server_id": {
+                    "type": "string"
+                  },
+                  "item_type": {
+                    "type": "string"
+                  },
+                  "notify_url": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "role_id": {
+                    "type": "string"
+                  },
+                  "role_level": {
+                    "type": "string"
+                  },
+                  "role_vip_level": {
+                    "type": "string"
+                  },
+                  "virtual_currency_amount": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ctwid",
+                  "game_server_id",
+                  "item_type",
+                  "role_id",
+                  "role_level",
+                  "role_vip_level",
+                  "reason",
+                  "virtual_currency_amount",
+                  "notify_url"
+                ],
+                "type": "object"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "is_app_first",
+              "is_plt_first",
+              "order_no",
+              "amt",
+              "currency",
+              "qty",
+              "reason",
+              "raw_custom"
+            ],
+            "type": "object"
+          },
+          "game_server_id": {
+            "type": "string"
+          },
+          "item": {
+            "additionalProperties": true,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "payment_method": {
+            "type": "string"
+          },
+          "role": {
+            "additionalProperties": true,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "level": {
+                "type": "number"
+              },
+              "vip_level": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "level",
+              "vip_level"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "payment_method",
+          "game_server_id",
+          "role",
+          "item",
+          "custom"
+        ],
+        "type": "object"
+      },
+      "targets": [
+        "p_paysucceed"
+      ]
+    }
+  }
+}

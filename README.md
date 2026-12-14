@@ -202,6 +202,7 @@ npm run g -- run foo levelup --max-minutes 10   # 覆盖时间上限；还有 --
 - 只旁听平台上报，不连任何外部服务
 - 阶段 1 的目标里 `start: new-account` 那一步起算阶段 2
 - 两个阶段分成两个目标跑的游戏（比如 hotd 的 `tracking`、`tracking-anomaly`）：阶段 2 的局出报告时自动找这款游戏最近一次阶段 1 的局合成一份
+- **上报细则**：前两页的步骤表下面各有一张表，一行是一种事件（`g_init`、`g_register`……），按规则文件 `games/tracking-rules.json` 逐条查：字段（少字段、类型不对）、时间和顺序、重复、缺失、不该出现、几条上报之间字段一致；时间轴里每条上报也标出它自己的结果。规则文件所有游戏共用，是从 hh 导出一次存下来的，运行时只读这个文件、不连 hh；删掉它就没有这张表。细则只写进报告，不影响这一局算不算成功。`p_paysucceed` 是服务端发的，浏览器里看不到，不校验
 - 重新生成：`npm run g -- tracking-report <局目录> [--stage1 <阶段 1 的局目录>]`
 
 ### npm run g -- play：跑局
@@ -310,7 +311,7 @@ src/
   guard.ts             硬规则守卫：坐标越界
   signals.ts           旁听平台上报（等级、金币、钻石、成功条件要看的字段）
   success.ts           成功条件判定
-  tracking/            打点校验报告：recorder.ts 录上报和截图，report.ts 按 yaml 的成功条件出报告
+  tracking/            打点校验报告：recorder.ts 录上报和截图，report.ts 按 yaml 的成功条件出报告，detail.ts + validate.ts 按 games/tracking-rules.json 查上报细则
   stuck.ts             卡住检测和逐级自救
   hash.ts              画面指纹（dHash）
   guide.ts             引导标识：在截图上找图标（OpenCV 模板匹配，只比图标本身的像素）

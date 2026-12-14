@@ -13,6 +13,8 @@
     "@anthropic-ai/sdk": "^1.20.0",
     "@techstark/opencv-js": "^5.0.0-release.1",
     "acorn": "^8.19.2",
+    "ajv": "^8.20.0",
+    "ajv-i18n": "^4.2.0",
     "playwright": "^1.65.2",
     "sharp": "^0.35.6",
     "yaml": "^2.9.1",
