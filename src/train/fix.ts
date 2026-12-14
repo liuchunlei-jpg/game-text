@@ -26,6 +26,7 @@ import { findCandidates, formatCandidates, type CandidateSet } from "../script/c
 import { formatHole, type Hole } from "./holes.js";
 import { disputeCase, expectText, readCases, type Case } from "./cases.js";
 import { CAUSE_STEPS, CAUSE_TEXT, CAUSE_TOOLS, CAUSES, fixPrompt, PLAYBOOK, type Cause } from "./prompts.js";
+import { formatHints, HINT_MAX_CHARS, writeHint } from "./hint-write.js";
 
 export interface TrainCtx {
   app: string;
@@ -630,31 +631,18 @@ const scanTool = (ctx: TrainCtx) =>
 const addHint = (ctx: TrainCtx) =>
   tool({
     name: "add_hint",
-    description: `把这次发现的游戏规律写进 games/${ctx.app}.hints.md 的「## ${ctx.goal}」小节，一条一行。只写这款游戏特有的、确定的东西`,
-    input: z.object({ text: z.string().min(4).describe("一条提示，一句话") }),
-    run: async ({ text }) => appendHint(ctx.app, ctx.goal, text),
+    description:
+      `把这次发现的游戏规律写进 games/${ctx.app}.hints.md，给以后 AI 兜底用：什么画面、该做什么、要注意什么，一条一句话、一件事。` +
+      `所有目标都会遇到的（弹窗、加载、通用画面、教程）scope 填 game，只跟「${ctx.goal}」有关的填 goal。` +
+      `不写坐标、帧号、画面变化百分比、模板/阈值（这些已经在脚本和模板里了），用画面上的字和相对位置说。` +
+      `先看系统提示里「这款游戏的提示」：已经说过的别再写；要补充、更正哪条，用 replace 把它改写成一条`,
+    input: z.object({
+      scope: z.enum(["game", "goal"]).describe(`game：写进「## 通用」；goal：写进「## ${ctx.goal}」`),
+      text: z.string().min(4).max(HINT_MAX_CHARS * 2).describe(`一条提示，一句话，最多 ${HINT_MAX_CHARS} 字`),
+      replace: z.string().optional().describe("要改写的已有提示，原文照抄（不带开头的 - ）；新加就不填"),
+    }),
+    run: async ({ scope, text, replace }) => (await writeHint({ app: ctx.app, goal: ctx.goal, scope, text, replace })).message,
   });
-
-/** 在 hints.md 的「## <goal>」小节末尾加一条「- 」提示；没有这个小节就新建 */
-export async function appendHint(app: string, goal: string, text: string): Promise<string> {
-  const file = gameHintsPath(app);
-  const line = `- ${text.replace(/\s*\n\s*/g, " ").trim()}`;
-  let src = await readFile(file, "utf8").catch(() => `# ${app} 的提示\n`);
-  const head = new RegExp(`^##\\s+${goal}\\s*$`, "m").exec(src);
-  if (head) {
-    const bodyStart = src.indexOf("\n", head.index) + 1;
-    const rest = src.slice(bodyStart);
-    const next = /^##\s+/m.exec(rest);
-    const at = next ? bodyStart + next.index : src.length;
-    const before = src.slice(0, at).replace(/\s+$/, "");
-    const after = src.slice(at).replace(/^\s+/, "");
-    src = `${before}\n${line}\n${after ? `\n${after}` : ""}`;
-  } else {
-    src = `${src.replace(/\s+$/, "")}\n\n## ${goal}\n\n${line}\n`;
-  }
-  await writeFile(file, src);
-  return `已写进 games/${app}.hints.md 的「## ${goal}」：${line}`;
-}
 
 const checkCasesTool = (ctx: TrainCtx, cs: CaseState) =>
   tool({
@@ -1077,7 +1065,8 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
 
     const result = await runAgent({
       llm: o.llm,
-      system: await fixPrompt(o.config),
+      // 提示按现在的文件给（前面的洞可能刚加过），带小节，add_hint 查重、改写都对着它
+      system: await fixPrompt({ ...o.config, baseHints: formatHints(hintsBefore) }),
       prompt,
       tools: gatedTools(fixTools(ctx, new Set(templates), cs, log, base.script !== null, cand), log, async () => (cand.set ??= await holeCandidates(ctx, hole))).tools,
       maxTurns: o.maxTurns,
