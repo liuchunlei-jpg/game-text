@@ -10,11 +10,11 @@ import sharp from "sharp";
 import { z } from "zod";
 import { image, text, tool, type AgentTool } from "../llm/loop.js";
 import { autoScriptDir, goalScriptDir, ROOT_DIR } from "../paths.js";
-import { dry, formatDry, formatFrame, formatScanExpect, PlanSchema, readPlan, scanExpect, type Plan } from "../script/check.js";
-import { cropTemplate, findText, listTemplates, removeTemplate, setTemplate, TEMPLATE_NAME } from "../script/edit.js";
+import { dry, formatDry, formatFrame, formatScanExpect, planCoverage, PlanSchema, readPlan, scanExpect, type Plan } from "../script/check.js";
+import { cropTemplate, findText, formatSurvey, frameRanges, listTemplates, pickThreshold, removeTemplate, setTemplate, surveyTemplate, TEMPLATE_NAME } from "../script/edit.js";
 import { scriptPath } from "../script/load.js";
 import { templatesDir } from "../script/templates.js";
-import { grid } from "./prepare.js";
+import { grid, zoom } from "./prepare.js";
 
 export interface AuthorCtx {
   app: string;
@@ -42,21 +42,31 @@ const view = (c: AuthorCtx) =>
     name: "view",
     description:
       `看图，一次最多 ${MAX_IMAGES} 张：演示的原图（frames）、缩略图拼图（sheets，每张 12 帧）、已经截好的模板（templates）。` +
-      "grid: true 时原图上加坐标网格（每 100 像素一条线，标着数），读坐标用。坐标都是截图像素。",
+      "grid: true 时原图上加坐标网格（每 100 像素一条线，标着数），读坐标用。坐标都是截图像素。" +
+      "box: [x, y, 宽, 高] 只看 frames 里每一帧的这一块并放大（加 grid 是标着原截图坐标的细网格）：截模板前用它把框的边读准，" +
+      "比较几帧上同一块有没有变也用它。只是看，别为了看图去截模板。",
     input: z.object({
       frames: z.array(FrameNo).optional(),
+      frame: FrameNo.optional().describe("只看一帧时也可以写这个"),
+      box: Box.optional().describe("只看这一块并放大（截图像素）"),
       sheets: z.array(z.number().int().positive()).optional().describe("拼图编号（sheet-01 是 1）"),
       templates: z.array(z.string()).optional().describe("模板名"),
       grid: z.boolean().optional().describe("原图上加坐标网格"),
     }),
-    run: async ({ frames = [], sheets = [], templates = [], grid: withGrid }) => {
+    run: async ({ frames: many = [], frame, box, sheets = [], templates = [], grid: withGrid }) => {
+      const frames = frame ? [...many, frame] : many;
       if (frames.length + sheets.length + templates.length > MAX_IMAGES) throw new Error(`一次最多看 ${MAX_IMAGES} 张`);
-      if (!frames.length && !sheets.length && !templates.length) throw new Error("frames、sheets、templates 至少给一个");
+      if (!frames.length && !sheets.length && !templates.length) throw new Error('frames、sheets、templates 至少给一个，比如 {"frames":[12],"box":[x,y,宽,高],"grid":true}');
       const out: Awaited<ReturnType<AgentTool["run"]>> = [];
       for (const s of sheets) {
         out.push(text(`拼图 ${s}`), image(await jpeg(join(c.demoDir, "author", `sheet-${String(s).padStart(2, "0")}.png`)), "image/jpeg"));
       }
       for (const f of frames) {
+        if (box) {
+          const zm = await zoom(frameFile(c, f), box, withGrid);
+          out.push(text(`帧 ${f} 的 [${zm.box.join(", ")}]，放大 ${zm.scale.toFixed(1)} 倍${withGrid ? "（网格标的是原截图坐标）" : ""}`), image(await jpeg(zm.png), "image/jpeg"));
+          continue;
+        }
         const file = withGrid ? await grid(frameFile(c, f)) : frameFile(c, f);
         out.push(text(`帧 ${f}${withGrid ? "（加了网格）" : ""}`), image(await jpeg(file), "image/jpeg"));
       }
@@ -96,35 +106,120 @@ const writePlan = (c: AuthorCtx) =>
 
 // ───────────── 第 2 段：截模板 ─────────────
 
+/** 已有模板的清单（list_templates 的结果；也放进每段开头的消息里，省一轮） */
+export async function templateList(app: string): Promise<string> {
+  const defs = await listTemplates(app);
+  return defs.length ? defs.map((d) => JSON.stringify({ name: d.name, threshold: d.threshold, region: d.region, click: d.click, alts: d.alts?.length, note: d.note, source: d.source })).join("\n") : "还没有模板";
+}
+
+const r1 = (n: number) => (Number.isFinite(n) ? String(Math.round(n * 10) / 10) : "比不了");
+
+/**
+ * 截完、改完一个模板后，程序直接在演示的所有帧上量一遍：按 plan 里写的"哪些画面该认出"算出能用的阈值范围。
+ * autoThreshold：模型这次没指定阈值时，分得开就由程序定阈值（省掉 find → set_template → scan_expect 的来回）。
+ */
+export async function evalTemplate(c: AuthorCtx, name: string, opts: { autoThreshold: boolean }): Promise<string> {
+  const plan = await readPlan(planPath(c));
+  const cov = await planCoverage(plan);
+  const frames = cov.frames.filter((f) => cov.screenOf.has(f.id)).map((f) => ({ id: f.id, png: f.png, label: cov.screenOf.get(f.id)!.map((s) => s.name).join("/") }));
+  const hits = await surveyTemplate(c.app, name, frames);
+  const def = (await listTemplates(c.app)).find((t) => t.name === name)!;
+  const on = plan.screens.filter((s) => s.templates?.includes(name));
+  const maybe = plan.screens.filter((s) => s.maybe?.includes(name));
+  if (!on.length)
+    return (
+      `在演示的 ${hits.length} 帧上：\n${formatSurvey(hits, def.threshold)}\n` +
+      (maybe.length ? `只写在 maybe 里（${maybe.map((s) => s.name).join("、")}），不检查。` : "还没写进哪个画面：重新 crop_template 时带上 screens，或者用 set_screen_templates，程序才能按 plan 定阈值。")
+    );
+  const isOn = (id: string) => cov.screenOf.get(id)!.some((s) => s.templates?.includes(name));
+  const isMaybe = (id: string) => cov.screenOf.get(id)!.some((s) => s.maybe?.includes(name));
+  const want = hits.filter((h) => isOn(h.id));
+  const other = hits.filter((h) => !isOn(h.id) && !isMaybe(h.id)).sort((a, b) => a.diff - b.diff);
+  const lo = Math.max(...want.map((h) => h.diff));
+  const hi = other[0]?.diff ?? Infinity;
+  const lines = [
+    `在演示上（应该认出的画面：${on.map((s) => s.name).join("、")}${maybe.length ? `；maybe：${maybe.map((s) => s.name).join("、")}` : ""}）：`,
+    `应该认出的 ${want.length} 帧最大差 ${r1(lo)}；不该认出的帧里最像的：${other.slice(0, 4).map((h) => `${h.id.split("/")[1]}「${h.label}」差 ${r1(h.diff)}`).join("，") || "（没有别的帧）"}`,
+  ];
+  if (lo >= hi) {
+    const worse = other.filter((h) => h.diff <= lo);
+    const far = want.filter((h) => h.diff >= hi).sort((a, b) => b.diff - a.diff);
+    lines.push(
+      `✗ 分不开：应该认出的帧里 ${far.slice(0, 5).map((h) => `${h.id.split("/")[1]} 差 ${r1(h.diff)}`).join("、")} 还不如不该认出的像（${frameRanges(worse.map((h) => h.id))}）。`,
+      `看一下这几帧：要是那些"不该认出"的帧上其实也有这个东西，把那个画面加进 screens 或 maybe；要是应该认出的帧上它变了样（动画、被挡住、位置不同超出 region），换一块固定不变、更有区分度的重截。`,
+    );
+    return lines.join("\n");
+  }
+  let threshold = def.threshold;
+  if (opts.autoThreshold) {
+    threshold = pickThreshold(lo, hi)!;
+    if (threshold !== def.threshold) await setTemplate(c.app, name, { threshold });
+    lines.push(`✓ 分得开，程序把阈值定成 ${threshold}（${r1(lo)} ≤ 阈值 < ${r1(hi)} 都行），不用再调。`);
+  } else if (threshold >= lo && threshold < hi) {
+    lines.push(`✓ 阈值 ${threshold} 在能用的范围里（${r1(lo)} ≤ 阈值 < ${r1(hi)}）。`);
+  } else {
+    lines.push(`✗ 阈值 ${threshold} 不在能用的范围里（${r1(lo)} ≤ 阈值 < ${r1(hi)}）：${threshold < lo ? "会漏认" : "会错认"}。用 set_template 改，或者重截时不写 threshold 让程序定。`);
+  }
+  if (lo > 25)
+    lines.push(
+      `注意：应该认出的帧之间自己就差到 ${r1(lo)}，说明这一块在同一个画面里会变（人物、动画、数字、背景）。这种模板真跑时靠不住：换一块固定不变的 UI（标题字、按钮、面板边角）。`,
+    );
+  if (hi - lo < 10) lines.push(`注意：范围只有 ${r1(hi - lo)} 宽，真跑时容易漏认或错认；最好换一块更有区分度的。`);
+  return lines.join("\n");
+}
+
 const listTemplatesTool = (c: AuthorCtx) =>
   tool({
     name: "list_templates",
     description: "列出这款游戏已有的模板（所有目标共用）：名字、阈值、搜索范围、点击位置、说明、从哪截的",
     input: z.object({}),
-    run: async () => {
-      const defs = await listTemplates(c.app);
-      return defs.length ? defs.map((d) => JSON.stringify({ name: d.name, threshold: d.threshold, region: d.region, click: d.click, note: d.note, source: d.source })).join("\n") : "还没有模板";
-    },
+    run: async () => templateList(c.app),
   });
 
 const cropTool = (c: AuthorCtx) =>
   tool({
     name: "crop_template",
     description:
-      "从演示的一帧上截一块存成模板（同名覆盖）。box 是 [x, y, 宽, 高]（截图像素）。" +
-      "region 是搜索范围 [x, y, 宽, 高]：模板位置固定时设上，又快又不容易错认。click 是要点的位置（相对模板左上角），不设就点模板中心。返回截下来的图。",
+      "从演示的一帧上截一块存成模板（同名覆盖），并写进 plan：screens 是每一帧都看得到它的画面（应该认出），maybe 是有时看得到的画面。" +
+      "box 是 [x, y, 宽, 高]（截图像素）。region 是搜索范围 [x, y, 宽, 高]：模板位置固定时设上，又快又不容易错认。click 是要点的位置（相对模板左上角），不设就点模板中心。" +
+      "截完程序自动在演示的所有帧上量一遍、定好阈值（不用写 threshold，也不用再 find / set_template / scan_expect），返回截下来的图和结果；" +
+      "结果是「分不开」才需要换一块重截，重截用同一个名字覆盖，别起新名字。一次请求里可以同时截好几个模板。",
     input: z.object({
       name: z.string().regex(TEMPLATE_NAME).describe("模板名：小写字母、数字、-"),
       frame: FrameNo,
       box: Box,
-      threshold: z.number().positive().optional().describe("像素差不超过它算找到；默认 20"),
+      screens: z.array(z.string()).optional().describe("plan 里的画面名：这些画面每一帧都看得到这个模板。重截同名模板时不写就沿用 plan 里已有的"),
+      maybe: z.array(z.string()).optional().describe("plan 里的画面名：有时看得到（认没认出都不算错）"),
+      threshold: z.number().positive().optional().describe("一般不写，由程序按演示定"),
       region: Box.optional(),
       click: z.object({ x: z.number().int(), y: z.number().int() }).optional(),
       note: z.string().optional().describe("是什么、用在哪个画面"),
     }),
-    run: async ({ name, frame, box, threshold, region, click, note }) => {
-      const { def, png } = await cropTemplate(c.app, name, frameFile(c, frame), box, { threshold, region, click, note });
-      return [text(`已截模板 ${name}（${box[2]}×${box[3]}，阈值 ${def.threshold}）`), image(png)];
+    run: async ({ name, frame, box, screens, maybe, threshold, region, click, note }) => {
+      const plan = await readPlan(planPath(c));
+      const byName = new Map(plan.screens.map((s) => [s.name, s]));
+      const unknown = [...(screens ?? []), ...(maybe ?? [])].filter((n) => !byName.has(n));
+      if (unknown.length) throw new Error(`plan 里没有画面「${unknown.join("、")}」，有：${plan.screens.map((x) => x.name).join("、")}`);
+      // 重截时不沿用上次的阈值：换了一块图，阈值要重新定
+      const { png } = await cropTemplate(c.app, name, frameFile(c, frame), box, { threshold: threshold ?? 20, region, click, note });
+      if (screens || maybe) {
+        for (const s of plan.screens) {
+          if (screens) {
+            const has = s.templates?.includes(name);
+            if (screens.includes(s.name) && !has) s.templates = [...(s.templates ?? []), name];
+            else if (!screens.includes(s.name) && has) s.templates = s.templates!.filter((n) => n !== name);
+          }
+          if (maybe) {
+            const rest = (s.maybe ?? []).filter((n) => n !== name);
+            const next = maybe.includes(s.name) && !s.templates?.includes(name) ? [...rest, name] : rest;
+            if (next.length) s.maybe = next;
+            else delete s.maybe;
+          }
+        }
+        await writeFile(planPath(c), JSON.stringify(plan, null, 1) + "\n");
+      }
+      const report = await evalTemplate(c, name, { autoThreshold: threshold === undefined });
+      return [text(`已截模板 ${name}（${box[2]}×${box[3]}）${screens ? `，写进画面：${screens.join("、")}` : ""}`), image(png), text(report)];
     },
   });
 
@@ -139,26 +234,53 @@ const setTemplateTool = (c: AuthorCtx) =>
       click: z.object({ x: z.number().int(), y: z.number().int() }).nullable().optional(),
       note: z.string().optional(),
     }),
-    run: async ({ name, ...p }) => `已改：${JSON.stringify(await setTemplate(c.app, name, p))}`,
+    run: async ({ name, ...p }) => {
+      const def = await setTemplate(c.app, name, p);
+      return `已改：${JSON.stringify(def)}\n${await evalTemplate(c, name, { autoThreshold: false })}`;
+    },
   });
 
 const removeTemplateTool = (c: AuthorCtx) =>
   tool({
     name: "remove_template",
-    description: "删掉一个模板（png 和 templates.json 里的一项）。别的目标的脚本可能在用，只删这次截坏的",
+    description: "删掉一个模板（png 和 templates.json 里的一项），plan 里各画面对它的引用也一起去掉。别的目标的脚本可能在用，只删这次截坏的",
     input: z.object({ name: z.string() }),
     run: async ({ name }) => {
       await removeTemplate(c.app, name);
-      return `已删除 ${name}`;
+      const plan = await readPlan(planPath(c));
+      const from: string[] = [];
+      for (const s of plan.screens) {
+        if (!s.templates?.includes(name) && !s.maybe?.includes(name)) continue;
+        from.push(s.name);
+        if (s.templates) s.templates = s.templates.filter((n) => n !== name);
+        if (s.templates && !s.templates.length) delete s.templates;
+        if (s.maybe) s.maybe = s.maybe.filter((n) => n !== name);
+        if (s.maybe && !s.maybe.length) delete s.maybe;
+      }
+      if (from.length) await writeFile(planPath(c), JSON.stringify(plan, null, 1) + "\n");
+      return `已删除 ${name}${from.length ? `，也从这些画面里去掉了：${from.join("、")}` : ""}`;
     },
   });
 
 const findTool = (c: AuthorCtx) =>
   tool({
     name: "find",
-    description: "在演示的一帧上找模板：每个模板找到的所有位置和像素差；没找到时给最像的一处",
-    input: z.object({ frame: FrameNo, names: z.array(z.string()).optional().describe("只找这些；不写就找全部") }),
-    run: async ({ frame, names }) => findText(c.app, frameFile(c, frame), names),
+    description:
+      "在演示的帧上找模板。给 frames：每一帧上每个模板找到的所有位置和像素差，没找到时给最像的一处。" +
+      "不给 frames（要给 names）：在演示的所有帧上量这几个模板，列出认出了哪些帧、没认出里最像的几帧",
+    input: z.object({
+      frame: FrameNo.optional(),
+      frames: z.array(FrameNo).optional().describe("一次找几帧"),
+      names: z.array(z.string()).optional().describe("只找这些；不写就找全部"),
+    }),
+    run: async ({ frame, frames = [], names }) => {
+      const list = frame ? [frame, ...frames] : frames;
+      if (list.length) return (await Promise.all(list.map(async (f) => `帧 ${f}：\n${await findText(c.app, frameFile(c, f), names)}`))).join("\n\n");
+      if (!names?.length) throw new Error('要给 frames（看这几帧上的模板）或者 names（看这几个模板在所有帧上认出了哪些），比如 {"frames":[12,13],"names":["模板名"]}');
+      const out: string[] = [];
+      for (const n of names) out.push(`${n}：\n${await evalTemplate(c, n, { autoThreshold: false })}`);
+      return out.join("\n\n");
+    },
   });
 
 const setScreenTemplates = (c: AuthorCtx) =>
@@ -179,7 +301,8 @@ const setScreenTemplates = (c: AuthorCtx) =>
       if (maybe?.length) s.maybe = maybe;
       else delete s.maybe;
       await writeFile(planPath(c), JSON.stringify(plan, null, 1) + "\n");
-      return `已改「${screen}」：templates ${JSON.stringify(templates)}${maybe?.length ? `，maybe ${JSON.stringify(maybe)}` : ""}`;
+      const scan = formatScanExpect(await scanExpect(c.app, plan, [...templates, ...(maybe ?? [])]));
+      return `已改「${screen}」：templates ${JSON.stringify(templates)}${maybe?.length ? `，maybe ${JSON.stringify(maybe)}` : ""}\n${scan}`;
     },
   });
 

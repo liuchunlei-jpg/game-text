@@ -153,3 +153,127 @@ export async function findText(app: string, png: string, names?: string[]): Prom
   }
   return lines.join("\n");
 }
+
+// ───────────── 一个模板在一批帧上的差（截完、改完参数后自动看，省得一帧一帧 find） ─────────────
+
+export interface SurveyFrame {
+  /** 「局目录名/NNNN」 */
+  id: string;
+  png: string;
+  /** 这一帧是什么画面（有 plan 的演示帧才知道），给模型看 */
+  label?: string;
+}
+
+export interface SurveyHit {
+  id: string;
+  label?: string;
+  /** 最像的一处的像素差（不受阈值限制）；比不了是 Infinity */
+  diff: number;
+  /** 最像的一处的模板左上角 */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** 模板在每一帧上最像的一处差多少（不受阈值限制），帧的顺序不变 */
+export async function surveyTemplate(app: string, name: string, frames: SurveyFrame[]): Promise<SurveyHit[]> {
+  const t = await Templates.load(templatesDir(autoScriptDir(app)));
+  if (!t.has(name)) throw new Error(`没有模板「${name}」`);
+  const out: SurveyHit[] = [];
+  // 解码并发做（sharp 自己多线程），匹配是单线程的 opencv.js
+  const BATCH = 16;
+  for (let i = 0; i < frames.length; i += BATCH) {
+    const batch = frames.slice(i, i + BATCH);
+    const bufs = await Promise.all(batch.map((f) => sharp(f.png).png({ compressionLevel: 0 }).toBuffer().catch(() => null)));
+    for (const [k, f] of batch.entries()) {
+      const buf = bufs[k];
+      if (!buf) continue;
+      const img = await t.image(buf);
+      try {
+        const best = t.search(img, name, { threshold: Infinity })[0];
+        out.push({ id: f.id, label: f.label, diff: best?.diff ?? Infinity, x: best?.x ?? 0, y: best?.y ?? 0, w: best?.w ?? 0, h: best?.h ?? 0 });
+      } finally {
+        img.delete();
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * 应该认出的最大差 lo、不该认出的最小差 hi 之间取阈值：默认的 20 落在中间偏安全的位置就用 20，
+ * 否则取中点，但不比 lo 高出太多（真跑时的画面只会比演示多，阈值越松越容易错认）。分不开返回 null。
+ */
+export function pickThreshold(lo: number, hi: number): number | null {
+  if (!(lo < hi)) return null;
+  const mid = (lo + hi) / 2;
+  const t = lo + 6 <= 20 && 20 < hi - 4 ? 20 : Math.min(mid, lo + 10);
+  return Math.max(1, Math.round(t * 10) / 10);
+}
+
+/** 帧号压成区间：「局/0052–0056、0060」；同一局的写在一起 */
+export function frameRanges(ids: string[]): string {
+  const byRun = new Map<string, number[]>();
+  for (const id of ids) {
+    const [run, n] = id.split("/");
+    byRun.set(run, [...(byRun.get(run) ?? []), Number(n)]);
+  }
+  const pad = (n: number) => String(n).padStart(4, "0");
+  return [...byRun]
+    .map(([run, ns]) => {
+      ns.sort((a, b) => a - b);
+      const parts: string[] = [];
+      for (let i = 0; i < ns.length; ) {
+        let j = i;
+        while (j + 1 < ns.length && ns[j + 1] === ns[j] + 1) j += 1;
+        parts.push(j > i ? `${pad(ns[i])}–${pad(ns[j])}` : pad(ns[i]));
+        i = j + 1;
+      }
+      return `${run}/${parts.join("、")}`;
+    })
+    .join("；");
+}
+
+const d1 = (n: number) => (Number.isFinite(n) ? String(Math.round(n * 10) / 10) : "比不了");
+
+/** 没有标注时怎么看一个模板的差：认出了哪些帧、没认出里最像的几帧 */
+export function formatSurvey(hits: SurveyHit[], threshold: number, opts: { near?: number } = {}): string {
+  const inside = hits.filter((h) => h.diff <= threshold);
+  const outside = hits.filter((h) => h.diff > threshold).sort((a, b) => a.diff - b.diff);
+  const lines: string[] = [];
+  const labels = (list: SurveyHit[]) => {
+    const names = [...new Set(list.flatMap((h) => (h.label ? [h.label] : [])))];
+    return names.length ? `（画面：${names.join("、")}）` : "";
+  };
+  lines.push(
+    inside.length
+      ? `阈值 ${threshold} 内认出 ${inside.length}/${hits.length} 帧，最大差 ${d1(Math.max(...inside.map((h) => h.diff)))}：${frameRanges(inside.map((h) => h.id))}${labels(inside)}`
+      : `阈值 ${threshold} 内一帧都没认出（共 ${hits.length} 帧）`,
+  );
+  if (outside.length)
+    lines.push(
+      `没认出里最像的：${outside
+        .slice(0, opts.near ?? 6)
+        .map((h) => `${h.id}${h.label ? `「${h.label}」` : ""} 差 ${d1(h.diff)}`)
+        .join("，")}`,
+    );
+  return lines.join("\n");
+}
+
+/**
+ * 没有标注时按差的分布猜阈值：从必须认出的最大差 lo（和 20 以内的那一堆）往上一帧一帧走，遇到第一个 ≥ 8 的间隔停下。
+ * 间隔 ≥ 12 才算分得开，返回间隔两头（下面那一堆的最大差、上面最近的差）；8～12 之间说不准，返回 null。
+ */
+export function surveyGap(hits: SurveyHit[], lo: number): { lo: number; hi: number } | null {
+  // 默认阈值 20 以内的都当成同一堆（截的那一帧自己是 0，和别的相位差十来个点很正常）
+  const start = Math.max(lo, ...hits.map((h) => h.diff).filter((d) => d <= 20));
+  const ds = hits.map((h) => h.diff).filter((d) => d > start).sort((a, b) => a - b);
+  let prev = start;
+  for (const d of ds) {
+    if (d - prev >= 8) return d - prev >= 12 ? { lo: prev, hi: d } : null;
+    prev = d;
+  }
+  // 往上再没有别的帧：都认出了
+  return { lo: prev, hi: Infinity };
+}

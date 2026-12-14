@@ -31,7 +31,7 @@ import { scriptPath } from "../script/load.js";
 import { checkPlan, checkRules, checkTemplates } from "./checks.js";
 import { prepare } from "./prepare.js";
 import { planPrompt, rulesPrompt, templatesPrompt } from "./prompts.js";
-import { planPath, planTools, ruleTools, templateTools, type AuthorCtx } from "./tools.js";
+import { planPath, planTools, ruleTools, templateList, templateTools, type AuthorCtx } from "./tools.js";
 
 const STAGES = ["plan", "templates", "rules"] as const;
 type Stage = (typeof STAGES)[number];
@@ -146,10 +146,10 @@ async function main() {
       prompt.push(text("请读局，写 plan。"));
       result = await runAgent({ ...common, system: await planPrompt(config), prompt, tools: planTools(c), check: () => checkPlan(c) });
     } else if (stage === "templates") {
-      const prompt = `第 1 段写好的 plan：\n\nplan.md：\n${await readText(join(goalScriptDir(app, goal), "plan.md"))}\n\nplan.json：\n${await readText(planPath(c))}\n\n时间线：\n${await readText(prep.timeline)}\n\n请截模板。`;
+      const prompt = `第 1 段写好的 plan：\n\nplan.md：\n${await readText(join(goalScriptDir(app, goal), "plan.md"))}\n\nplan.json：\n${await readText(planPath(c))}\n\n时间线：\n${await readText(prep.timeline)}\n\n这款游戏已有的模板（list_templates 的结果，不用再查）：\n${await templateList(app)}\n\n请截模板。`;
       result = await runAgent({ ...common, system: await templatesPrompt(config), prompt, tools: templateTools(c), check: () => checkTemplates(c) });
     } else {
-      const prompt = `plan.md：\n${await readText(join(goalScriptDir(app, goal), "plan.md"))}\n\nplan.json（已填好模板）：\n${await readText(planPath(c))}\n\n时间线：\n${await readText(prep.timeline)}\n\n请写规则表。`;
+      const prompt = `plan.md：\n${await readText(join(goalScriptDir(app, goal), "plan.md"))}\n\nplan.json（已填好模板）：\n${await readText(planPath(c))}\n\n时间线：\n${await readText(prep.timeline)}\n\n已有的模板（list_templates 的结果，不用再查）：\n${await templateList(app)}\n\n请写规则表。`;
       result = await runAgent({ ...common, system: await rulesPrompt(config, pass), prompt, tools: ruleTools(c), check: () => checkRules(c, pass) });
     }
     results.push({ stage, result });

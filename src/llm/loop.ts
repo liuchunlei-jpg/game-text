@@ -5,6 +5,8 @@
  * - 对话只往后追加，不改历史（Claude Opus 5.5 的 thinking 块要原样交回）
  * - 流式请求（输出长、工具输入里有整份脚本）；Anthropic 后端给工具开 eager_input_streaming，所以工具输入自己用 zod 校验
  * - 到轮数、花费上限就停；会话记录（图片换成占位）每轮写到 transcript 文件
+ * - 模型不知道自己还剩多少轮，弱一点的模型会一直查到上限：开头告诉它总轮数，快到上限时（还剩 8、3 轮）提醒收尾；
+ *   和以前一模一样的工具调用、结果也一样时提醒它别重复查
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -66,6 +68,8 @@ export interface RunOptions {
   maxChecks?: number;
   /** 每轮请求前调用；返回停止原因就停下（比如连续几轮没有改文件） */
   stopReason?: (turn: number) => string | null | Promise<string | null>;
+  /** 每轮请求前调用（在 stopReason 之后）；返回的话附在这一轮发给模型的消息后面（比如"程序验收现在已经通过"） */
+  note?: (turn: number) => string | null | Promise<string | null>;
   log?: (line: string) => void;
 }
 
@@ -110,6 +114,14 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
   });
   const byName = new Map(o.tools.map((t) => [t.name, t]));
   const messages: BetaMessageParam[] = [{ role: "user", content: o.prompt }];
+  const system =
+    `${o.system}
+
+## 预算
+最多 ${o.maxTurns} 次请求，到了就停、按当时的文件验收。一次请求里可以同时调几个工具：互不依赖的（看几张图、查几个模板）一起调，别一次只调一个。` +
+    `先把最有把握的改法做出来、跑检查，再考虑要不要细调。`;
+  /** 工具调用（名字 + 参数）→ 上次是第几轮、结果是什么：一模一样的调用、结果也没变就提醒 */
+  const seen = new Map<string, { turn: number; out: string }>();
   const usage = emptyUsage();
   let turns = 0;
   let checks = 0;
@@ -119,7 +131,7 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
 
   const save = async () => {
     await mkdir(dirname(o.transcript), { recursive: true });
-    await writeFile(o.transcript, JSON.stringify({ model: llm.model, backend: llm.backend, system: o.system, usage, messages: redact(messages) }, null, 1));
+    await writeFile(o.transcript, JSON.stringify({ model: llm.model, backend: llm.backend, system, usage, messages: redact(messages) }, null, 1));
   };
   const done = async (ok: boolean, reason: string): Promise<RunResult> => {
     await save();
@@ -134,6 +146,20 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
       const why = await o.stopReason(turns);
       if (why) return done(false, why);
     }
+    const left = o.maxTurns - turns;
+    const notes: string[] = [];
+    const extra = turns > 0 && o.note ? await o.note(turns) : null;
+    if (extra) notes.push(extra);
+    if (turns > 0 && o.maxTurns >= 12 && BUDGET_NOTICES.includes(left))
+      notes.push(
+        left > 3
+          ? `还剩 ${left} 次请求。别再探索新的方向：把现在最有把握的改法做完、跑检查。`
+          : `只剩 ${left} 次请求。现在就把改动收尾（该写的写完、临时的东西清掉），然后用一两句话说明并结束。`,
+      );
+    if (notes.length) {
+      appendNote(messages, notes.join("\n"));
+      log(`【程序】${notes.join(" / ")}`);
+    }
     turns += 1;
 
     let msg: BetaMessage | null = null;
@@ -142,7 +168,7 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
         ? llm.client.beta.messages.stream({
             model: llm.model,
             max_tokens: MAX_TOKENS,
-            system: [text(o.system)],
+            system: [text(system)],
             messages,
             tools,
             cache_control: { type: "ephemeral" },
@@ -152,7 +178,7 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
             fallbacks: "default",
           })
         : // DeepSeek：不认识的 beta 参数都不传；它不支持缓存，也不认 effort
-          llm.client.beta.messages.stream({ model: llm.model, max_tokens: MAX_TOKENS, system: [text(o.system)], messages, tools });
+          llm.client.beta.messages.stream({ model: llm.model, max_tokens: MAX_TOKENS, system: [text(system)], messages, tools });
       try {
         msg = await stream.finalMessage();
       } catch (err) {
@@ -191,7 +217,18 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
     }
 
     const results: BetaToolResultBlockParam[] = [];
-    for (const u of uses) results.push(await runTool(byName.get(u.name), u, log));
+    for (const u of uses) {
+      const r = await runTool(byName.get(u.name), u, log);
+      // 只比文字结果（看图的不比）；中间文件可能改过，所以结果一样才算重复
+      if (typeof r.content === "string" && !r.is_error) {
+        const key = `${u.name} ${JSON.stringify(u.input)}`;
+        const out = r.content;
+        const before = seen.get(key);
+        if (before && before.out === out) r.content = `${out}\n\n【程序】这次调用和第 ${before.turn} 轮的一模一样，结果也没变。别重复查，换个做法或者直接动手改。`;
+        seen.set(key, { turn: turns, out });
+      }
+      results.push(r);
+    }
     messages.push({ role: "user", content: results });
     await save();
   }
@@ -212,6 +249,17 @@ async function runTool(t: AgentTool | undefined, u: BetaToolUseBlock, log: (l: s
   } catch (err) {
     return fail((err as Error).message);
   }
+}
+
+/** 还剩这么多轮时提醒模型收尾 */
+const BUDGET_NOTICES = [8, 3];
+
+/** 往最后一条 user 消息后面附一段话（工具结果要排在前面，所以只能加在末尾） */
+function appendNote(messages: BetaMessageParam[], note: string): void {
+  const last = messages[messages.length - 1];
+  if (!last || last.role !== "user") return;
+  const block = text(`【程序】${note}`);
+  last.content = typeof last.content === "string" ? [text(last.content), block] : [...last.content, block];
 }
 
 const indent = (s: string) =>

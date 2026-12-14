@@ -433,6 +433,9 @@ export interface TemplateCheck {
   /** 应该认出的帧里最大的差、不该认出的帧里最小的差：前者小于后者时，阈值取两者之间都行 */
   maxExpected: number | null;
   minOther: number | null;
+  /** plan 里没有画面用到它（别的目标的、train 新截的）：不判漏认错认，只记它在演示的哪些帧上认出了 */
+  unreferenced?: boolean;
+  seen?: { frame: string; diff: number }[];
 }
 
 export interface ScanExpectResult {
@@ -458,7 +461,10 @@ export async function scanExpect(app: string, plan: Plan, names?: string[]): Pro
   const unknownTemplates = [...used].filter((n) => !known.has(n));
   const check = (names ?? t.names).filter((n) => known.has(n));
   const res = new Map<string, TemplateCheck>(
-    check.map((n) => [n, { name: n, threshold: t.def(n).threshold, expected: 0, missed: [], wrong: [], maxExpected: null, minOther: null }]),
+    check.map((n) => [
+      n,
+      { name: n, threshold: t.def(n).threshold, expected: 0, missed: [], wrong: [], maxExpected: null, minOther: null, ...(used.has(n) ? {} : { unreferenced: true, seen: [] }) },
+    ]),
   );
   for (const f of frames) {
     const screens = screenOf.get(f.id);
@@ -467,6 +473,11 @@ export async function scanExpect(app: string, plan: Plan, names?: string[]): Pro
     for (const n of check) {
       const r = res.get(n)!;
       const diff = t.search(img, n, { threshold: Infinity })[0]?.diff ?? Infinity;
+      if (r.unreferenced) {
+        // plan 没提到的模板在演示上认出来不算错：对不对由空跑和用例管
+        if (diff <= r.threshold) r.seen!.push({ frame: f.id, diff });
+        continue;
+      }
       const want = screens.some((s) => s.templates?.includes(n));
       if (!want && screens.some((s) => s.maybe?.includes(n))) continue;
       if (want) {
@@ -500,7 +511,7 @@ export function formatScanExpect(r: ScanExpectResult): string {
       c.maxExpected === null
         ? maybeOnly.has(c.name)
           ? "只写在 maybe 里，不检查"
-          : "plan 里没有画面用到它"
+          : `plan 里没有画面用到它，不检查${c.seen?.length ? `（在演示上认出 ${c.seen.length} 帧：${fmt(c.seen)}）` : ""}`
         : c.minOther === null || c.maxExpected < c.minOther
           ? `阈值取 ≥ ${c.maxExpected}${c.minOther === null ? "" : ` 且 < ${c.minOther}`} 都行`
           : `分不开：应该认出的最大差 ${c.maxExpected}，不该认出的最小差 ${c.minOther}`;

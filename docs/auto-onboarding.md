@@ -123,8 +123,10 @@ new → demo / AI 探路 → author → train → play --publish → 人验收
 | `author.ts` | 命令：选演示、整理、按段调用模型、验收、写会话记录（`runs/<app>/<goal>/author/<时间>/`：每段一份对话 JSON、`summary.json`） |
 | `prompts.ts` | 三段的系统提示词：游戏和目标（yaml、hints）、做法、plan.json 格式、规则表写法（`src/script/rules.ts` 全文）、别的游戏的例子 |
 | `tools.ts` | 给模型的工具：`view`（原图 / 拼图 / 模板，可加网格）、`write_plan`；`list_templates`、`crop_template`、`set_template`、`remove_template`、`find`、`set_screen_templates`、`scan_expect`；`read_file`、`write_script`（写完做类型检查和加载）、`dry` |
+| | 截模板不用模型自己调阈值：`crop_template` 带上 `screens`，程序截完就在演示的所有帧上量一遍、按 plan 定阈值、写进 plan，分不开才让模型重截；`find` 只给模板名时是"这个模板在所有帧上认出了哪些"（train 的 `crop_template`、`find`、`set_template` 同理，量的是这一轮的局加演示） |
 | `checks.ts` | 每段的验收：帧都归好了；每个画面有模板、没有漏认错认；类型检查通过、空跑对上率 ≥ `--pass` |
-| `src/llm/` | Messages API 的工具循环：流式、工具输入用 zod 校验、验收不过追加结果接着改（最多 3 次）、轮数和花费上限、Anthropic 后端开缓存和 `fallbacks: "default"` |
+| `src/llm/` | Messages API 的工具循环：流式、工具输入用 zod 校验、验收不过追加结果接着改（最多 3 次）、轮数和花费上限、Anthropic 后端开缓存和 `fallbacks: "default"`。照顾弱一点的模型（deepseek）：开头告诉它总轮数，还剩 8、3 轮时提醒收尾；一模一样的工具调用结果没变时提醒别重复查 |
+| | train 修洞的检查点：文件每变一次程序悄悄验收一次，通过就存一份并告诉模型可以收尾；最后的改动没过验收时退回这一份，而不是整份还原 |
 
 - 第 1 段开头就把时间线和全部拼图发给模型。给模型的图都转成 JPEG（每张 PNG 截图上 MB，整段对话每轮都要重发）
 - 每段的工具不同：读局只能写 plan；截模板只能改模板和 plan 里各画面的 `templates` / `maybe`，不能动画面、帧、`tapAreas`；写规则只能写 script.ts，不能截模板、不能改 plan。这样后一段改不了前一段的验收标准

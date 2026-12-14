@@ -127,8 +127,12 @@ ${await gameContext(config)}
 - 位置固定的设 region（搜索范围，比模板大一圈），又快又不容易错认
 - 要点的位置不是模板中心时设 click（相对模板左上角）
 
-做法：view 加 grid 读坐标 → crop_template（会返回截下的图，确认截对了）→ set_screen_templates → scan_expect →
-看"应该认出的最大差"和"不该认出的最小差"，阈值取中间（set_template）；分不开就换一块重截。直到没有漏认、错认。
+做法：view 加 grid 读坐标（要把框的边读准、或者比较几帧上同一块变没变，用 view 的 box 放大看，别为了看图去截模板）
+→ crop_template（带上 screens：这个模板在哪些画面每帧都看得到）。
+程序截完会自动在演示的所有帧上量一遍、定好阈值、写进 plan，并把结果和截下的图一起返回：
+- 「✓ 分得开」：这个模板就好了，不用再 find、set_template、scan_expect
+- 「✗ 分不开」：按返回的说明看那几帧，换一块重截，或者改 screens / maybe
+一次请求里同时截好几个画面的模板（几个 crop_template 一起调），别一个一个来。全部画面都有模板后跑一次 scan_expect 确认。
 不要改 plan 的其他部分（画面、帧、tapAreas、wait），模板名用小写字母、数字、-，note 写是什么。
 
 做完程序会用 scan_expect 检查每个画面都有模板、没有漏认错认；通过后用一两句话说一下截了哪些模板就结束。`;

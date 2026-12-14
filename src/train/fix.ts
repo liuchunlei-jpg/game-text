@@ -15,13 +15,13 @@ import type { Config } from "../config.js";
 import { emptyUsage, type Llm } from "../llm/client.js";
 import { image, runAgent, text, tool, type AgentTool, type CheckResult, type RunResult } from "../llm/loop.js";
 import { autoScriptDir, gameHintsPath, goalScriptDir, ROOT_DIR, runsDir } from "../paths.js";
-import { dry, formatDry, formatFrame, formatScanExpect, readPlan, runFrames, scanExpect, checkCase } from "../script/check.js";
-import { addAlt, cropTemplate, findText, listTemplates, removeTemplate, setTemplate, TEMPLATE_NAME } from "../script/edit.js";
+import { dry, formatDry, formatFrame, formatScanExpect, planCoverage, readPlan, runFrames, scanExpect, checkCase } from "../script/check.js";
+import { addAlt, cropTemplate, findText, formatSurvey, listTemplates, pickThreshold, removeTemplate, setTemplate, surveyGap, surveyTemplate, TEMPLATE_NAME, type SurveyFrame } from "../script/edit.js";
 import { loadScript, scriptPath } from "../script/load.js";
 import { seededState } from "../script/rules.js";
 import { Templates, templatesDir } from "../script/templates.js";
 import { grid, zoom } from "../author/prepare.js";
-import { READABLE, typecheckScript } from "../author/tools.js";
+import { READABLE, templateList, typecheckScript } from "../author/tools.js";
 import { formatHole, type Hole } from "./holes.js";
 import { disputeCase, expectText, readCases, type Case } from "./cases.js";
 import { fixPrompt, PLAYBOOK } from "./prompts.js";
@@ -262,6 +262,36 @@ function framePath(ctx: TrainCtx, ref: string): string {
 
 const jpegImage = async (file: string) => image(await jpeg(file), "image/jpeg");
 
+/** 能量模板的所有帧：这一轮跑的局 + 演示（演示帧按 plan 标上画面名）。一次修洞里不会变，算一次 */
+const surveyCache = new WeakMap<TrainCtx, Promise<SurveyFrame[]>>();
+function surveyFrames(ctx: TrainCtx): Promise<SurveyFrame[]> {
+  let p = surveyCache.get(ctx);
+  if (!p) {
+    p = (async () => {
+      const labels = new Map<string, string>();
+      if (ctx.planFile) {
+        try {
+          const cov = await planCoverage(await readPlan(ctx.planFile));
+          for (const [id, screens] of cov.screenOf) labels.set(id, screens.map((x) => x.name).join("/"));
+        } catch {
+          // plan 坏了：不标画面名
+        }
+      }
+      return (await runFrames([...ctx.runDirs, ...ctx.demos])).map((f) => ({ id: f.id, png: f.png, label: labels.get(f.id) }));
+    })();
+    surveyCache.set(ctx, p);
+  }
+  return p;
+}
+
+/** 一个模板在这一轮的局和演示的所有帧上认出了哪些（截完、改完参数后自动给模型看，省得一帧一帧 find） */
+async function surveyReport(ctx: TrainCtx, name: string): Promise<string> {
+  const frames = await surveyFrames(ctx);
+  const hits = await surveyTemplate(ctx.app, name, frames);
+  const def = (await listTemplates(ctx.app)).find((t) => t.name === name)!;
+  return `在这一轮的局和演示的 ${hits.length} 帧上：\n${formatSurvey(hits, def.threshold)}`;
+}
+
 const Box = z.tuple([z.number().int(), z.number().int(), z.number().int(), z.number().int()]);
 
 const view = (ctx: TrainCtx, cs: CaseState) =>
@@ -327,10 +357,7 @@ const listTemplatesTool = (ctx: TrainCtx) =>
     name: "list_templates",
     description: "列出这款游戏已有的模板（所有目标共用）：名字、阈值、搜索范围、点击位置、说明、从哪截的",
     input: z.object({}),
-    run: async () => {
-      const defs = await listTemplates(ctx.app);
-      return defs.length ? defs.map((d) => JSON.stringify({ name: d.name, threshold: d.threshold, region: d.region, click: d.click, note: d.note, source: d.source })).join("\n") : "还没有模板";
-    },
+    run: async () => templateList(ctx.app),
   });
 
 const cropTool = (ctx: TrainCtx) =>
@@ -338,19 +365,55 @@ const cropTool = (ctx: TrainCtx) =>
     name: "crop_template",
     description:
       "从这一轮的某一帧上截一块存成模板（同名覆盖）。box 是 [x, y, 宽, 高]（截图像素）。" +
-      "region 是搜索范围 [x, y, 宽, 高]：位置固定时设上，又快又不容易错认。click 是点的位置（相对模板左上角），不设就点中心。返回截下来的图。",
+      "region 是搜索范围 [x, y, 宽, 高]：位置固定时设上，又快又不容易错认。click 是点的位置（相对模板左上角），不设就点中心。" +
+      "截完程序自动在这一轮所有局和演示的每一帧上量一遍，按差的分布定阈值（一般不用写 threshold），" +
+      "返回截下来的图、认出了哪些帧、没认出里最像的几帧：不用再一帧一帧 find。expect 写上别的局里同一个画面的帧，程序保证它们也认得出。",
     input: z.object({
       name: z.string().regex(TEMPLATE_NAME).describe("模板名：小写字母、数字、-"),
       frame: z.string().describe("局目录名/NNNN"),
       box: z.tuple([z.number().int(), z.number().int(), z.number().int(), z.number().int()]),
-      threshold: z.number().positive().optional().describe("像素差不超过它算找到；默认 20"),
+      expect: z.array(z.string()).optional().describe("也应该认出的帧（局目录名/NNNN）：同一个画面在别的局、别的时刻的帧"),
+      threshold: z.number().positive().optional().describe("像素差不超过它算找到；一般不写，由程序定"),
       region: z.tuple([z.number().int(), z.number().int(), z.number().int(), z.number().int()]).optional(),
       click: z.object({ x: z.number().int(), y: z.number().int() }).optional(),
       note: z.string().optional().describe("是什么、用在哪个画面"),
     }),
-    run: async ({ name, frame, box, threshold, region, click, note }) => {
-      const { def, png } = await cropTemplate(ctx.app, name, framePath(ctx, frame), box, { threshold, region, click, note });
-      return [text(`已截模板 ${name}（${box[2]}×${box[3]}，阈值 ${def.threshold}）`), image(png)];
+    run: async ({ name, frame, box, expect = [], threshold, region, click, note }) => {
+      const src = framePath(ctx, frame);
+      const must = new Set([src, ...expect.map((e) => framePath(ctx, e))]);
+      // 重截时不沿用上次的阈值：换了一块图，阈值要重新定
+      const { png } = await cropTemplate(ctx.app, name, src, box, { threshold: threshold ?? 20, region, click, note });
+      const frames = await surveyFrames(ctx);
+      const hits = await surveyTemplate(ctx.app, name, frames);
+      const mustHits = hits.filter((h, i) => must.has(frames[i].png));
+      const lo = Math.max(0, ...mustHits.map((h) => h.diff));
+      let used = threshold ?? 20;
+      let how: string;
+      if (threshold !== undefined) {
+        how = `用你给的阈值 ${threshold}。`;
+      } else {
+        const gap = surveyGap(hits, lo);
+        const t = gap ? pickThreshold(gap.lo, gap.hi) : null;
+        if (t) {
+          used = t;
+          if (t !== 20) await setTemplate(ctx.app, name, { threshold: t });
+          how = `程序按差的分布把阈值定成 ${t}（认出的帧最大差 ${Math.round(gap!.lo * 10) / 10}，下一个最像的差 ${Number.isFinite(gap!.hi) ? Math.round(gap!.hi * 10) / 10 : "—"}）。下面认出的帧都是这个画面就不用再调；混进了别的画面就换一块重截。`;
+        } else {
+          used = Math.max(20, Math.ceil(lo));
+          if (used !== 20) await setTemplate(ctx.app, name, { threshold: used });
+          how = `差的分布没有明显的间隔，阈值先用 ${used}：这一块区分度不够，看下面「没认出里最像的」是不是同一个画面；不是的话最好换一块重截。`;
+        }
+      }
+      const missed = mustHits.filter((h) => h.diff > used);
+      return [
+        text(`已截模板 ${name}（${box[2]}×${box[3]}）`),
+        image(png),
+        text(
+          `${how}\n在这一轮的局和演示的 ${hits.length} 帧上：\n${formatSurvey(hits, used)}` +
+            (missed.length ? `\n✗ expect 里这些帧没认出：${missed.map((h) => `${h.id} 差 ${h.diff}`).join("、")}` : "") +
+            `\n新截的模板不用写进 plan；plan 没提到的模板在演示上认出来不算错认。`,
+        ),
+      ];
     },
   });
 
@@ -365,13 +428,15 @@ const setTemplateTool = (ctx: TrainCtx) =>
       click: z.object({ x: z.number().int(), y: z.number().int() }).nullable().optional(),
       note: z.string().optional(),
     }),
-    run: async ({ name, ...p }) => `已改：${JSON.stringify(await setTemplate(ctx.app, name, p))}`,
+    run: async ({ name, ...p }) => `已改：${JSON.stringify(await setTemplate(ctx.app, name, p))}\n${await surveyReport(ctx, name)}`,
   });
 
 const findTool = (ctx: TrainCtx) =>
   tool({
     name: "find",
-    description: "在这一轮的某一帧上找模板：每个模板找到的所有位置和像素差；没找到时给最像的一处",
+    description:
+      "找模板。给 frame / frames：这几帧上每个模板找到的所有位置和像素差，没找到时给最像的一处。" +
+      "不给帧（要给 names）：在这一轮所有局和演示的每一帧上量这几个模板，列出认出了哪些帧、没认出里最像的几帧（看一个模板在哪些画面上会认出、会不会错认，用这个，别一帧一帧找）",
     input: z.object({
       frame: z.string().optional().describe("局目录名/NNNN"),
       frames: z.array(z.string()).optional().describe("一次找几帧"),
@@ -379,9 +444,14 @@ const findTool = (ctx: TrainCtx) =>
     }),
     run: async ({ frame, frames = [], names }) => {
       const refs = frame ? [frame, ...frames] : frames;
-      if (!refs.length) throw new Error('要给 frame，比如 {"frame":"局目录名/0012","names":["模板名"]}');
+      if (refs.length) {
+        const out: string[] = [];
+        for (const ref of refs) out.push(`帧 ${ref}：\n${await findText(ctx.app, framePath(ctx, ref), names)}`);
+        return out.join("\n\n");
+      }
+      if (!names?.length) throw new Error('要给 frame（看这一帧上的模板）或者 names（看这几个模板在所有帧上认出了哪些），比如 {"frame":"局目录名/0012","names":["模板名"]}');
       const out: string[] = [];
-      for (const ref of refs) out.push(`帧 ${ref}：\n${await findText(ctx.app, framePath(ctx, ref), names)}`);
+      for (const n of names) out.push(`${n}：${await surveyReport(ctx, n)}`);
       return out.join("\n\n");
     },
   });
@@ -399,7 +469,7 @@ const addAltTool = (ctx: TrainCtx) =>
     }),
     run: async ({ name, frame, box }) => {
       const r = await addAlt(ctx.app, name, framePath(ctx, frame), box);
-      return [text(`已给 ${name} 加 ${r.file}（截 ${frame} 的 [${r.box.join(", ")}]），现在有 ${1 + (r.def.alts?.length ?? 0)} 张图`), image(r.png)];
+      return [text(`已给 ${name} 加 ${r.file}（截 ${frame} 的 [${r.box.join(", ")}]），现在有 ${1 + (r.def.alts?.length ?? 0)} 张图`), image(r.png), text(await surveyReport(ctx, name))];
     },
   });
 
@@ -522,7 +592,7 @@ const disputeCaseTool = (ctx: TrainCtx, cs: CaseState, log: (line: string) => vo
     },
   });
 
-function fixTools(ctx: TrainCtx, existing: Set<string>, cs: CaseState, log: (line: string) => void): AgentTool[] {
+export function fixTools(ctx: TrainCtx, existing: Set<string>, cs: CaseState, log: (line: string) => void): AgentTool[] {
   return [checkCasesTool(ctx, cs), disputeCaseTool(ctx, cs, log), view(ctx, cs), listTemplatesTool(ctx), cropTool(ctx), setTemplateTool(ctx), removeTemplateTool(ctx, existing), addAltTool(ctx), findTool(ctx), readFileTool(ctx), writeScript(ctx), dryTool(ctx), scanTool(ctx), addHint(ctx)];
 }
 
@@ -700,6 +770,8 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
   const snap = await snapshot(ctx.app);
   /** 这次对话里模型标成有争议的用例（id → 理由）：cases.json 跟着快照一起还原，还原后要重新标上，不然下一轮又拿它验收 */
   const newlyDisputed = new Map<string, string>();
+  /** 中途验收通过的那一版（检查点） */
+  const best = { dir: null as string | null, report: "" };
   const redispute = async () => {
     for (const [id, reason] of newlyDisputed) await disputeCase(ctx.app, ctx.goal, id, reason);
   };
@@ -708,6 +780,7 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
     const planMd = await readFile(join(goalScriptDir(ctx.app, ctx.goal), "plan.md"), "utf8").catch(() => null);
     const before = await listTemplates(ctx.app);
     const templates = before.map((t) => t.name);
+    const templatesText = await templateList(ctx.app);
     const templatesBefore = JSON.stringify(before);
     const hintsBefore = await readFile(gameHintsPath(ctx.app), "utf8").catch(() => "");
 
@@ -782,6 +855,25 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
     let lastFingerprint = await fingerprint();
     let lastChangedTurn = 0;
 
+    // 检查点：这个洞的用例修改前有没通过的时，文件每变一次程序就悄悄验收一次。
+    // 通过了就存一份，并告诉模型可以收尾（弱一点的模型常常修好了还接着细调，调坏了或者轮数用完，前面的全白做）；
+    // 最后验收没过时退回这一份，而不是整份还原。
+    const canCheckpoint = [...cs.required].some((id) => !cs.before.get(id)?.ok);
+    let checkedFingerprint = lastFingerprint;
+    const checkpoint = async (): Promise<string | null> => {
+      if (!canCheckpoint) return null;
+      const fp = await fingerprint();
+      if (fp === checkedFingerprint) return null;
+      checkedFingerprint = fp;
+      const c = await checkFix(ctx, base, cs).catch(() => null);
+      if (!c?.ok) return null;
+      if (best.dir) await rm(best.dir, { recursive: true, force: true });
+      best.dir = await snapshot(ctx.app);
+      best.report = c.report;
+      log(`【检查点】现在的改动验收通过，存了一份`);
+      return `现在的改动程序验收已经通过，这条漏洞算修好了：\n${c.report}\n没有必须再改的就用一两句话说明改了什么并结束，别接着细调（临时截的模板程序会清掉）。`;
+    };
+
     const diagnostics: string[] = [];
     for (const f of hole.frames) {
       const fired = /按规则「(.+?)」/.exec(f.why ?? "")?.[1];
@@ -798,7 +890,7 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
           `## 帧的脚本判断\n\n${diagnostics.join("\n\n") || "（这一条没有帧）"}\n\n` +
           `## 现在的脚本 autoscripts/${ctx.app}/${ctx.goal}/script.ts\n\`\`\`ts\n${script}\n\`\`\`\n` +
           (planMd ? `\n## plan.md\n${planMd}\n` : "") +
-          `\n## 已有的模板\nautoscripts/${ctx.app}/templates/：${templates.join("、") || "（没有）"}\n\n` +
+          `\n## 已有的模板（autoscripts/${ctx.app}/templates/，list_templates 的结果，不用再查）\n${templatesText}\n\n` +
           `请修这一条漏洞。需要看别的帧用 view（写法「局目录名/NNNN」，也可以看 plan 里的演示帧）。`,
       ),
     ];
@@ -841,13 +933,22 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
         const limit = lastChangedTurn === 0 ? 12 : 6;
         return turn - lastChangedTurn >= limit ? `连续 ${limit} 轮没有改动脚本/模板，提前停下` : null;
       },
+      note: checkpoint,
       maxChecks: 2,
       log: o.log,
     });
 
     // 只有最后一次验收通过才直接用它（之后模型没再改）。其余情况——到了轮数/花费上限、连续几轮没改动、
     // 验收没过后模型又接着改——result.check 没有或者是旧的，按现在的文件再验一次
-    const check = result.check?.ok ? result.check : await checkFix(ctx, base, cs);
+    let check = result.check?.ok ? result.check : await checkFix(ctx, base, cs);
+    if (!check.ok && best.dir) {
+      // 最后的文件没过验收，但中途有一版过了：退回那一版
+      await restore(ctx.app, best.dir);
+      await redispute();
+      const again = await checkFix(ctx, base, cs);
+      log(`【检查点】最后的改动验收没过，退回中途通过的那一版：${again.ok ? "验收通过" : "这一版现在也不过，整份还原"}`);
+      if (again.ok) check = { ok: true, report: `（最后的改动没过验收，用的是中途通过的那一版）\n${again.report || best.report}` };
+    }
     const restored = !check.ok;
     if (restored) {
       await restore(ctx.app, snap);
@@ -888,5 +989,6 @@ export async function fixHole(o: FixOptions): Promise<FixOutcome> {
     throw err;
   } finally {
     await rm(snap, { recursive: true, force: true });
+    if (best.dir) await rm(best.dir, { recursive: true, force: true });
   }
 }
