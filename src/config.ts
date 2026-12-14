@@ -55,7 +55,7 @@ const StepSchema = z
       .enum(["none", "reload", "new-account"])
       .default("none")
       .describe("这一步开始前系统先做的事。reload：刷新页面（同一账号再次登录）；new-account：关掉浏览器，用全新的浏览器（新账号）重新打开游戏"),
-    allowPay: z.boolean().default(false).describe("true：这一步要做测试支付，不按 safety.blockKeywords 拦截，提示词里也允许点购买、支付按钮"),
+    allowPay: z.boolean().default(false).describe("true：这一步要做测试支付，提示词里允许点购买、支付按钮（平时告诉 AI 不要点）"),
     limits: LimitsSchema.partial().prefault({}).describe("这一步自己的上限；不写就只受整个目标的上限约束"),
   })
   .describe("一局里按顺序做的一步：这一步的成功条件满足了就进入下一步");
@@ -66,7 +66,7 @@ const GoalSchema = z
     text: z.string().default("").describe("给 AI 的目标描述：只写要达成什么。有 steps 时是总的说明（可以不写），每步的描述写在步里"),
     success: SuccessSchema.optional().describe("没有 steps 时必填：这个目标的成功条件"),
     act: z.boolean().default(true).describe("没有 steps 时用：false 表示不调用 AI，只打开游戏等上报"),
-    allowPay: z.boolean().default(false).describe("没有 steps 时用：true 表示这个目标要做测试支付，不按 safety.blockKeywords 拦截"),
+    allowPay: z.boolean().default(false).describe("没有 steps 时用：true 表示这个目标要做测试支付，提示词里允许点购买、支付按钮"),
     tracking: z
       .union([z.literal(1), z.literal(2)])
       .optional()
@@ -109,17 +109,12 @@ const BrowserSchema = z
   )
   .transform((b) => ({ ...b, viewport: b.viewport ?? { ...DEFAULT_VIEWPORT[b.orientation] } }));
 
-const SafetySchema = z.strictObject({
-  blockKeywords: z.array(z.string()).default([]).describe("动作目标或按钮文字里含这些词就拦截（防止付费）"),
-});
-
 export const GameSchema = z
   .strictObject({
     appId: z.string().min(1).describe("G123 的游戏 ID，必须和文件名一致；自动脚本和局都按它分目录"),
     url: z.url().describe("游戏地址"),
     model: ModelSchema.prefault({}).describe("AI 模型；只写和默认值不同的项"),
     browser: BrowserSchema.prefault({}).describe("浏览器；只写和默认值不同的项"),
-    safety: SafetySchema.prefault({}).describe("安全守卫"),
     goals: z
       .record(ID, GoalSchema)
       .refine((g) => Object.keys(g).length > 0, "至少要有一个目标")
@@ -146,7 +141,7 @@ export type Config = Omit<Game, "goals" | "hints"> & {
   goal: string;
   success: Success;
   act: boolean;
-  /** 当前这一步要做测试支付：不拦截付费操作 */
+  /** 当前这一步要做测试支付：提示词里允许点购买、支付按钮 */
   allowPay: boolean;
   /** 打点校验的阶段（目标的 tracking）；没写就不录打点 */
   tracking?: 1 | 2;

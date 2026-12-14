@@ -105,22 +105,6 @@
       },
       "additionalProperties": false
     },
-    "safety": {
-      "description": "安全守卫",
-      "default": {},
-      "type": "object",
-      "properties": {
-        "blockKeywords": {
-          "default": [],
-          "description": "动作目标或按钮文字里含这些词就拦截（防止付费）",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "additionalProperties": false
-    },
     "goals": {
       "type": "object",
       "propertyNames": {
@@ -188,7 +172,7 @@
           },
           "allowPay": {
             "default": false,
-            "description": "没有 steps 时用：true 表示这个目标要做测试支付，不按 safety.blockKeywords 拦截",
+            "description": "没有 steps 时用：true 表示这个目标要做测试支付，提示词里允许点购买、支付按钮",
             "type": "boolean"
           },
           "tracking": {
@@ -282,7 +266,7 @@
                 },
                 "allowPay": {
                   "default": false,
-                  "description": "true：这一步要做测试支付，不按 safety.blockKeywords 拦截，提示词里也允许点购买、支付按钮",
+                  "description": "true：这一步要做测试支付，提示词里允许点购买、支付按钮（平时告诉 AI 不要点）",
                   "type": "boolean"
                 },
                 "limits": {

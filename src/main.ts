@@ -354,8 +354,7 @@ async function main() {
     let what: string;
     let action: Action;
     if (lvl === 2) {
-      const blocked = (label: string) => !config.allowPay && config.safety.blockKeywords.some((k) => label.includes(k));
-      const close = st?.elements.find((e) => e.kind === "close" && !blocked(e.label));
+      const close = st?.elements.find((e) => e.kind === "close");
       if (close) {
         action = { type: "click", x: Math.round(close.x / scale), y: Math.round(close.y / scale) };
         what = `点关闭按钮「${close.label}」(${close.x},${close.y})`;
@@ -445,7 +444,7 @@ async function main() {
         notes.push("上一步 AI 调用失败，系统等待了 2 秒。");
       } else {
         action = toAction(st, config);
-        verdict = action ? checkAction(st, action, config) : { ok: false, reason: "动作缺少坐标" };
+        verdict = action ? checkAction(action, config) : { ok: false, reason: "动作缺少坐标" };
         const marked = await drawDecision(frame.png, frame.width, frame.height, st.elements, st.action);
         await writeFile(join(outDir, `${name}.mark.png`), marked);
         if (!verdict.ok) {

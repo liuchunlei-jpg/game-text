@@ -6,9 +6,6 @@ browser:
   # 截图放大 2 倍（750×1334）：这款游戏的引导手指、小字太小，1 倍时看不清
   scale: 2
 
-safety:
-  blockKeywords: [購入, 課金, チャージ, ¥, 円, ショップ]
-
 goals:
   levelup:
     name: 升级
@@ -54,8 +51,8 @@ goals:
           levelGte: 2
         limits: { maxSteps: 200, maxMinutes: 40 }
 
-      # 4 支付：先不启用。需要先定 stg 测试支付怎么付，并且让这一步能放开 safety.blockKeywords（購入、¥、円…），
-      # 否则购买按钮会被守卫拦下。用 g_payend 判成功：p_paysucceed 可能是服务端事件，浏览器里不一定看得到。
+      # 4 支付：先不启用（照 hotd 的写法加 allowPay: true，在支付面板里选 Test Pay）。
+      # 用 g_payend 判成功：p_paysucceed 可能是服务端事件，浏览器里不一定看得到。
       # - id: pay
       #   name: 支付
       #   text: |

@@ -217,7 +217,7 @@ npm run g -- learn foo levelup
 
 ## 常见问题
 
-- **支付步骤**：这一步写 `allowPay: true`（不按 `blockKeywords` 拦截），在 stg 的支付面板里选 TestPay 付款；hotd 已启用，其他游戏还注释着。
+- **支付步骤**：这一步写 `allowPay: true`（提示词里允许点购买、支付按钮），在 stg 的支付面板里选 TestPay 付款；hotd 已启用，其他游戏还注释着。
 - **每局位置都不同的步骤**（切服、取名）：在脚本里用模板找到位置再点，或者那一步写 `g.ai()` 交给 AI。
 - **想改 `src/` 来适配这款游戏**：先考虑改成对所有 G123 游戏通用的逻辑，或者新增 yaml 字段。游戏之间的差异只放在 yaml、hints 和自动脚本里。
 - **改了 `src/config.ts` 的 schema**：运行 `npm run schema` 重新生成 `games/schema.json`。

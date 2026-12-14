@@ -8,9 +8,6 @@ browser:
   # 截图放大 2 倍：已接入的游戏都是这样，引导手指、小字在 1 倍时看不清
   scale: 2
 
-safety:
-  blockKeywords: [購入, 課金, チャージ, ¥, 円, ショップ]
-
 goals:
   levelup:
     name: 升级
