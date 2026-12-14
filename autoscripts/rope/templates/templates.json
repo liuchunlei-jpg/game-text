@@ -1,0 +1,110 @@
+{
+ "screenWidth": 750,
+ "templates": [
+  {
+   "name": "level-badge",
+   "file": "level-badge.png",
+   "threshold": 20,
+   "note": "关卡盘面：左上角徽章上的「レベル」（下面的数字不截）",
+   "source": {
+    "png": "runs/rope/stress/demos/20261214-164822-run/0004.png",
+    "box": [
+     72,
+     26,
+     92,
+     40
+    ]
+   }
+  },
+  {
+   "name": "continue",
+   "file": "continue.png",
+   "threshold": 20,
+   "note": "绿色按钮上的「続ける」：过关画面、限时说明弹窗都是它",
+   "source": {
+    "png": "runs/rope/stress/demos/20261214-164822-run/0013.png",
+    "box": [
+     308,
+     1038,
+     134,
+     56
+    ]
+   }
+  },
+  {
+   "name": "home-tab",
+   "file": "home-tab.png",
+   "threshold": 20,
+   "note": "主页：底部中间的房子图标（「プレイ」按钮可能被引导手指挡住，所以认它）",
+   "source": {
+    "png": "runs/rope/stress/demos/20261214-164822-run/0007.png",
+    "box": [
+     325,
+     1180,
+     100,
+     80
+    ]
+   }
+  },
+  {
+   "name": "scissors-hint",
+   "file": "scissors-hint.png",
+   "threshold": 20,
+   "note": "第 5 关剪刀道具引导：「はさみを使ってロープを切ってください」",
+   "source": {
+    "png": "runs/rope/stress/demos/20261214-164822-run/0027.png",
+    "box": [
+     100,
+     972,
+     540,
+     46
+    ]
+   }
+  },
+  {
+   "name": "cut-cancel",
+   "file": "cut-cancel.png",
+   "threshold": 20,
+   "note": "剪刀使用中：底部的「キャンセル」",
+   "source": {
+    "png": "runs/rope/stress/demos/20261214-164822-run/0028.png",
+    "box": [
+     270,
+     1172,
+     210,
+     56
+    ]
+   }
+  },
+  {
+   "name": "clear-title",
+   "file": "clear-title.png",
+   "threshold": 35,
+   "note": "过关画面的标题「レベルクリア！」（彩纸会飘过，阈值放宽；别的画面最小差 59）",
+   "source": {
+    "png": "runs/rope/stress/demos/20261214-164822-run/0002.png",
+    "box": [
+     170,
+     225,
+     400,
+     70
+    ]
+   }
+  },
+  {
+   "name": "loading-logo",
+   "file": "loading-logo.png",
+   "threshold": 20,
+   "note": "启动加载画面：中间的游戏标题 logo（下面的进度条百分比会变，不截）",
+   "source": {
+    "png": "runs/rope/levelup/play/20261214-162529/20261214-162529-run/0002.png",
+    "box": [
+     260,
+     300,
+     210,
+     150
+    ]
+   }
+  }
+ ]
+}

@@ -16,6 +16,18 @@ goals:
     success:
       levelGte: 2
 
+  # 压测用：没有明确终点，一关一关往后打。先定到 6 级（连过 5 关），用来看每一关的盘面是不是固定的
+  stress:
+    name: 连续过关
+    text: |
+      一关一关解开绳子往后打，把等级升到 6 级。
+    success:
+      levelGte: 6
+    limits:
+      maxSteps: 150
+      maxCostUsd: 3
+      maxMinutes: 30
+
   # TestHub 打点校验全流程：checklist（1-6）+ 换新号的异常流程 anomaly_checklist（7-9）
   tracking:
     name: 打点校验全流程
