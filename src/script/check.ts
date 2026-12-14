@@ -14,6 +14,7 @@ import { autoScriptDir, goalScriptDir, ROOT_DIR } from "../paths.js";
 import { Game, ScriptStop, type Host } from "./game.js";
 import type { Case } from "../train/cases.js";
 import { loadScript } from "./load.js";
+import { UNKNOWN_RULE } from "./rules.js";
 import { Templates, templatesDir } from "./templates.js";
 
 // ───────────── 录像的帧 ─────────────
@@ -539,10 +540,14 @@ export interface CaseCheck {
 const moveText = (m: ScriptMove): string =>
   m.kind === "act" ? `点了 ${actText(m.action)}` : m.kind === "ai" ? `交给 AI：${m.why}` : m.kind === "wait" ? "没动手（等待）" : "脚本已结束";
 
+/** 看这一帧时有规则认出了它（不是只有「认不出」）：认不出的画面真跑时不动几秒就交给 AI，不能算"等着" */
+const recognized = (m: ScriptMove) => m.kind === "wait" && m.rules.some((r) => r !== UNKNOWN_RULE);
+
 /**
  * 把用例的一帧交给脚本，看它做什么，和期望比：
  * - tap：脚本要主动点，且点在期望区域里
- * - wait：脚本不能点（等着）
+ * - wait：脚本不能点，而且要有规则认出这一帧（认出了在等）
+ * - avoid：脚本不能点在这个区域里（真跑时点了没反应）；点别处、或者认出画面后等着都行
  * 用例记了当时的脚本状态（c.state）就从那个状态开跑，靠 when 状态条件的规则才判得对。
  */
 export async function checkCase(app: string, goal: string, c: Case, opts: { fresh?: boolean } = {}): Promise<CaseCheck> {
@@ -553,8 +558,23 @@ export async function checkCase(app: string, goal: string, c: Case, opts: { fres
   if (!f) return { ok: false, detail: "没有跑出这一帧", move: { kind: "ended" } };
   const m = f.script;
   if (c.expect.kind === "wait") {
+    if (m.kind === "wait" && !recognized(m))
+      return { ok: false, detail: "没认出这一帧（规则都没对上）：真跑时画面不动几秒就会交给 AI；要有规则认出它再等", move: m };
     const ok = m.kind === "wait";
-    return { ok, detail: ok ? "按预期等着" : `没等着：${moveText(m)}`, move: m };
+    return { ok, detail: ok ? "认出了、按预期等着" : `没等着：${moveText(m)}`, move: m };
+  }
+  if (c.expect.kind === "avoid") {
+    const [x, y, w, h] = c.expect.box;
+    if (m.kind === "wait")
+      return recognized(m)
+        ? { ok: true, detail: "认出了、没点（等着）", move: m }
+        : { ok: false, detail: "没认出这一帧（规则都没对上）：真跑时画面不动几秒就会交给 AI", move: m };
+    if (m.kind !== "act") return { ok: false, detail: moveText(m), move: m };
+    const p = m.action as { x?: number; y?: number };
+    const inside = isTap(m.action) && typeof p.x === "number" && typeof p.y === "number" && p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h;
+    return inside
+      ? { ok: false, detail: `还是点在没反应的地方（${p.x}, ${p.y}），要避开 [${x}, ${y}, ${w}, ${h}]`, move: m }
+      : { ok: true, detail: `没点那块：${moveText(m)}`, move: m };
   }
   if (m.kind !== "act" || !isTap(m.action)) return { ok: false, detail: `没点：${moveText(m)}`, move: m };
   if (c.expect.loose) return { ok: true, detail: `动手了（等价选项，不限位置）：${moveText(m)}`, move: m };

@@ -29,7 +29,7 @@ import { goalScriptDir, ROOT_DIR, runsDir } from "../paths.js";
 import { scriptPath } from "../script/load.js";
 import { fixHole, demosFor, type FixOutcome, type TrainCtx } from "./fix.js";
 import { raceFix } from "./attempts.js";
-import { collectCases, collectSlowCases, readCases } from "./cases.js";
+import { collectCases, collectNoChangeCases, collectSlowCases, readCases } from "./cases.js";
 import { detectHoles, formatHoles, sameHole, trailingClean, type Hole, type HoleId, type TrainRun } from "./holes.js";
 import { checkCase } from "../script/check.js";
 import { playRuns, playOne, runDirsIn, writeVerifyReport } from "./verify.js";
@@ -279,6 +279,10 @@ async function main() {
         (await collectSlowCases(app, goal, holes).catch((err) => {
           console.log(`收集认得慢的用例失败：${(err as Error).message}`);
           return 0;
+        })) +
+        (await collectNoChangeCases(app, goal, holes).catch((err) => {
+          console.log(`收集点了没反应的用例失败：${(err as Error).message}`);
+          return 0;
         }));
       if (added) console.log(`用例：新增 ${added} 条（autoscripts/${app}/${goal}/cases.json）`);
     }
@@ -342,9 +346,16 @@ async function main() {
     console.log(`\n━━ 第 ${roundNo} 轮：修 ${picked.length} 个漏洞（共 ${fixable.length} 个可修）━━`);
     let broke = false;
     let changed = false;
-    // 跨轮统计同一个洞真的修过、没修好几次（包括这一轮前面的），累计 2 次就交给人；"已经交给人工"的跳过记录不算
+    // 跨轮统计同一个洞没修好几次（包括这一轮前面的），累计 2 次就交给人；"已经交给人工"的跳过记录不算。
+    // 以前轮"修好了"（验收通过、或者用例已通过跳过）的，这一轮这个洞又出现了，说明没修好，也算一次——
+    // 不然验收测不出的洞会每轮"修好"一遍，永远停不下来
     const idOf = (f: FixRecord): HoleId => ({ kind: f.hole?.kind as Hole["kind"], key: f.key || f.hole?.title || "", rule: f.rule, hash: f.hash });
-    const failedBefore = (hole: Hole) => rounds.flatMap((r) => r.fixes ?? []).filter((f) => !f.ok && !f.skipped && sameHole(idOf(f), hole));
+    const failedBefore = (hole: Hole) =>
+      rounds.flatMap((r) =>
+        (r.fixes ?? []).filter(
+          (f) => sameHole(idOf(f), hole) && ((!f.ok && !f.skipped) || (r !== record && f.ok)),
+        ),
+      );
     /** 修复记录里认洞用的几样 */
     const ident = (hole: Hole) => ({ key: hole.key, ...(hole.rule ? { rule: hole.rule } : {}), ...(hole.hash ? { hash: hole.hash } : {}) });
     for (const [i, hole] of picked.entries()) {
@@ -355,11 +366,11 @@ async function main() {
           ok: false,
           restored: false,
           skipped: true,
-          reason: "已经失败 2 次，交给人工",
+          reason: "已经修了 2 次没修好，交给人工",
           turns: 0,
           costUsd: 0,
         });
-        console.log(`\n【跳过】${hole.title}：已经失败 2 次，交给人工`);
+        console.log(`\n【跳过】${hole.title}：已经修了 2 次没修好（没通过验收，或者通过了下一轮还在），交给人工`);
         continue;
       }
 
@@ -437,7 +448,8 @@ async function main() {
           reason: skipped ? "没有改动" : out.result.reason,
           turns: out.result.turns,
           costUsd: out.result.usage.costUsd,
-          ...(out.restored ? { attempt: attemptText(out.result.finalText, out.check.report) } : {}),
+          // 没通过的记下来给下次修的模型看；通过了的也记：下一轮这个洞还在，就是"验收过了但没修好"
+          ...(out.restored || out.changed ? { attempt: `${out.restored ? "" : "（当时验收通过了，但下一轮跑局这个洞还在）"}${attemptText(out.result.finalText, out.check.report)}` } : {}),
           ...(out.disputed.length ? { disputed: out.disputed } : {}),
         });
         if (out.disputed.length) console.log(`有争议的用例（等人确认，cases.json 里的 disputed）：${out.disputed.join("、")}`);
