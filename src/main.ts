@@ -10,6 +10,7 @@
  *   --profile                 用持久化 profile 继续同一个账号；不加则每次都是新账号
  *   --keep                    结束后不关浏览器
  *   --no-script               不用自动脚本（autoscripts/<appId>/<goalId>/script.ts），全程问 AI，用来对比
+ *                             （有 script.ts 的目标默认只按脚本跑、不调用 AI；只有 --purpose practice 的训练局认不出画面时问 AI）
  *   --no-guides               不认引导标识（autoscripts/<appId>/guides/），用来对比
  *   --purpose <用途>          online（默认，正式运行）、practice（练习）、explore（探索：不用脚本和引导标识，每步都问 AI）；
  *                             以前还有 selftest（自测）、verify（验证）、regress（线上回归）。只影响用不用脚本和 run.json 里记的用途
@@ -35,6 +36,8 @@ import { checkAction, type Verdict } from "./guard.js";
 import { Guides } from "./guide.js";
 import { dhash } from "./hash.js";
 import type { RepeatResult } from "./macro.js";
+import { BIG_CHANGE, NO_CHANGE, POLL_MS, pctText, resultText, timestamp } from "./run-util.js";
+import { runScripted, usesRunner } from "./runner.js";
 import { RunMemory, type StepRecord } from "./memory/run.js";
 import { writeReport } from "./report.js";
 import { capturePaths, describeSuccess, judge } from "./success.js";
@@ -53,19 +56,6 @@ try {
 
 /** 最近几步带给模型 */
 const RECENT_STEPS = 10;
-/** 动作执行后画面变化低于它，就提示"几乎没变" */
-const NO_CHANGE = 0.03;
-/** 变化超过它才算真的切换了画面（战斗动画实测 2%～12%，界面切换 70% 以上） */
-const BIG_CHANGE = 0.3;
-/** 不调用 AI 的步骤（只等上报）多久看一次 */
-const POLL_MS = 1000;
-
-function timestamp(d = new Date()): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-}
-
-const pctText = (d: number) => `${(d * 100).toFixed(1)}%`;
 
 /** 终端颜色：输出到终端才加（训练、play 的子进程继承终端也算）；重定向到文件、设了 NO_COLOR 就不加，FORCE_COLOR 强制加 */
 const COLOR = !process.env.NO_COLOR && (!!process.env.FORCE_COLOR || !!process.stdout.isTTY);
@@ -73,27 +63,6 @@ const AI_LINE = "1;36"; // 调用 AI 的帧：粗体青色
 const AI_REASON = "36"; // AI 给的理由：青色
 const AI_FAIL = "1;31"; // AI 调用失败：粗体红色
 const paint = (code: string, s: string) => (COLOR ? `\x1b[${code}m${s}\x1b[0m` : s);
-
-/** 动作执行后的结果描述（给日志和"最近几步"记忆） */
-function resultText(o: { blocked: string | null; macro: RepeatResult | null; action: Action | null; diff: number; animating: boolean }): string {
-  const { macro, diff } = o;
-  if (o.blocked) return `被拦截：${o.blocked}`;
-  if (macro) {
-    const p = (macro.diff * 100).toFixed(0);
-    return {
-      big_change: `连续点了 ${macro.taps} 次后画面大幅变化（${p}%），已停下`,
-      max_taps: `连续点满 ${macro.taps} 次，画面没有大变化（${p}%），请看看是不是该换操作`,
-      max_time: `连续点了 ${macro.taps} 次到达时间上限，画面没有大变化（${p}%）`,
-      external: `连续点了 ${macro.taps} 次，系统停止（已达成目标或被中断）`,
-    }[macro.stopReason];
-  }
-  const pct = pctText(diff);
-  if (o.action?.type === "wait") return `等待完成，画面变化 ${pct}`;
-  // 前后两帧都没稳定时，小幅变化多半只是动画（战斗、引导波纹），不能说明动作起了作用
-  if (o.animating) return `画面一直在动，没法从画面判断这一步有没有效果（变化 ${pct}，多半只是动画）`;
-  if (diff < NO_CHANGE) return `画面几乎没变（${pct}），可能没点中或者这里不能点`;
-  return `画面有变化（${pct}）`;
-}
 
 async function main() {
   const { values, positionals } = parseArgs({
@@ -109,6 +78,7 @@ async function main() {
       out: { type: "string" },
       "run-dir": { type: "string" },
       slot: { type: "string" },
+      "max-minutes": { type: "string" },
     },
   });
   const [appId, goalId] = positionals;
@@ -118,10 +88,28 @@ async function main() {
     );
     process.exit(1);
   }
+  // 有 script.ts 的目标交给运行器（runner.ts）：只按脚本跑，不调用 AI。训练局、探索局、--no-script 除外
+  if (usesRunner(appId, goalId, values.purpose as string, values["no-script"])) {
+    await runScripted({
+      appId,
+      goalId,
+      maxSteps: values["max-steps"] ? Number(values["max-steps"]) : undefined,
+      maxMinutes: values["max-minutes"] ? Number(values["max-minutes"]) : undefined,
+      profile: values.profile,
+      keep: values.keep,
+      noGuides: values["no-guides"],
+      purpose: values.purpose as string,
+      out: values.out,
+      runDir: values["run-dir"],
+      slot: values.slot !== undefined ? Number(values.slot) : undefined,
+    });
+    process.exit(0);
+  }
   /** 当前这一步的配置（分步目标换步时换成下一步的，见 enterStep） */
   let config = await loadConfig(appId, goalId);
   if (values["max-steps"]) config.limits.maxSteps = Number(values["max-steps"]);
   if (values["max-cost"]) config.limits.maxCostUsd = Number(values["max-cost"]);
+  if (values["max-minutes"]) config.limits.maxMinutes = Number(values["max-minutes"]);
   const { maxSteps, maxCostUsd, maxMinutes } = config.limits;
   const scale = config.browser.scale;
 
@@ -142,6 +130,11 @@ async function main() {
   /** 自动脚本：每个 step 一个函数；探索时不用 */
   const scripts =
     !values["no-script"] && purpose !== "explore" ? await loadScript(goalScriptDir(config.appId, config.goalId), config.goalId) : null;
+  /**
+   * 有 script.ts 的目标只按脚本跑，不调用 AI：认不出画面、脚本走完了还没成功，都直接停下。
+   * 只有训练局（practice）让 AI 接一步：train 靠这些帧找脚本的漏洞，而且要接着往后跑才看得到后面的洞。
+   */
+  const scriptAi = purpose === "practice";
   const templates = scripts ? await Templates.load(templatesDir(autoScriptDir(config.appId))) : null;
   const memory = new RunMemory(config.success.levelGte ?? null);
   const stuck = new StuckDetector(scale);
@@ -158,7 +151,7 @@ async function main() {
   if (guides) console.log(`引导标识：${guides.names}，没有脚本的步骤画面上认出来就点，不问 AI`);
   console.log(
     scripts
-      ? `自动脚本：${[...scripts.keys()].join("、")}（${templates!.names.length} 个画面模板），这些步骤按脚本走，认不出才问 AI`
+      ? `自动脚本：${[...scripts.keys()].join("、")}（${templates!.names.length} 个画面模板），${scriptAi ? "按脚本走，认不出的画面问 AI（训练局）" : "只按脚本走，不调用 AI"}`
       : purpose === "explore" || values["no-script"]
         ? "自动脚本：不用，每步都问 AI"
         : "自动脚本：这个目标还没有，每步都问 AI",
@@ -251,6 +244,7 @@ async function main() {
   let stepStartScript = 0;
   /** 这一步里调用了 AI 的帧（验证报告用：有脚本的步骤调用了 AI，说明游戏可能更新了） */
   let stepAiFrames: { frame: number; screen: string; why: string }[] = [];
+  let stepMissFrames: { frame: number; why: string }[] = [];
   const stepResults: {
     id: string;
     name: string;
@@ -264,6 +258,8 @@ async function main() {
     /** 这一步有没有游戏脚本 */
     hasScript: boolean;
     aiFrames: { frame: number; screen: string }[];
+    /** 脚本接不住、又不调用 AI 而停下的帧 */
+    missFrames: { frame: number; why: string }[];
     /** 这一步期间收到的平台上报（类型，按时间顺序） */
     events: string[];
   }[] = [];
@@ -281,6 +277,7 @@ async function main() {
       scriptSteps: scriptSteps - stepStartScript,
       hasScript: !!scripts?.has(config.steps[config.stepIndex].id),
       aiFrames: stepAiFrames,
+      missFrames: stepMissFrames,
       events: signals.reports.slice(stepReportStart).map((r) => r.type),
     });
     if (multi) console.log(`    【步骤】${stepTag()} ${reason}`);
@@ -319,6 +316,7 @@ async function main() {
     stepStartLlm = llmCalls;
     stepStartScript = scriptSteps;
     stepAiFrames = [];
+    stepMissFrames = [];
     stuck.progress(step);
     notes.push(`第 ${config.stepIndex} 步「${prev.name}」已完成。${how}现在开始第 ${i + 1} 步「${st.name}」。`);
     console.log(`    【步骤】开始${stepTag()}：${stepLine(st)}`);
@@ -601,7 +599,31 @@ async function main() {
         ai: async (why, info) => {
           frame = await waitStable(page);
           const { name, hash } = await newStep();
-          await aiStep(why, name, hash, info?.state);
+          if (scriptAi) return aiStep(why, name, hash, info?.state);
+          // 不调用 AI：记下这一帧（train 以后照它补规则），停下
+          const rec: StepRecord = {
+            step,
+            auto: "script",
+            screen: "（脚本接不住）",
+            screenType: "unknown",
+            actType: "wait",
+            x: null,
+            y: null,
+            action: "停下",
+            target: "",
+            expect: "",
+            result: why,
+            bigChange: false,
+            expectMet: "unknown",
+            events: takeEvents(),
+            note: "游戏脚本接不住，这个目标不调用 AI",
+          };
+          memory.add(rec);
+          stepMissFrames.push({ frame: step, why });
+          console.log(`#${name} [script] ${why} | 这个目标有脚本，不调用 AI，停下`);
+          await writeStep(step, { step, auto: "script", miss: true, hash, why, ...(info?.state ? { scriptState: info.state } : {}), result: why, record: rec });
+          stopReason = `脚本接不住：${why}`;
+          finishStep(false, stopReason);
         },
         stop: () => stopReason || (decided() ? "成功条件有了结果" : null) || limitReason(),
         level: () => signals.level,
@@ -612,11 +634,11 @@ async function main() {
       }
     : null;
 
-  /** 跑这一步的游戏脚本；结束（走完、停下、出错）后记下原因，剩下的交给主循环（AI） */
+  /** 跑这一步的游戏脚本；结束（走完、停下、出错）后记下原因；训练局剩下的交给主循环（AI），其他局就此停下 */
   const runScript = async (fn: ScriptFn): Promise<void> => {
     const i = config.stepIndex;
     scriptEnd.set(i, "还在跑");
-    console.log(`    【脚本】开始${multi ? stepTag() : ""}：按游戏脚本走，认不出的画面才问 AI`);
+    console.log(`    【脚本】开始${multi ? stepTag() : ""}：按游戏脚本走，${scriptAi ? "认不出的画面才问 AI" : "不调用 AI"}`);
     const g = new Game(host!);
     try {
       await fn(g);
@@ -672,6 +694,12 @@ async function main() {
     if (scriptFn && !scriptEnd.has(config.stepIndex)) {
       await runScript(scriptFn);
       continue;
+    }
+    // 有 script.ts 的目标不调用 AI：脚本结束了还没成功、或者这一步没写脚本，就停下
+    if (scripts && !scriptAi) {
+      stopReason = scriptFn ? `脚本${scriptEnd.get(config.stepIndex)}` : `script.ts 里没有${multi ? stepTag() : "这个目标"}的脚本`;
+      finishStep(false, stopReason);
+      break;
     }
 
     const { name, hash } = await newStep();

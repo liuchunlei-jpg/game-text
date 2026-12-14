@@ -80,7 +80,7 @@ export const STEPS: Step[] = [
     name: "跑局",
     command: { name: "play", usage: "<app> <goal> [--runs 1] [--parallel N] [--publish] [--no-guides]", run: ["src/train/verify.ts"] },
     note:
-      "用自动脚本跑 N 局（脚本认不出的画面才问 AI），出汇总报告，人看着验证。上线前 --runs 3 --publish：结果写进 autoscripts/…/verify.json 作为上线证据；" +
+      "跑 N 局，出汇总报告，人看着验证：有自动脚本的目标起运行器（只按脚本跑，不调用模型，接不住就停下），没有脚本的目标每步问 AI。上线前 --runs 3 --publish：结果写进 autoscripts/…/verify.json 作为上线证据；" +
       "上线后反复 play 就是线上回归（只留记录）",
     columns: [
       { key: "verify", name: "验证", who: "ai", src: "autoscripts/<app>/<goal>/verify.json（play --publish）" },
@@ -91,12 +91,14 @@ export const STEPS: Step[] = [
 
 /** 不属于某一步、但常用的命令 */
 export const TOOLS: Command[] = [
+  { name: "run", usage: "<app> <goal> [--max-minutes N] [--keep]", run: ["src/runner.ts"] },
   { name: "check", usage: "", run: ["src/check-games.ts"] },
   { name: "learn", usage: "<app> <goal> [--force]", run: ["src/learn-demo.ts"] },
   { name: "template", usage: "crop|scan|find|dry|prepare|grid …", run: ["src/script/tool.ts"] },
 ];
 
 export const TOOL_TEXT: Record<string, string> = {
+  run: "运行器：只按自动脚本跑一局，不调用模型（压测时多副本跑的就是它；play 对有脚本的目标也是起它）",
   check: "检查所有游戏的配置（改了 yaml、hints.md 之后）",
   learn: "从演示提炼提示（不在主流程里；给还没写脚本、要全程靠 AI 跑的目标用）",
   template: "画面模板：从截图截模板、在录像上标定阈值（写游戏脚本时用）",

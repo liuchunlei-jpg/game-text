@@ -1,6 +1,6 @@
 # game-text：AI 自动玩 G123 网页游戏
 
-一个看截图、用鼠标键盘操作的 agent，用来测试 G123 网页游戏。每个目标有一份**自动脚本**：脚本认画面模板、点按钮，认不出的画面才把截图交给 AI，AI 描述画面、给出下一个动作，程序用 Playwright 执行，循环直到达成目标。
+一个看截图、用鼠标键盘操作的 agent，用来测试 G123 网页游戏。按目标分两种跑法：目标有**自动脚本**（`script.ts`）就只按脚本跑，脚本认画面模板、点按钮，不调用 AI，接不住就停下；没有脚本的目标按配置每一步把截图交给 AI，AI 描述画面、给出下一个动作，程序用 Playwright 执行，循环直到达成目标。
 和游戏引擎无关，不往游戏里注入任何代码；只旁听平台上报（`/reports`）来判断等级等进度。
 
 当前进展：hotd、shinchan 新账号升到 2 级有自动脚本，正常情况下几乎不调用 AI（shinchan 实测 48 步里 46 步按脚本，约 5 分钟）；没有脚本的目标全程靠 AI。
@@ -106,7 +106,8 @@ npm run g -- check                          # 检查所有游戏的配置
 ### 自动脚本（autoscripts/<appId>/<goalId>/script.ts）
 
 自动脚本是一段 TypeScript，由 Claude 读人类演示和跑过的局写出来，每个游戏每个目标一份。能表达循环、条件、等待（"∨ 一直点到对话框消失"、"等字打完再点"、"盲盒先关对话再翻 5 个"）。
-有脚本的步骤按它走；脚本认不出的画面交给 AI 做一步，再回到脚本；脚本走完了成功条件还没满足，剩下的交给 AI。探索局不用。
+目标有 `script.ts` 就交给运行器（`src/runner.ts`，见下面「运行器」），只按它跑，不调用 AI：认不出画面、脚本走完了成功条件还没满足、某一步没写脚本，都记下那一帧（`run.json` 的 `missFrames`）停下，这一局算没成功。
+只有 train 的训练局例外：认不出的画面交给 AI 做一步再回到脚本，train 靠这些帧找漏洞。没有 `script.ts` 的目标每一步都问 AI。探索局不用脚本。
 
 - 脚本只拿到一个 `Game`（`src/script/game.ts`）：`look()` 看一眼画面，`find / findAll / has` 找画面模板，`guide()` 找引导标识，
   `tap()` 点击，`waitFor()` 等某个模板出现，`unknown()` 认不出时等画面（静止 6 秒交给 AI），`ai()` 交给 AI，`level` 上报的等级，`sleep()` 等一会儿。
@@ -131,22 +132,41 @@ npm run g -- check                          # 检查所有游戏的配置
   `dry` 有它时按它判（不然只和人点的位置比，"技能卡点哪张都行"这种等价选择会被算错），`scan --expect` 按它查模板。格式见 [docs/auto-onboarding.md](docs/auto-onboarding.md)，样例是 `autoscripts/hotd/levelup/plan.json`
 - 不想用脚本做对比时，加 `--no-script`
 
-### 每一局怎么跑（src/main.ts）
+### 运行器（src/runner.ts）
 
-`play` 是一局一局跑的，每局一个子进程。单独调试一局：`npx tsx src/main.ts <appId> <goalId> [参数]`。
+只按自动脚本跑一局、不调用模型的入口，压测时在机器上多副本运行的就是它（一个副本一个进程）：
+
+```bash
+npm run g -- run foo levelup                    # 新账号，按 autoscripts/foo/levelup/script.ts 跑到成功、上限或接不住为止
+npm run g -- run foo levelup --max-minutes 10   # 覆盖时间上限；还有 --max-steps、--profile、--keep、--no-guides、--out / --run-dir、--slot
+```
+
+- 目标有 `script.ts` 时，`play`（以及直接跑 `src/main.ts`）起的就是运行器；训练局（train）、探索局、`--no-script` 还是 `main.ts`
+- 它和它引用到的代码不带任何模型相关的部分（`brain.ts`、`llm/`、`guard.ts`、`stuck.ts`、`@anthropic-ai/sdk`），不需要 key；
+  只依赖 playwright、sharp、opencv-js、yaml、zod。改引用时别把模型代码带进来
+- 脚本接不住（认不出画面、点了一直没反应、脚本走完了成功条件还没满足、这一步没写脚本）就记下那一帧停下，这一局算没成功
+- 产物和 `main.ts` 的一局同一种格式：`NNNN.png`、`NNNN.json`、`run.json`（`runner: true`、`llmCalls: 0`、接不住的帧在 `goalSteps[].missFrames`）、`report.html`
+
+现在运行器还是从仓库里读 `games/<app>.yaml` 和 `autoscripts/<app>/`；脚本包的格式、怎么带到别的机器上还没定。
+
+### AI 跑局和训练局（src/main.ts）
+
+`play` 是一局一局跑的，每局一个子进程。没有脚本的目标单独调试一局：`npx tsx src/main.ts <appId> <goalId> [参数]`。
 
 每次开一个新账号，直到达成目标、超出步数 / 花费 / 时间上限，或卡住且自救无效。自动脚本**只读**，跑局不会修改它。
 
-分步目标每进入一步，看这一步有没有脚本。每一帧按这个顺序决定谁来做：
+目标有 `script.ts`：按规则表走，认出画面就点，不调用 AI，接不住就停下（见上面「自动脚本」）。
 
-1. **自动脚本**：有脚本的步骤按规则表走，认出画面就点，不调用 AI
-2. **引导标识**：脚本没接住（或这一步没有脚本）时，先在截图上找这款游戏的引导图标（`autoscripts/<appId>/guides/`，比如新手引导的手指；OpenCV 模板匹配，
+目标没有 `script.ts`（以及训练局里脚本没接住的帧），每一帧按这个顺序决定谁来做：
+
+1. **自动脚本**：只在训练局，有脚本的步骤先按规则表走
+2. **引导标识**：先在截图上找这款游戏的引导图标（`autoscripts/<appId>/guides/`，比如新手引导的手指；OpenCV 模板匹配，
    只比图标本身的像素；图标还转 ±15°、±30°、±45° 一起找，斜着指的手指也认得出，转了角度用更严的阈值 `rotatedThreshold`），
    找到就点它指的位置（点击偏移跟着图标一起转），不问 AI；一个图标连续 2 次点了没反应就停用。探索时不用
 3. **问 AI**：把截图、最近几步、hints 交给 AI，AI 给出下一个动作。每个 AI 帧记下为什么要问 AI（`NNNN.json` 的 `why`、`run.json` 的 `aiFrames`）：
    脚本认不出、脚本走完了 / 停下了 / 出错了、这一步没有脚本。以后 train 按它找该补哪条规则
 
-所以有脚本的步骤，正常情况下 AI 调用是 0 次；一旦调用了 AI，就说明脚本漏了画面，或者游戏更新了。
+所以有脚本的目标，`play` 的 AI 调用一定是 0 次；停在「脚本接不住」就说明脚本漏了画面，或者游戏更新了，用 train 修。
 
 参数：`--max-steps N`、`--max-cost USD` 覆盖配置里的上限；`--no-script` 不按自动脚本走；`--no-guides` 不认引导标识（这两个做对比用）；
 `--profile <目录>` 继续同一个账号；`--keep` 结束后不关浏览器。按 Ctrl+C 会在当前这一步做完后停止，并照常写总结。
@@ -200,7 +220,7 @@ npm run g -- train foo levelup                    # 跑一轮：3 局，找漏�
 npm run g -- train foo levelup --continue         # 看过报告，接着练下一轮
 ```
 
-程序用当前脚本并行跑几局新号（和 play 一样，脚本认不出的画面交给 AI），从局里找漏洞：交给 AI 的帧和 AI 当时的操作、
+程序用当前脚本并行跑几局新号（训练局里脚本认不出的画面交给 AI；play 不会），从局里找漏洞：交给 AI 的帧和 AI 当时的操作、
 点了没反应的规则、没用上的规则、脚本提前结束或整局失败。然后每个漏洞一次新的对话，只给它相关的脚本、那几帧截图和 AI 的动作，
 让它补模板、加规则、调阈值或顺序；发现的游戏规律写进 hints。
 
@@ -255,7 +275,9 @@ src/
   demo.ts、demo.html   录制人类演示：录制页显示游戏画面，把人的操作转发给游戏并录下来
   learn-demo.ts        从演示提炼 hints（不在主流程里）
   annotate.ts          给演示帧补标注（learn 用）
-  main.ts              主循环：脚本 → 引导标识 → AI
+  runner.ts            运行器：只按自动脚本跑一局，不调用模型（压测多副本跑的入口）
+  run-util.ts          runner.ts 和 main.ts 共用的小工具
+  main.ts              AI 跑局、训练局的主循环：脚本 → 引导标识 → AI；有脚本的目标转交给运行器
   config.ts            游戏配置的 schema、读配置（报错带行号），按 goalId / 步骤展开
   check-games.ts       检查所有游戏配置、生成 games/schema.json
   brain.ts             提示词、调用模型、把输出换成动作
@@ -271,7 +293,7 @@ src/
   guide.ts             引导标识：在截图上找图标（OpenCV 模板匹配，只比图标本身的像素）
   memory/run.ts        本局记忆
   paths.ts             所有存储路径
-  script/game.ts       自动脚本能用的操作（Game）、跑局时由 main.ts 提供的能力（Host）
+  script/game.ts       自动脚本能用的操作（Game）、跑局时由 runner.ts / main.ts 提供的能力（Host）
   script/templates.ts  画面模板：读取、在截图上找
   script/rules.ts      规则表的写法（tap / tapGuide / rule / script）
   script/load.ts       读自动脚本

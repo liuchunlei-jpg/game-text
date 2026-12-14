@@ -27,6 +27,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { loadConfig, type Config } from "../config.js";
 import { goalScriptDir, ROOT_DIR, RUNS_DIR, runsDir } from "../paths.js";
+import { usesRunner } from "../runner.js";
 import { describeSuccess } from "../success.js";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- 存档 JSON 按可选字段读 */
@@ -62,6 +63,8 @@ export interface StepRun {
   hasScript: boolean;
   /** 调用了 AI 的帧；why：脚本为什么没接住 */
   aiFrames: { frame: number; screen: string; why?: string }[];
+  /** 脚本接不住、又不调用 AI 而停下的帧 */
+  missFrames: { frame: number; why: string }[];
   events: string[];
 }
 
@@ -136,7 +139,9 @@ export function playOne(
   opts: PlayOpts = {},
 ): Promise<{ code: number | null; runDir: string }> {
   const runDir = newRunDir(dir, opts.slot);
-  const args = [join(ROOT_DIR, "src/main.ts"), appId, goalId, "--run-dir", runDir, "--purpose", purpose, ...extra];
+  // 有 script.ts 的目标直接起运行器（不带模型代码的那个入口），验的就是以后压测跑的东西；训练局等还是 main.ts
+  const entry = usesRunner(appId, goalId, purpose, extra.includes("--no-script")) ? "src/runner.ts" : "src/main.ts";
+  const args = [join(ROOT_DIR, entry), appId, goalId, "--run-dir", runDir, "--purpose", purpose, ...extra];
   if (opts.slot !== undefined) args.push("--slot", String(opts.slot));
   return new Promise((done) => {
     if (!opts.tag) {
@@ -243,6 +248,7 @@ function summarizeRun(dir: string, run: Json | null, steps: StepDef[]): RunSumma
         scriptSteps: s?.scriptSteps ?? 0,
         hasScript: !!s?.hasScript,
         aiFrames: s?.aiFrames ?? [],
+        missFrames: s?.missFrames ?? [],
         events: s?.events ?? [],
       };
     }),
@@ -255,7 +261,16 @@ function findAlerts(runs: RunSummary[], steps: StepDef[]): Alert[] {
   for (const r of runs) {
     for (const [i, s] of r.goalSteps.entries()) {
       const d = steps[i];
-      if (!s.reached || !d.act || !s.hasScript || s.llmCalls === 0) continue;
+      if (!s.reached || !d.act || !s.hasScript) continue;
+      if (s.missFrames.length)
+        alerts.push({
+          run: r.dir,
+          stepId: d.id,
+          stepName: d.name,
+          frames: s.missFrames.map((f) => ({ frame: f.frame, screen: "（脚本接不住）", why: f.why })),
+          text: `「${d.name}」的自动脚本接不住画面，停下了（有脚本的目标不调用 AI）：${s.missFrames[0].why}。要用 train 修脚本`,
+        });
+      if (s.llmCalls === 0) continue;
       alerts.push({
         run: r.dir,
         stepId: d.id,
