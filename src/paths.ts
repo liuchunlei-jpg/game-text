@@ -31,6 +31,8 @@ export const gameYamlPath = (appId: string) => join(GAMES_DIR, `${appId}.yaml`);
 export const gameHintsPath = (appId: string) => join(GAMES_DIR, `${appId}.hints.md`);
 /** 上报细则的规则（字段、时间顺序、重复……），所有游戏共用；从 hh 导出一次存下来的 */
 export const trackingRulesPath = join(GAMES_DIR, "tracking-rules.json");
+/** 所有游戏共用的提示（写法同 games/<appId>.hints.md，小节按 _template.yaml 校验） */
+export const commonHintsPath = join(GAMES_DIR, "_common.hints.md");
 /** 新游戏 yaml 的模板 */
 export const gameTemplatePath = join(GAMES_DIR, "_template.yaml");
 /** 一次自动配置（new）的过程记录 */

@@ -2,13 +2,14 @@
  * 配置：每款游戏两个文件，都是人写的：
  * - games/<appId>.yaml      测什么：这款游戏的设置、各个目标（goals）的描述、成功条件、上限
  * - games/<appId>.hints.md  怎么玩：给 AI 的提示（游戏通用的、某个目标的、某一步的），见 parseHints
+ * 另有所有游戏共用的 games/_common.hints.md：通用经验（写法同 hints.md，小节按 games/_template.yaml 的目标、步骤校验），见 parseCommonHints
  * 跑局时用 (appId, goalId) 取出一份展开后的 Config：游戏设置 + 这个目标的描述、成功条件、上限、提示。
  */
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { isMap, isScalar, LineCounter, parseDocument, type Node } from "yaml";
+import { isMap, isScalar, LineCounter, parse as parseYaml, parseDocument, type Node } from "yaml";
 import { z } from "zod";
-import { gameHintsPath, gameYamlPath, GAMES_DIR } from "./paths.js";
+import { commonHintsPath, gameHintsPath, gameTemplatePath, gameYamlPath, GAMES_DIR } from "./paths.js";
 
 export { GAMES_DIR };
 
@@ -163,6 +164,10 @@ export type Config = Omit<Game, "goals" | "hints"> & {
   goalText: string;
   /** 游戏 hints + 目标 hints（不含步的 hints） */
   baseHints: string;
+  /** 所有游戏共用的提示（games/_common.hints.md），整份；commonHints 从它取 */
+  common: Hints;
+  /** 共用提示里用于当前这一步的：通用 + 这个目标 + 这一步 */
+  commonHints: string;
 };
 
 /**
@@ -239,7 +244,12 @@ export const HINTS_GAME_SECTION = "通用";
  *
  * 小节名不是「通用」、已有的 goalId 或「goalId / stepId」就报错；第一个 ## 之前不能写提示。
  */
-export function parseHints(text: string, file: string, yaml: GameYaml): { hints: Hints; errors: string[] } {
+/** parseHints 校验小节名只用到目标和步骤的 id */
+export interface HintSections {
+  goals: Record<string, { steps?: { id: string }[] }>;
+}
+
+export function parseHints(text: string, file: string, yaml: HintSections): { hints: Hints; errors: string[] } {
   const hints: Hints = { game: "", goals: {}, steps: {} };
   const errors: string[] = [];
   const items = new Map<string, string[]>();
@@ -355,7 +365,7 @@ export const DEFAULTS = {
   step: { act: true, start: "none", allowPay: false, optional: false },
 };
 
-export function goalConfig(game: Game, goalId: string): Config {
+export function goalConfig(game: Game, goalId: string, common: Hints = EMPTY_HINTS): Config {
   const g = game.goals[goalId];
   if (!g) throw new Error(`${game.appId} 没有目标 ${goalId}，可选：${Object.keys(game.goals).join("、")}`);
   const { goals: _, hints, ...rest } = game;
@@ -379,6 +389,8 @@ export function goalConfig(game: Game, goalId: string): Config {
     stepIndex: 0,
     goalText: g.steps ? g.text.trim() : "",
     baseHints,
+    common,
+    commonHints: "",
   };
   return stepConfig(base, 0);
 }
@@ -405,9 +417,40 @@ export function stepConfig(config: Config, i: number): Config {
     allowPay: st.allowPay,
     optional: st.optional,
     hints: [config.baseHints, st.hints.trim()].filter(Boolean).join("\n"),
+    commonHints: [config.common.game, config.common.goals[config.goalId], config.common.steps[`${config.goalId}/${st.id}`]]
+      .map((h) => (h ?? "").trim())
+      .filter(Boolean)
+      .join("\n"),
   };
 }
 
 export async function loadConfig(appId: string, goalId: string): Promise<Config> {
-  return goalConfig(await loadGame(appId), goalId);
+  return goalConfig(await loadGame(appId), goalId, await loadCommonHints());
+}
+
+// ───────────────────────────── 共用提示 _common.hints.md ─────────────────────────────
+
+export const EMPTY_HINTS: Hints = { game: "", goals: {}, steps: {} };
+
+/** 模板（games/_template.yaml）里的目标和步骤：共用提示的小节按它校验 */
+export function templateSections(templateText: string): HintSections {
+  const raw = parseYaml(templateText.split("\n").filter((l) => !l.startsWith("#!")).join("\n")) as {
+    goals?: Record<string, { steps?: { id: string }[] }>;
+  };
+  return { goals: raw?.goals ?? {} };
+}
+
+/**
+ * 解析所有游戏共用的提示 games/_common.hints.md：写法和 games/<appId>.hints.md 一样，
+ * 小节是「通用」、模板里的 goalId 或「goalId / stepId」。一款游戏有同名的目标、步骤时才用到对应小节。
+ */
+export function parseCommonHints(text: string, templateText: string): { hints: Hints; errors: string[] } {
+  return parseHints(text, "games/_common.hints.md", templateSections(templateText));
+}
+
+export async function loadCommonHints(): Promise<Hints> {
+  if (!existsSync(commonHintsPath)) return EMPTY_HINTS;
+  const { hints, errors } = parseCommonHints(await readFile(commonHintsPath, "utf8"), await readFile(gameTemplatePath, "utf8"));
+  if (errors.length) throw new Error(`共用提示有误：\n${errors.join("\n")}`);
+  return hints;
 }

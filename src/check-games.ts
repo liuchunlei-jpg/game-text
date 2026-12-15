@@ -7,15 +7,15 @@
  *   npm run schema                 重新生成 games/schema.json（改了 config.ts 里的 schema 之后运行）
  *
  * 错误：yaml 语法、不认识的键、类型不对、appId 和文件名不一致、目标展开失败；hints.md 的小节不是已有的目标或步骤、提示写在小节外；
- *       有 hints.md 却没有对应的 yaml。
+ *       有 hints.md 却没有对应的 yaml；games/_common.hints.md（所有游戏共用的提示）的小节不是模板（_template.yaml）里的目标或步骤。
  * 警告（不影响退出码）：写了和默认值相同的项，可以删掉。
  */
 import { existsSync } from "node:fs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { LineCounter, parseDocument } from "yaml";
-import { DEFAULTS, GAMES_DIR, gameJsonSchema, goalConfig, parseGame, stepConfig } from "./config.js";
-import { AUTOSCRIPTS_DIR, gameHintsPath } from "./paths.js";
+import { DEFAULTS, EMPTY_HINTS, GAMES_DIR, gameJsonSchema, goalConfig, parseCommonHints, parseGame, stepConfig } from "./config.js";
+import { AUTOSCRIPTS_DIR, commonHintsPath, gameHintsPath, gameTemplatePath } from "./paths.js";
 import { scriptPath } from "./script/load.js";
 import { checkScriptSource } from "./script/source.js";
 
@@ -59,8 +59,17 @@ async function main() {
   const warnings: string[] = [];
   const all = await readdir(GAMES_DIR);
   const files = all.filter((f) => f.endsWith(".yaml") && !f.startsWith("_")).sort();
-  for (const f of all.filter((x) => x.endsWith(".hints.md"))) {
+  for (const f of all.filter((x) => x.endsWith(".hints.md") && x !== basename(commonHintsPath))) {
     if (!files.includes(f.replace(/\.hints\.md$/, ".yaml"))) errors.push(`games/${f}：没有对应的 ${f.replace(/\.hints\.md$/, ".yaml")}`);
+  }
+  // 所有游戏共用的提示：小节按模板的目标、步骤校验
+  let common = EMPTY_HINTS;
+  if (existsSync(commonHintsPath)) {
+    const c = parseCommonHints(await readFile(commonHintsPath, "utf8"), await readFile(gameTemplatePath, "utf8"));
+    errors.push(...c.errors);
+    common = c.hints;
+    const n = [c.hints.game, ...Object.values(c.hints.goals), ...Object.values(c.hints.steps)].join("\n").split("\n").filter((l) => l.startsWith("- ")).length;
+    if (!c.errors.length) console.log(`✓ games/${basename(commonHintsPath)}：共用提示 ${n} 条`);
   }
   for (const f of files) {
     const file = `games/${f}`;
@@ -77,7 +86,7 @@ async function main() {
     let steps = 0;
     for (const goalId of Object.keys(game.goals)) {
       try {
-        const base = goalConfig(game, goalId);
+        const base = goalConfig(game, goalId, common);
         base.steps.forEach((_, i) => stepConfig(base, i));
         steps += base.steps.length;
       } catch (err) {
