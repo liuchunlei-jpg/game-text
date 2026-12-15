@@ -1,6 +1,6 @@
 # AI 路线 harness 改进方案：通用提示单独配置 + 按目标判断进展 + 分级自救
 
-2026-12-15　状态：方案待确认，还没动代码
+2026-12-15　状态：第一轮一、二、三都已做完（见各节「做了」）；总体设计和下一步见 [ai-route-design.md](ai-route-design.md)
 
 针对 [ai-route-issues.md](ai-route-issues.md) 记下的问题 1、3、4、5、6，用 [benchmark-games.md](benchmark-games.md) 的 8 款游戏验证。
 
