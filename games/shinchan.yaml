@@ -16,18 +16,17 @@ goals:
     success:
       levelGte: 2
 
-  # TestHub 打点校验全流程：checklist（1-6）+ 换新号的异常流程 anomaly_checklist（7-9）
+  # TestHub 打点校验 checklist（1-6）；换新号的异常流程在 tracking-anomaly
   tracking:
-    name: 打点校验全流程
+    name: 打点校验
     tracking: 1
     text: |
       这是一次打点校验：按顺序完成下面的每一步。
     limits:
-      maxSteps: 400
+      maxSteps: 450
       maxCostUsd: 25
-      maxMinutes: 90
+      maxMinutes: 105
     steps:
-      # ── 阶段 1：checklist ──
       - id: createrole          # 1
         name: 创角
         text: |
@@ -53,7 +52,17 @@ goals:
           levelGte: 2
         limits: { maxSteps: 200, maxMinutes: 40 }
 
-      # 4 支付：先不启用（照 hotd 的写法加 allowPay: true，在支付面板里选 Test Pay）
+      - id: pay                 # 4
+        name: 支付
+        text: |
+          在游戏里找一个最便宜的付费商品（商店、礼包、首充之类）点购买，打开平台的支付面板。
+          支付面板里选「Test Pay」这个支付方式，进去后点「支払い成功」（不要点「支払い失敗」），不要用别的支付方式。
+          支付成功后回到游戏，等商品到账。只买这一次。
+        allowPay: true
+        success:
+          # p_paysucceed 是支付服务端记的，浏览器里看不到，所以不写
+          events: [g_payrequest, p_paystart, g_payend]
+        limits: { maxSteps: 60, maxMinutes: 15 }
 
       - id: refresh             # 5
         name: 刷新
@@ -75,20 +84,29 @@ goals:
           changed: payload.game_server_id
         limits: { maxSteps: 60, maxMinutes: 15 }
 
-      # ── 阶段 2：anomaly_checklist（换新号）：注册后不创角就刷新，刷新后再创角 ──
-      - id: anomaly-register    # 7
-        name: 异常流程：注册不创角
+  # TestHub 打点校验 anomaly_checklist（7-9）：新号注册后不创角就刷新，刷新后再创角
+  tracking-anomaly:
+    name: 打点校验（异常流程）
+    tracking: 2
+    text: |
+      这是一次打点校验的异常流程：按顺序完成下面的每一步。
+    limits:
+      maxSteps: 60
+      maxCostUsd: 5
+      maxMinutes: 20
+    steps:
+      - id: register            # 7
+        name: 注册不创角
         text: |
           只等上报，不操作；这一步不能创角。
-        start: new-account
         act: false
         success:
           stepEvents: [g_register]
           forbid: [g_createrole]
         limits: { maxMinutes: 2 }
 
-      - id: anomaly-refresh     # 8
-        name: 异常流程：刷新
+      - id: refresh             # 8
+        name: 刷新
         text: |
           只等上报，不操作。
         start: reload
@@ -97,8 +115,8 @@ goals:
           stepEvents: [g_login]
         limits: { maxMinutes: 2 }
 
-      - id: anomaly-createrole  # 9
-        name: 异常流程：刷新后创角
+      - id: createrole          # 9
+        name: 刷新后创角
         text: |
           这个账号注册后还没创角，刚刚刷新过。进入游戏，按引导完成创建角色。
           尽量快：平台要求登录后 1 分钟内完成创角。
