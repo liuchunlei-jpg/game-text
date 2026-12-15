@@ -1,0 +1,125 @@
+# yaml-language-server: $schema=./schema.json
+# 賭ケグルイ ALL IN：掷骰子在棋盘上移动、靠买地收过路费与对战抢资金的战略大富翁（戦略すごろく）网页游戏
+# npm run g -- new 自动生成（2026-12-15），提示见 kakegurui.hints.md
+appId: kakegurui
+url: https://h5.stg.g123.jp/game/kakegurui
+
+browser:
+  # 截图放大 2 倍：已接入的游戏都是这样，引导手指、小字在 1 倍时看不清
+  scale: 2
+
+goals:
+  levelup:
+    name: 升级
+    text: |
+      尽量推进主线剧情和新手引导，把角色升到 2 级。
+    success:
+      levelGte: 2
+
+  # TestHub 打点校验 checklist（1-6）；换新号的异常流程在 tracking-anomaly
+  tracking:
+    name: 打点校验
+    tracking: 1
+    text: |
+      这是一次打点校验：按顺序完成下面的每一步。
+    limits:
+      maxSteps: 450
+      maxCostUsd: 25
+      maxMinutes: 105
+    steps:
+      - id: createrole          # 1
+        name: 创角
+        text: |
+          这是新账号。进入游戏，按引导完成创建角色（选角色、取名、确认等）。
+          尽量快：平台要求注册后 1 分钟内完成创角。
+        success:
+          events: [g_createrole]
+        limits: { maxSteps: 40, maxMinutes: 10 }
+
+      - id: first-quest         # 2
+        name: 完成第一个任务
+        text: |
+          按新手引导推进主线剧情，完成第一个任务。
+        success:
+          events: [g_milestone]
+        limits: { maxSteps: 80, maxMinutes: 20 }
+
+      - id: levelup             # 3
+        name: 升级
+        text: |
+          继续推进主线剧情和新手引导，把角色升到 2 级。
+        success:
+          levelGte: 2
+        limits: { maxSteps: 200, maxMinutes: 40 }
+
+      - id: pay                 # 4
+        name: 支付
+        text: |
+          在游戏里找一个最便宜的付费商品（商店、礼包、首充之类）点购买，打开平台的支付面板。
+          支付面板里选「Test Pay」这个支付方式，进去后点「支払い成功」（不要点「支払い失敗」），不要用别的支付方式。
+          支付成功后回到游戏，等商品到账。只买这一次。
+        allowPay: true
+        success:
+          # p_paysucceed 是支付服务端记的，浏览器里看不到，所以不写
+          events: [g_payrequest, p_paystart, g_payend]
+        limits: { maxSteps: 60, maxMinutes: 15 }
+
+      - id: refresh             # 5
+        name: 刷新
+        text: |
+          只等上报，不操作。
+        start: reload
+        act: false
+        success:
+          stepEvents: [g_login]
+        limits: { maxMinutes: 2 }
+
+      - id: switch-server       # 6
+        name: 切换服
+        optional: true           # 游戏没有切换服的功能就跳过，报告里写明
+        text: |
+          打开设置，找变更服务器（「サーバー変更」「サーバー選択」之类）的功能，换到另一个服务器进入游戏。
+          新服务器上如果要创建角色，就按引导完成创角。
+        success:
+          changed: payload.game_server_id
+        limits: { maxSteps: 60, maxMinutes: 15 }
+
+  # TestHub 打点校验 anomaly_checklist（7-9）：新号注册后不创角就刷新，刷新后再创角
+  tracking-anomaly:
+    name: 打点校验（异常流程）
+    tracking: 2
+    text: |
+      这是一次打点校验的异常流程：按顺序完成下面的每一步。
+    limits:
+      maxSteps: 60
+      maxCostUsd: 5
+      maxMinutes: 20
+    steps:
+      - id: register            # 7
+        name: 注册不创角
+        text: |
+          只等上报，不操作；这一步不能创角。
+        act: false
+        success:
+          stepEvents: [g_register]
+          forbid: [g_createrole]
+        limits: { maxMinutes: 2 }
+
+      - id: refresh             # 8
+        name: 刷新
+        text: |
+          只等上报，不操作。
+        start: reload
+        act: false
+        success:
+          stepEvents: [g_login]
+        limits: { maxMinutes: 2 }
+
+      - id: createrole          # 9
+        name: 刷新后创角
+        text: |
+          这个账号注册后还没创角，刚刚刷新过。进入游戏，按引导完成创建角色。
+          尽量快：平台要求登录后 1 分钟内完成创角。
+        success:
+          events: [g_createrole]
+        limits: { maxSteps: 40, maxMinutes: 10 }
