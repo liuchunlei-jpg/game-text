@@ -56,6 +56,8 @@ export class RunMemory {
   seenScreens = new Set<string>();
   /** 目标里当前这一步见过的画面指纹 */
   private stepHashes: string[] = [];
+  /** 目标里当前这一步 AI 到过的界面：指纹相近的算同一个，名字用第一次起的 */
+  private stepScreens: { hash: string; name: string }[] = [];
 
   /** targetLevel：成功条件里的等级（没有等级条件时为 null） */
   constructor(public targetLevel: number | null) {}
@@ -70,6 +72,17 @@ export class RunMemory {
   /** 换到目标里的下一步：见过的画面从头算 */
   newGoalStep(): void {
     this.stepHashes = [];
+    this.stepScreens = [];
+  }
+
+  /** 记下 AI 在这一帧起的界面名（指纹和已记的都不像才记） */
+  noteScreen(hash: string, name: string): void {
+    if (this.stepScreens.every((s) => hamming(s.hash, hash) > NOVEL_FRAME_BITS)) this.stepScreens.push({ hash, name });
+  }
+
+  /** 这一步到过的界面名（按指纹去重） */
+  visitedScreens(): string[] {
+    return [...new Set(this.stepScreens.map((s) => s.name))];
   }
 
   /** 记下一帧的指纹；和这一步见过的所有帧都差超过 NOVEL_FRAME_BITS 位时返回 true（新画面，算"有进展"） */

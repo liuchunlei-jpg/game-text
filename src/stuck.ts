@@ -6,10 +6,10 @@
  * - 来回：最近 6 步只在两个界面之间来回切换
  * - 落空：连续 4 步（不算 wait）AI 自己判断预期没达成
  * - 干等：AI 连续 12 步都选了等待
- * - 没进展：AI 已经决策了 10 步还没有进展（不管画面变了多少、AI 怎么自评）
+ * - 没进展：AI 已经决策了 10 步还没有进展（不管画面变了多少、AI 怎么自评）；自救以后再有 5 步没进展就升级
  *
- * 自救逐级升级，每升一级就清空检测窗口，要攒够新证据才会再升：
- * 1 提醒 AI 换思路  2 系统点关闭按钮 / 按 Escape  3 刷新页面  4 停止
+ * 自救逐级升级，每升一级就清空检测窗口，要攒够新证据才会再升（做法在 src/main.ts 的 recover）：
+ * 1 观察（停手连拍，把一直在动的小块框给 AI）  2 回主界面  3 一处一处探索  4 刷新页面  5 停止
  * 有进展就降回 0 级。进展只认和目标有关的变化（src/main.ts 的 aiStep）：本局新的上报类型或等级提升、
  * 这一步成功条件多满足了一项、进入这一步没见过的画面（指纹判断，不看 AI 起的界面名）。
  */
@@ -24,6 +24,8 @@ const UNMET_LIMIT = 4;
 const WAIT_LIMIT = 12;
 /** 2026-12-15 基线局离线回放定的（temp/replay-progress.mts），8 步在 arifure 正常的局里也会触发 */
 const NO_PROGRESS_LIMIT = 10;
+/** 已经在自救（1 级以上）时，再有这么多步没进展就升级 */
+const NO_PROGRESS_AFTER_RECOVER = 5;
 
 export interface StuckSign {
   kind: "repeat" | "oscillate" | "unmet" | "waiting" | "noprogress";
@@ -33,7 +35,7 @@ export interface StuckSign {
 }
 
 export class StuckDetector {
-  /** 当前自救级别 0～4 */
+  /** 当前自救级别 0～5 */
   level = 0;
   /** 只看这一步之后的记录 */
   private since = 0;
@@ -48,9 +50,14 @@ export class StuckDetector {
 
   /** 升一级自救，返回新级别 */
   escalate(step: number): number {
-    this.level = Math.min(4, this.level + 1);
+    this.level = Math.min(5, this.level + 1);
     this.since = step;
     return this.level;
+  }
+
+  /** 上次进展（或上次升级）之后 AI 决策了几步 */
+  idle(all: StepRecord[]): number {
+    return all.filter((r) => r.step > this.since && !r.auto).length;
   }
 
   check(all: StepRecord[]): StuckSign | null {
@@ -109,7 +116,7 @@ export class StuckDetector {
     }
 
     // 没进展：上次进展（或上次自救）之后 AI 已经决策了这么多步
-    if (decided.length >= NO_PROGRESS_LIMIT) {
+    if (decided.length >= (this.level === 0 ? NO_PROGRESS_LIMIT : NO_PROGRESS_AFTER_RECOVER)) {
       return {
         kind: "noprogress",
         detail: `已经 ${decided.length} 步没有进展（没有新的上报，也没有进入这一步没见过的画面）`,

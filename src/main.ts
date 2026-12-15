@@ -31,7 +31,7 @@ import { parseArgs } from "node:util";
 import { decide, makeBackend, toAction, type Decision, type Situation } from "./brain.js";
 import { act, describeAction, openGame, scaleAction, type Action } from "./browser.js";
 import { loadConfig, stepConfig } from "./config.js";
-import { drawDecision, frameDiff, grab, regionDiff, waitStable, type Frame } from "./frames.js";
+import { DEFAULT_MOVING, drawBoxes, drawDecision, findMoving, frameDiff, grab, regionDiff, waitStable, type Frame } from "./frames.js";
 import { checkAction, type Verdict } from "./guard.js";
 import { Guides } from "./guide.js";
 import { dhash } from "./hash.js";
@@ -58,6 +58,8 @@ try {
 
 /** 最近几步带给模型 */
 const RECENT_STEPS = 10;
+/** 2 级回主界面：AI 试了这么多步还没进展，系统点一次关闭 / Escape */
+const HOME_TRIES = 3;
 
 /** 终端颜色：输出到终端才加（训练、play 的子进程继承终端也算）；重定向到文件、设了 NO_COLOR 就不加，FORCE_COLOR 强制加 */
 const COLOR = !process.env.NO_COLOR && (!!process.env.FORCE_COLOR || !!process.stdout.isTTY);
@@ -348,29 +350,19 @@ async function main() {
     frame = await waitStable(page);
   };
 
-  /** 卡住自救。返回自救后的新画面（没有执行动作时返回 null） */
-  const recover = async (lvl: number, sign: StuckSign, st: Step | undefined, rec: StepRecord): Promise<Frame | null> => {
-    const tried = sign.tried.length ? `已经试过：${sign.tried.join("；")}。` : "";
-    if (lvl === 1) {
-      notes.push(
-        `【卡住】${sign.detail}。${tried}这些操作多半不对，请换一个完全不同的操作：` +
-          "仔细看整个画面有没有引导手指、波纹圈或高亮按钮（包括底部导航栏和四个角），或者关闭弹窗、返回上一级。",
-      );
-      rec.note = `卡住（${sign.kind}），已提醒 AI`;
-      console.log(`    【卡住】${sign.detail} → 1 级：提醒 AI 换操作`);
-      return null;
-    }
-    if (lvl >= 4) {
-      stopReason = `卡住且自救无效：${sign.detail}`;
-      console.log(`    【卡住】${sign.detail} → 4 级：停止`);
-      return null;
-    }
+  /** 下一次问 AI 时用这张图代替 frame.png（观察时画了框的截图），用一次就清掉 */
+  let aiImage: Buffer | null = null;
+  /** 2、3 级自救期间每次问 AI 都带上的提示（有进展降回 0 级后不再带） */
+  let standing: (() => string) | null = null;
+  /** 2 级回主界面：AI 试了几步还没进展，系统点过一次关闭 / Escape 了 */
+  let homeKicked = false;
 
-    // 2 级点关闭 / Escape，3 级刷新页面；作为一个系统步记录
+  /** 系统动作脱困：点关闭按钮（没有就按 Escape）或刷新页面；作为一个系统步记录。返回动作后的画面 */
+  const rescue = async (kind: "close" | "reload", lvl: number, sign: StuckSign, st: Step | undefined, rec: StepRecord): Promise<Frame> => {
     step += 1;
     let what: string;
     let action: Action;
-    if (lvl === 2) {
+    if (kind === "close") {
       const close = st?.elements.find((e) => e.kind === "close");
       if (close) {
         action = { type: "click", x: Math.round(close.x / scale), y: Math.round(close.y / scale) };
@@ -389,7 +381,7 @@ async function main() {
     const diff = await frameDiff(frame, after);
     const result = `画面变化 ${pctText(diff)}`;
     console.log(`    【卡住】${sign.detail} → ${lvl} 级：系统${what}，${result}`);
-    notes.push(`【卡住】${sign.detail}。${tried}系统为了脱困，刚才${what}。请重新观察画面，换一个思路。`);
+    notes.push(`【卡住】${sign.detail}。系统为了脱困，刚才${what}。请重新观察画面。`);
     const r: StepRecord = {
       step,
       auto: "recover",
@@ -412,6 +404,66 @@ async function main() {
     return after;
   };
 
+  /**
+   * 卡住自救（级别见 src/stuck.ts）。返回自救后的新画面（没有新画面时返回 null）。
+   * 1 观察：停手几秒、连拍，把一直在动的小块（多半是引导）框出来交给 AI
+   * 2 回主界面：AI 照提示回主界面，几步还没进展系统点一次关闭 / Escape
+   * 3 探索：给 AI 要找的地方和这一步已经去过的界面，一处一处找
+   * 4 刷新页面  5 停止
+   */
+  const recover = async (lvl: number, sign: StuckSign, st: Step | undefined, rec: StepRecord): Promise<Frame | null> => {
+    const tried = sign.tried.length ? `已经试过：${sign.tried.join("；")}。` : "";
+    standing = null;
+    rec.note = `卡住（${sign.kind}），自救 ${lvl} 级`;
+    if (lvl === 1) {
+      const { frame: seen, boxes } = await findMoving(page);
+      const secs = DEFAULT_MOVING.idleMs / 1000;
+      if (boxes.length) {
+        const marked = await drawBoxes(seen.png, seen.width, seen.height, boxes);
+        await writeFile(join(outDir, `${nameOf(step)}.moving.png`), marked);
+        aiImage = marked;
+        const list = boxes.map((b, i) => `${i + 1} 号在 (${b.x + Math.round(b.w / 2)},${b.y + Math.round(b.h / 2)})，大小 ${b.w}×${b.h}`).join("；");
+        notes.push(
+          `【卡住】${sign.detail}。${tried}系统停手观察了 ${secs} 秒，画面上这几处一直在动（截图上的黄框和编号，坐标是框的中心）：${list}。` +
+            "引导的手指、光圈、箭头常常就是这样一直在动的：先点最像引导的那一处；都不像引导，就换一个和之前完全不同的操作。",
+        );
+      } else {
+        notes.push(
+          `【卡住】${sign.detail}。${tried}这些操作多半不对。系统停手观察了 ${secs} 秒，画面上没有一直在动的小块（没发现引导）。` +
+            "请换一个完全不同的操作：关掉弹窗、返回上一级，或者照任务栏去做。",
+        );
+      }
+      console.log(`    【卡住】${sign.detail} → 1 级：观察 ${secs} 秒，一直在动的小块 ${boxes.length} 处${boxes.length ? `：${boxes.map((b) => `(${b.x},${b.y} ${b.w}×${b.h} ${b.activity})`).join(" ")}` : ""}`);
+      return seen;
+    }
+    if (lvl === 2) {
+      homeKicked = false;
+      notes.push(`【卡住】${sign.detail}。${tried}`);
+      standing = () =>
+        "【回主界面】这一步卡住了，系统要你先回主界面（大厅 / 主城 / 主页）：关掉面板和弹窗，点返回或主页按钮；" +
+        "回到主界面后看任务栏、红点、新解锁的入口，再接着完成这一步的目标。不要再在刚才的面板里做同样的操作。";
+      console.log(`    【卡住】${sign.detail} → 2 级：让 AI 回主界面`);
+      return null;
+    }
+    if (lvl === 3) {
+      notes.push(`【卡住】${sign.detail}。${tried}`);
+      standing = () => {
+        const seen = memory.visitedScreens();
+        return (
+          "【探索】这一步卡住了，系统要你一处一处找入口：每次去一个还没去过的地方，看完回主界面再去下一个。" +
+          "要看的地方：任务（任务栏、任务列表）、商店、主菜单、设置、货币旁边的「＋」，以及上面通用经验和这款游戏提示里写的入口。" +
+          `这一步已经去过的界面：${seen.length ? seen.join("、") : "（还没有）"}。`
+        );
+      };
+      console.log(`    【卡住】${sign.detail} → 3 级：让 AI 一处一处探索（这一步去过 ${memory.visitedScreens().length} 个界面）`);
+      return null;
+    }
+    if (lvl === 4) return rescue("reload", lvl, sign, st, rec);
+    stopReason = `卡住且自救无效：${sign.detail}`;
+    console.log(`    【卡住】${sign.detail} → 5 级：停止`);
+    return null;
+  };
+
   /** 问 AI 做一步，对着当前画面 frame：name、hash 是这一帧（已经记了步数、存了截图）；why：为什么要问 AI */
   const aiStep = async (why: string, name: string, hash: string, scriptState?: object): Promise<void> => {
       const situation: Situation = {
@@ -420,14 +472,16 @@ async function main() {
         level: signals.level,
         state: memory.stateLines(),
         episodes: memory.episodes.slice(-4),
-        notes: [...notes],
+        notes: [...notes, ...(standing && (stuck.level === 2 || stuck.level === 3) ? [standing()] : [])],
       };
       notes = [];
+      const image = aiImage ?? frame.png;
+      aiImage = null;
 
       let decision: Decision | null = null;
       let error: string | null = null;
       try {
-        decision = await decide(backend, config, frame.png, situation);
+        decision = await decide(backend, config, image, situation);
         cost += decision.usage.costUsd;
         llmCalls += decision.attempts;
       } catch (err) {
@@ -506,6 +560,7 @@ async function main() {
         note: verdict.ok ? undefined : `被拦截：${verdict.reason}`,
       };
       memory.add(rec);
+      if (st) memory.noteScreen(hash, screen);
       stepAiFrames.push({ frame: step, screen, why });
 
       const secs = decision ? (decision.ms / 1000).toFixed(1) : "-";
@@ -524,6 +579,11 @@ async function main() {
       let recovered: Frame | null = null;
       const sign = stuck.check(memory.records);
       if (sign) recovered = await recover(stuck.escalate(step), sign, st, rec);
+      else if (stuck.level === 2 && !homeKicked && stuck.idle(memory.records) >= HOME_TRIES) {
+        // 回主界面：AI 几步都回不去，系统点一次关闭 / Escape
+        homeKicked = true;
+        recovered = await rescue("close", 2, { kind: "noprogress", detail: `回主界面 ${HOME_TRIES} 步了还没有进展`, tried: [] }, st, rec);
+      }
 
       await writeStep(step, {
         step,
