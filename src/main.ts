@@ -578,7 +578,11 @@ async function main() {
       // ── 卡住检测与自救 ──
       let recovered: Frame | null = null;
       const sign = stuck.check(memory.records);
-      if (sign) recovered = await recover(stuck.escalate(step), sign, st, rec);
+      if (sign && stuck.inBattle(memory.records)) {
+        // 战斗中游戏自己在推进，先不自救（src/stuck.ts 的 BATTLE_GRACE）
+        stuck.hold(step);
+        console.log(`    【卡住】${sign.detail} → 正在战斗，先不自救`);
+      } else if (sign) recovered = await recover(stuck.escalate(step), sign, st, rec);
       else if (stuck.level === 2 && !homeKicked && stuck.idle(memory.records) >= HOME_TRIES) {
         // 回主界面：AI 几步都回不去，系统点一次关闭 / Escape
         homeKicked = true;
