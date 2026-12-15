@@ -2,7 +2,15 @@
  * 本局记忆：这一局走过的每一步、AI 定的子目标、平台上报得到的状态、每 25 步一段的阶段总结。
  * 阶段总结由程序生成（不额外调用 AI）。
  */
+import { hamming } from "../hash.js";
 import type { Report } from "../signals.js";
+
+/**
+ * 画面指纹（dHash，256 位）和这一步见过的每一帧都差超过这么多位，才算新画面（算"有进展"）。
+ * 2026-12-15 用 8 款基准游戏的基线局离线回放定的（temp/replay-progress.mts）：
+ * 战斗、待机动画会让同一个画面的指纹差 30～40 位，32 位会把它们当成新画面；40 位时打转的局都能抓到，hotd、arifure 基本不误报。
+ */
+export const NOVEL_FRAME_BITS = 40;
 
 export type ExpectMet = "yes" | "no" | "unknown";
 
@@ -46,6 +54,8 @@ export class RunMemory {
   reportTypes: string[] = [];
   /** 本局见过的界面规范名 */
   seenScreens = new Set<string>();
+  /** 目标里当前这一步见过的画面指纹 */
+  private stepHashes: string[] = [];
 
   /** targetLevel：成功条件里的等级（没有等级条件时为 null） */
   constructor(public targetLevel: number | null) {}
@@ -55,6 +65,18 @@ export class RunMemory {
     this.level = null;
     this.gold = null;
     this.diamond = null;
+  }
+
+  /** 换到目标里的下一步：见过的画面从头算 */
+  newGoalStep(): void {
+    this.stepHashes = [];
+  }
+
+  /** 记下一帧的指纹；和这一步见过的所有帧都差超过 NOVEL_FRAME_BITS 位时返回 true（新画面，算"有进展"） */
+  seeFrame(hash: string): boolean {
+    const novel = this.stepHashes.every((h) => hamming(h, hash) > NOVEL_FRAME_BITS);
+    this.stepHashes.push(hash);
+    return novel;
   }
 
   /** 新的上报到达；返回 true 表示是本局第一次出现的上报类型或等级提升（算"有进展"） */

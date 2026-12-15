@@ -42,7 +42,7 @@ import { RunMemory, type StepRecord } from "./memory/run.js";
 import { writeReport } from "./report.js";
 import { TrackingRecorder } from "./tracking/recorder.js";
 import { writeTrackingReport } from "./tracking/report.js";
-import { capturePaths, describeSuccess, judge } from "./success.js";
+import { capturePaths, describeSuccess, explain, judge } from "./success.js";
 import type { Step } from "./schema.js";
 import { nextAccount, watchSignals, type Report } from "./signals.js";
 import { StuckDetector, type StuckSign } from "./stuck.js";
@@ -181,6 +181,17 @@ async function main() {
       signals.reports.filter((r) => r.account === signals.account),
       signals.reports.slice(stepReportStart),
     );
+  /** 这一步的成功条件满足了几项（多满足一项算"有进展"） */
+  const successMet = () =>
+    explain(
+      config.success,
+      signals.reports.filter((r) => r.account === signals.account),
+      signals.reports.slice(stepReportStart),
+    ).filter((x) => x.ok).length;
+  /** 这一步到目前为止成功条件最多满足过几项 */
+  let stepBestMet = successMet();
+  /** 上一次问 AI 之后，进入过这一步没见过的画面 */
+  let frameProgress = false;
   /** 成功条件已经有结果（成功或失败） */
   const decided = () => judgeStep() !== null;
   /** 已经归到某一步的上报条数 */
@@ -328,6 +339,9 @@ async function main() {
     stepStartScript = scriptSteps;
     stepAiFrames = [];
     stepMissFrames = [];
+    memory.newGoalStep();
+    stepBestMet = successMet();
+    frameProgress = false;
     stuck.progress(step);
     notes.push(`第 ${config.stepIndex} 步「${prev.name}」已完成。${how}现在开始第 ${i + 1} 步「${st.name}」。`);
     console.log(`    【步骤】开始${stepTag()}：${stepLine(st)}`);
@@ -422,21 +436,19 @@ async function main() {
       }
       const st = decision?.step;
 
-      // ── 记账：上一步的预期、界面名、子目标 ──
+      // ── 记账：上一步的预期、子目标 ──
       const screen = st ? st.screen.name : "（AI 调用失败）";
-      let progress = reportProgress;
-      reportProgress = false;
       if (st) {
-        const prev = memory.setPrevExpect(st.prevExpectMet);
-        const lastRec = memory.records[memory.records.length - 1];
-        // 新界面：本局没见过，而且是画面大变化后到达的
-        if (!memory.seenScreens.has(screen) && (lastRec?.bigChange ?? true)) progress = true;
-        if (prev?.expectMet === "yes") {
-          const before = memory.records.filter((r) => !r.auto && r.step < prev.step).pop();
-          if (before?.expectMet === "yes") progress = true;
-        }
+        memory.setPrevExpect(st.prevExpectMet);
         for (const m of st.memoryWrites) if (m.scope === "subgoal") memory.addSubgoal(m.key, m.text);
       }
+      // ── 进展：只认和目标有关的变化，不看 AI 起的界面名和自评（AI 会给同一个面板起不同的名字、自评达成，骗过卡住检测） ──
+      // 本局新的上报类型或等级提升；这一步成功条件多满足了一项；进入了这一步没见过的画面
+      const metNow = successMet();
+      const progress = reportProgress || frameProgress || metNow > stepBestMet;
+      stepBestMet = Math.max(stepBestMet, metNow);
+      reportProgress = false;
+      frameProgress = false;
       if (progress) stuck.progress(step);
 
       // ── 动作：换算、守卫、执行 ──
@@ -539,7 +551,9 @@ async function main() {
     step += 1;
     const name = nameOf(step);
     await writeFile(join(outDir, `${name}.png`), frame.png);
-    return { name, hash: await dhash(frame.png) };
+    const hash = await dhash(frame.png);
+    if (memory.seeFrame(hash)) frameProgress = true;
+    return { name, hash };
   };
 
   /** 整局该停下的原因（成功条件以外的：浏览器关了、手动停止、整局的上限）；没有返回 null */

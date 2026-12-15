@@ -6,10 +6,12 @@
  * - 来回：最近 6 步只在两个界面之间来回切换
  * - 落空：连续 4 步（不算 wait）AI 自己判断预期没达成
  * - 干等：AI 连续 12 步都选了等待
+ * - 没进展：AI 已经决策了 10 步还没有进展（不管画面变了多少、AI 怎么自评）
  *
  * 自救逐级升级，每升一级就清空检测窗口，要攒够新证据才会再升：
  * 1 提醒 AI 换思路  2 系统点关闭按钮 / 按 Escape  3 刷新页面  4 停止
- * 有进展（新界面、新上报、连续 2 步预期达成）就降回 0 级。
+ * 有进展就降回 0 级。进展只认和目标有关的变化（src/main.ts 的 aiStep）：本局新的上报类型或等级提升、
+ * 这一步成功条件多满足了一项、进入这一步没见过的画面（指纹判断，不看 AI 起的界面名）。
  */
 import type { StepRecord } from "./memory/run.js";
 
@@ -20,9 +22,11 @@ const REPEAT_NEAR_PX = 30;
 const OSCILLATE_WINDOW = 6;
 const UNMET_LIMIT = 4;
 const WAIT_LIMIT = 12;
+/** 2026-12-15 基线局离线回放定的（temp/replay-progress.mts），8 步在 arifure 正常的局里也会触发 */
+const NO_PROGRESS_LIMIT = 10;
 
 export interface StuckSign {
-  kind: "repeat" | "oscillate" | "unmet" | "waiting";
+  kind: "repeat" | "oscillate" | "unmet" | "waiting" | "noprogress";
   detail: string;
   /** 卡住期间做过的操作，提醒 AI 时列出来 */
   tried: string[];
@@ -102,6 +106,15 @@ export class StuckDetector {
     const waits = decided.slice(-WAIT_LIMIT);
     if (waits.length === WAIT_LIMIT && waits.every((r) => r.actType === "wait")) {
       return { kind: "waiting", detail: `已经连续等待 ${WAIT_LIMIT} 步，画面还没有进展`, tried: [] };
+    }
+
+    // 没进展：上次进展（或上次自救）之后 AI 已经决策了这么多步
+    if (decided.length >= NO_PROGRESS_LIMIT) {
+      return {
+        kind: "noprogress",
+        detail: `已经 ${decided.length} 步没有进展（没有新的上报，也没有进入这一步没见过的画面）`,
+        tried: tried(decided),
+      };
     }
     return null;
   }
