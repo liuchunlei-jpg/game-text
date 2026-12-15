@@ -23,9 +23,8 @@ goals:
     text: |
       这是一次打点校验：按顺序完成下面的每一步。
     limits:
-      maxSteps: 450
-      maxCostUsd: 25
-      maxMinutes: 105
+      maxCostUsd: 3
+      maxMinutes: 45
     steps:
       - id: createrole          # 1
         name: 创角
@@ -34,7 +33,7 @@ goals:
           尽量快：平台要求注册后 1 分钟内完成创角。
         success:
           events: [g_createrole]
-        limits: { maxSteps: 40, maxMinutes: 10 }
+        limits: { maxSteps: 30, maxMinutes: 5 }
 
       - id: first-quest         # 2
         name: 完成第一个任务
@@ -42,7 +41,7 @@ goals:
           按新手引导推进主线剧情，完成第一个任务。
         success:
           events: [g_milestone]
-        limits: { maxSteps: 80, maxMinutes: 20 }
+        limits: { maxSteps: 60, maxMinutes: 10 }
 
       - id: levelup             # 3
         name: 升级
@@ -50,7 +49,7 @@ goals:
           继续推进主线剧情和新手引导，把角色升到 2 级。
         success:
           levelGte: 2
-        limits: { maxSteps: 200, maxMinutes: 40 }
+        limits: { maxSteps: 100, maxMinutes: 15 }
 
       - id: pay                 # 4
         name: 支付
@@ -62,7 +61,7 @@ goals:
         success:
           # p_paysucceed 是支付服务端记的，浏览器里看不到，所以不写
           events: [g_payrequest, p_paystart, g_payend]
-        limits: { maxSteps: 60, maxMinutes: 15 }
+        limits: { maxSteps: 40, maxMinutes: 8 }
 
       - id: refresh             # 5
         name: 刷新
@@ -82,7 +81,7 @@ goals:
           新服务器上如果要创建角色，就按引导完成创角。
         success:
           changed: payload.game_server_id
-        limits: { maxSteps: 60, maxMinutes: 15 }
+        limits: { maxSteps: 40, maxMinutes: 8 }
 
   # TestHub 打点校验 anomaly_checklist（7-9）：新号注册后不创角就刷新，刷新后再创角
   tracking-anomaly:
@@ -122,4 +121,4 @@ goals:
           尽量快：平台要求登录后 1 分钟内完成创角。
         success:
           events: [g_createrole]
-        limits: { maxSteps: 40, maxMinutes: 10 }
+        limits: { maxSteps: 30, maxMinutes: 5 }

@@ -125,7 +125,8 @@ export interface BackendResult {
 export interface Backend {
   name: string;
   /** png 为 null 时只发文字（比如提炼提示、统一界面名） */
-  call(req: { system: string; text: string; png: Buffer | null; schema: object }): Promise<BackendResult>;
+  /** timeoutMs：这次调用最多等多久，超时算失败（不写用后端自己的默认值） */
+  call(req: { system: string; text: string; png: Buffer | null; schema: object; timeoutMs?: number }): Promise<BackendResult>;
 }
 
 /**
@@ -136,7 +137,7 @@ export function cliBackend(config: Pick<Config, "model">, opts: { tools?: string
   const tools = opts.tools ?? [];
   return {
     name: "cli",
-    call: ({ system, text, png, schema }) =>
+    call: ({ system, text, png, schema, timeoutMs }) =>
       new Promise((resolve, reject) => {
         const started = Date.now();
         const args = [
@@ -158,6 +159,8 @@ export function cliBackend(config: Pick<Config, "model">, opts: { tools?: string
         const env = { ...process.env };
         delete env.ANTHROPIC_API_KEY;
         const child = spawn("claude", args, { env, stdio: ["pipe", "pipe", "pipe"] });
+        // claude -p 光启动就要十几秒，超时在要求的基础上多给 CLI_STARTUP_MS
+        const timer = timeoutMs ? setTimeout(() => child.kill(), timeoutMs + CLI_STARTUP_MS) : null;
 
         let stdout = "";
         let stderr = "";
@@ -166,6 +169,8 @@ export function cliBackend(config: Pick<Config, "model">, opts: { tools?: string
         child.on("error", reject);
         child.stdin.on("error", () => {}); // 子进程提前退出时写 stdin 会 EPIPE，结果以 close 事件为准
         child.on("close", (code) => {
+          if (timer) clearTimeout(timer);
+          if (code === null) return reject(new Error(`claude 超过 ${Math.round(((timeoutMs ?? 0) + CLI_STARTUP_MS) / 1000)} 秒没有回答`));
           const result = stdout
             .split("\n")
             .filter((l) => l.startsWith("{"))
@@ -214,7 +219,7 @@ export function deepseekBackend(config: Config): Backend {
 
   return {
     name: "deepseek",
-    call: async ({ system, text, png, schema }) => {
+    call: async ({ system, text, png, schema, timeoutMs }) => {
       const started = Date.now();
       const systemWithSchema =
         `${system}\n\n## JSON 输出\n必须只输出符合以下 JSON Schema 的 JSON 对象，不要输出 Markdown 或额外文字：\n${JSON.stringify(schema)}`;
@@ -235,7 +240,7 @@ export function deepseekBackend(config: Config): Backend {
           Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
         },
-        signal: AbortSignal.timeout(120_000),
+        signal: AbortSignal.timeout(timeoutMs ?? 120_000),
         body: JSON.stringify({
           model: config.model.name,
           messages: [
@@ -335,7 +340,15 @@ export interface Decision {
   attempts: number;
 }
 
-/** 一次决策：截图 + 文字记忆 → 结构化的 Step。格式不对就重试一次。 */
+/**
+ * 一步决策最多等 AI 多久，超时算这次调用失败（会重试一次）。
+ * 2026-12-15 hotd 一局：中位 4 秒，超过 15 秒的很少；以前是 120 秒，rope 那种一步想 30–90 秒的会被截住。
+ */
+const DECIDE_TIMEOUT_MS = 30_000;
+/** claude -p 启动的额外时间 */
+const CLI_STARTUP_MS = 30_000;
+
+/** 一次决策：截图 + 文字记忆 → 结构化的 Step。格式不对或超时就重试一次。 */
 export async function decide(backend: Backend, config: Config, png: Buffer, sit: Situation = {}): Promise<Decision> {
   const system = systemPrompt(config);
   const text = userPrompt(config, sit);
@@ -344,7 +357,7 @@ export async function decide(backend: Backend, config: Config, png: Buffer, sit:
   let ms = 0;
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const r = await backend.call({ system, text, png, schema: StepJsonSchema });
+      const r = await backend.call({ system, text, png, schema: StepJsonSchema, timeoutMs: DECIDE_TIMEOUT_MS });
       for (const k of Object.keys(total) as (keyof Usage)[]) total[k] += r.usage[k];
       ms += r.ms;
       const parsed = StepSchema.safeParse(r.output);
