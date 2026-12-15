@@ -8,6 +8,7 @@
  * - 干等：AI 连续 12 步都选了等待
  * - 没进展：AI 已经决策了 10 步还没有进展（不管画面变了多少、AI 怎么自评）；自救以后再有 5 步没进展就升级
  *
+ * 正在战斗、还没打太久时先不自救（BATTLE_GRACE）。
  * 自救逐级升级，每升一级就清空检测窗口，要攒够新证据才会再升（做法在 src/main.ts 的 recover）：
  * 1 观察（停手连拍，把一直在动的小块框给 AI）  2 回主界面  3 一处一处探索  4 刷新页面  5 停止
  * 有进展就降回 0 级。进展只认和目标有关的变化（src/main.ts 的 aiStep）：本局新的上报类型或等级提升、
@@ -24,6 +25,12 @@ const UNMET_LIMIT = 4;
 const WAIT_LIMIT = 12;
 /** 2026-12-15 基线局离线回放定的（temp/replay-progress.mts），8 步在 arifure 正常的局里也会触发 */
 const NO_PROGRESS_LIMIT = 10;
+/**
+ * 战斗中游戏自己在推进（自动战斗、一轮轮选技能），画面指纹又差不多，容易被当成卡住：
+ * 当前画面是战斗、而且连续战斗（中间夹的剧情对话、AI 调用失败不算打断）不到这么多步时，先不自救。
+ * hotd 第一个任务的战斗约 40 步。
+ */
+const BATTLE_GRACE = 40;
 /** 已经在自救（1 级以上）时，再有这么多步没进展就升级 */
 const NO_PROGRESS_AFTER_RECOVER = 5;
 
@@ -46,6 +53,20 @@ export class StuckDetector {
   progress(step: number): void {
     this.level = 0;
     this.since = step - 1;
+  }
+
+  /** 正在战斗、还没打太久：这次先不自救（调用方接着调 hold） */
+  inBattle(all: StepRecord[]): boolean {
+    const decided = all.filter((r) => !r.auto);
+    if (decided[decided.length - 1]?.screenType !== "battle") return false;
+    let run = 0;
+    for (let i = decided.length - 1; i >= 0 && ["battle", "story", "error"].includes(decided[i].screenType); i--) run++;
+    return run < BATTLE_GRACE;
+  }
+
+  /** 不升级，只清空检测窗口（战斗中先不自救） */
+  hold(step: number): void {
+    this.since = step;
   }
 
   /** 升一级自救，返回新级别 */
